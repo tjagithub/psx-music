@@ -1,0 +1,95 @@
+import { ascii, hex } from '../formats/bytes';
+import { type IsoFile, listIso } from '../formats/iso9660';
+import { unpackPsf } from '../formats/psf';
+import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
+import { blobSource, memorySource, openDisc } from './sources';
+
+const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
+const ext = (p: string): string => (p.match(/\.([^.\\/]*)$/)?.[1] ?? '').toUpperCase();
+const at = (name: string, inner: number): string => (inner ? name + '@' + hex(inner) : name);
+
+export interface FileScan extends ScanResult {
+  kind: string;
+  note?: string;
+  /** PSF tags (title, game, artist…) when the file is a rip. */
+  tags?: Record<string, string>;
+}
+
+/** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
+async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileScan | null> {
+  const disc = await openDisc(f);
+  if (!disc) return null;
+  const { src } = disc;
+  const files = (await listIso((o, n) => src.read(o, n)).catch(() => [] as IsoFile[])).sort((a, b) => a.lba - b.lba);
+  const fileAt = (off: number): IsoFile | null => {
+    let lo = 0;
+    let hi = files.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const fl = files[mid];
+      if (off < fl.lba * 2048) hi = mid - 1;
+      else if (off >= fl.lba * 2048 + Math.max(fl.size, 1)) lo = mid + 1;
+      else return fl;
+    }
+    return null;
+  };
+  const ctx: ScanCtx = {
+    origin: f.name,
+    onProgress,
+    place(off) {
+      const fl = fileAt(off);
+      if (!fl) return { name: f.name + '@' + hex(off), file: '', inner: off };
+      const inner = off - fl.lba * 2048;
+      return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path };
+    },
+    siblings(place: Place) {
+      const dir = place.file.replace(/[^/]*$/, '');
+      return files.filter((x) => x.path.replace(/[^/]*$/, '') === dir).map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size }));
+    },
+    async findVb(place: Place, bodySize: number) {
+      if (!place.key) return null;
+      const want = base(place.key);
+      const dir = place.key.replace(/[^/]*$/, '');
+      const cands = files.filter((x) => ext(x.path) === 'VB' && x.size >= bodySize);
+      const vbf =
+        cands.find((x) => x.path.startsWith(dir) && base(x.path) === want) ??
+        cands.find((x) => base(x.path) === want) ??
+        cands.find((x) => x.path.startsWith(dir) && x.size === bodySize);
+      if (!vbf) return null;
+      return { data: await src.read(vbf.lba * 2048, bodySize), name: vbf.path };
+    },
+  };
+  const r = await scanSource(src, ctx);
+  return { ...r, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
+}
+
+async function scanPsf(f: File): Promise<FileScan | null> {
+  const d = new Uint8Array(await f.arrayBuffer());
+  const psf = await unpackPsf(d);
+  if (!psf) return null;
+  const r = await scanSource(memorySource(psf.exe), { origin: f.name, place: (o) => ({ name: at(f.name, o), file: f.name, inner: o }) });
+  if (psf.tags.title) for (const s of r.seqs) s.title = psf.tags.title;
+  const lib = psf.tags._lib ? ' (uses ' + psf.tags._lib + ')' : '';
+  return { ...r, kind: 'PSF' + lib, tags: psf.tags };
+}
+
+/** Scans any dropped file. Loose .VH files are paired with a .VB of the same name. */
+export async function scanFile(f: File, all: File[], onProgress: (x: number) => void): Promise<FileScan> {
+  const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+  if (ascii(head, 0, 3) === 'PSF') return (await scanPsf(f)) ?? { banks: [], seqs: [], vags: [], kind: 'PSF (not PS1)' };
+  const disc = await scanDisc(f, onProgress);
+  if (disc) return disc;
+  const vbs = all.filter((x) => ext(x.name) === 'VB');
+  const ctx: ScanCtx = {
+    origin: f.name,
+    onProgress,
+    place: (o) => ({ name: at(f.name, o), file: f.name, inner: o, fileSize: o ? undefined : f.size, key: f.name }),
+    async findVb(_p, bodySize) {
+      const vbf = vbs.find((x) => base(x.name) === base(f.name)) ?? (vbs.length === 1 ? vbs[0] : undefined);
+      if (!vbf || vbf.size < bodySize) return null;
+      return { data: new Uint8Array(await vbf.slice(0, bodySize).arrayBuffer()), name: vbf.name };
+    },
+  };
+  const r = await scanSource(blobSource(f), ctx);
+  return { ...r, kind: ext(f.name) ? ext(f.name) + ' file' : 'file' };
+}

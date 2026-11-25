@@ -1,0 +1,287 @@
+import './style.css';
+import { Player } from './audio/player';
+import { seqToMidi } from './export/midi';
+import { renderSong } from './export/render';
+import { encodeWav, pcmToFloat } from './export/wav';
+import { Library, type SongEntry } from './library/library';
+import type { Options, Snapshot } from './player/types';
+import type { ScanReply } from './scan/worker';
+import ScanWorker from './scan/worker.ts?worker';
+import { Channels } from './ui/channels';
+import { download, fmtTime, h } from './ui/dom';
+import { droppedFiles } from './ui/files';
+import { Instruments } from './ui/instruments';
+import { keyToNote } from './ui/keyboard';
+import { LibraryView } from './ui/library-view';
+import { PianoRoll } from './ui/pianoroll';
+import { Transport } from './ui/transport';
+import { VoiceScopes } from './ui/voices';
+
+const player = new Player();
+const lib = new Library();
+const libView = new LibraryView(lib);
+const roll = new PianoRoll();
+const channels = new Channels();
+const voices = new VoiceScopes();
+const inst = new Instruments();
+const opts: Options = { reverbType: 3, reverbDepth: 0x3000, reverbMode: 'tone', master: 1 };
+let song: SongEntry | null = null;
+/** The reverb for songs without a game default: the last one picked while such a song played. */
+let userReverb = { reverbType: 3, reverbDepth: 0x3000 };
+let snap: Snapshot | null = null;
+let snapAt = 0;
+let wasEnded = false;
+let tab: 'viz' | 'inst' = 'viz';
+
+const status = h('span', { class: 'status' });
+const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s*·\s*/g, ' - ');
+const setStatus = (s: string) => {
+  status.textContent = s;
+};
+
+async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> {
+  if (s !== song) {
+    const r = s.seq.reverb ? { reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth } : userReverb;
+    Object.assign(opts, r);
+    player.send({ t: 'opts', ...r });
+    transport.showReverb(r.reverbType, r.reverbDepth);
+  }
+  song = s;
+  const bank = lib.bank(s.bankId)?.bank ?? null;
+  player.send({ t: 'load', seq: s.seq, bank });
+  if (at > 0) player.send({ t: 'seek', sec: at });
+  if (autoplay) player.send({ t: 'play' });
+  roll.setTimeline(s.timeline);
+  transport.setSong(s, lib.banks);
+  channels.used = s.timeline.channels;
+  libView.playing = s.id;
+  libView.render();
+  wasEnded = false;
+  if (!bank) setStatus(s.family === 'fft' ? 'No FFT sample set (WAVESET.WD or the .psflib) is loaded — drop it too' : 'No sound bank matched this song — pick one in the Bank menu');
+  await player.ensure();
+}
+
+function step(dir: number): void {
+  if (!lib.songs.length) return;
+  const i = song ? lib.songs.indexOf(song) : -1;
+  const next = lib.songs[(i + dir + lib.songs.length) % lib.songs.length];
+  void loadSong(next, true);
+}
+
+const transport = new Transport({
+  play: async () => {
+    await player.ensure();
+    if (!song) {
+      if (lib.songs[0]) void loadSong(lib.songs[0], true);
+      return;
+    }
+    player.send({ t: snap?.playing ? 'pause' : 'play' });
+  },
+  stop: () => player.send({ t: 'stop' }),
+  prev: () => step(-1),
+  next: () => step(1),
+  seek: (sec) => player.send({ t: 'seek', sec }),
+  bank: (id) => {
+    if (!song) return;
+    song.bankId = id;
+    song.manual = true;
+    void loadSong(song, !!snap?.playing, snap?.time ?? 0);
+  },
+  opts: (o) => {
+    Object.assign(opts, o);
+    if (!song?.seq.reverb) userReverb = { reverbType: opts.reverbType ?? 3, reverbDepth: opts.reverbDepth ?? 0x3000 };
+    player.send({ t: 'opts', ...o });
+  },
+  retime: (loops, fadeSec) => {
+    lib.retime(loops, fadeSec);
+    player.send({ t: 'opts', loops, fadeSec });
+    if (song) {
+      roll.setTimeline(song.timeline);
+      transport.setSong(song, lib.banks);
+    }
+    libView.render();
+  },
+  exportWav: async () => {
+    const b = song && lib.bank(song.bankId);
+    if (!song || !b) return setStatus('Select a song with a sound bank first');
+    const name = fileSafe(song.label);
+    const { L, R } = await renderSong(song.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec }, song.timeline.duration + 10, (s) =>
+      setStatus('Rendering ' + name + ' — ' + fmtTime(s)),
+    );
+    download(encodeWav(L, R, 44100), name + '.wav');
+    setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ')');
+  },
+  exportMidi: () => {
+    if (song) download(new Blob([seqToMidi(song.seq) as BlobPart], { type: 'audio/midi' }), fileSafe(song.label) + '.mid');
+  },
+});
+
+player.onSnapshot = (s) => {
+  snap = s;
+  snapAt = performance.now();
+  if (s.ended && !wasEnded) {
+    wasEnded = true;
+    if (transport.autoNext.checked) step(1);
+  } else if (!s.ended) wasEnded = false;
+};
+
+channels.onMute = (mask) => {
+  roll.mute = voices.mute = mask;
+  player.send({ t: 'opts', mute: mask });
+};
+roll.onSeek = (sec) => player.send({ t: 'seek', sec });
+inst.onBank = (b) => player.send({ t: 'audition', bank: b?.bank ?? null });
+inst.onNote = (prog, note, on, vel) => {
+  void player.ensure();
+  player.send({ t: 'note', on, prog, note, vel });
+};
+inst.sample.onPlay = (data, rate) => {
+  void player.ensure();
+  player.send({ t: 'vag', data: data.slice(), rate });
+};
+inst.sample.onExport = (pcm, rate, title) => download(encodeWav(pcmToFloat(pcm), null, rate), title + '.wav');
+
+// Layout
+const vizEl = h('section', { class: 'viz' }, roll.el, channels.el, voices.el);
+const tabs = h('nav', { class: 'tabs' });
+const welcome = h(
+  'div',
+  { class: 'welcome' },
+  h('h2', {}, 'Drop a PlayStation disc image or music files'),
+  h('p', {}, 'Raw .bin/.img (2352-byte sectors) or .iso images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.'),
+  h('p', { class: 'dim' }, 'Everything runs locally in your browser — nothing is uploaded.'),
+);
+const setTab = (t: 'viz' | 'inst') => {
+  tab = t;
+  vizEl.hidden = t !== 'viz';
+  inst.el.hidden = t !== 'inst';
+  for (const b of tabs.children) b.classList.toggle('sel', (b as HTMLElement).dataset.tab === t);
+  if (t === 'inst') inst.sample.draw();
+};
+for (const [id, label] of [['viz', 'Visualizer'], ['inst', 'Instruments']] as const) {
+  const b = h('button', { class: 'tab', onclick: () => setTab(id) }, label);
+  b.dataset.tab = id;
+  tabs.append(b);
+}
+const fileIn = h('input', { type: 'file', multiple: true, hidden: true });
+const dirIn = h('input', { type: 'file', multiple: true, hidden: true, webkitdirectory: true });
+const header = h(
+  'header',
+  {},
+  h('h1', {}, 'PSX', h('span', {}, 'Music')),
+  h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Open files…'),
+  h('button', { class: 'btn', onclick: () => dirIn.click() }, 'Open folder…'),
+  fileIn,
+  dirIn,
+  status,
+);
+const main = h('main', {}, transport.el, tabs, welcome, vizEl, inst.el);
+const drop = h('div', { class: 'drop' }, 'Drop to scan');
+document.getElementById('app')?.append(header, libView.el, main, drop);
+setTab('viz');
+libView.render();
+
+// Scanning
+const worker = new ScanWorker();
+let pending = 0;
+worker.onmessage = (e: MessageEvent<ScanReply>) => {
+  const m = e.data;
+  if (m.t === 'progress') setStatus('Scanning ' + m.file + ' — ' + Math.round(m.frac * 100) + '%');
+  else if (m.t === 'file') {
+    lib.add(m.file, m.kind, m, m.error, m.tags);
+    welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length > 0;
+    libView.render();
+    if (!song && lib.songs.length) void loadSong(lib.songs[0], false);
+  } else if (m.t === 'done' && --pending <= 0) {
+    pending = 0;
+    const n = lib.songs.length;
+    setStatus(n || lib.banks.length ? n + ' songs, ' + lib.banks.length + ' banks, ' + lib.vags.length + ' samples' : 'No SEQ/VAB data found');
+  }
+};
+function scan(files: File[]): void {
+  if (!files.length) return;
+  pending++;
+  setStatus('Scanning ' + files.length + ' file(s)…');
+  worker.postMessage({ files });
+}
+fileIn.onchange = () => scan([...(fileIn.files ?? [])]);
+dirIn.onchange = () => scan([...(dirIn.files ?? [])]);
+window.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  drop.classList.add('on');
+});
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) drop.classList.remove('on');
+});
+window.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  drop.classList.remove('on');
+  if (e.dataTransfer) scan(await droppedFiles(e.dataTransfer));
+});
+
+libView.onPick = (p) => {
+  libView.selected = p;
+  if (p.kind === 'song') {
+    const s = lib.song(p.id);
+    if (s) void loadSong(s, true);
+    return;
+  }
+  if (p.kind === 'bank') inst.setBank(lib.bank(p.id) ?? null);
+  else {
+    const v = lib.vag(p.id);
+    if (v) {
+      inst.showStandalone(v);
+      void player.ensure();
+      player.send({ t: 'vag', data: v.data.slice(), rate: v.rate });
+    }
+  }
+  libView.render();
+  setTab('inst');
+};
+
+// Keyboard: transport shortcuts, and note keys on the Instruments tab
+const held = new Map<string, number>();
+window.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement;
+  if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !(t.type === 'range' || t.type === 'checkbox'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) (transport.el.querySelector('.big') as HTMLButtonElement).click();
+    return;
+  }
+  if (tab === 'inst') {
+    const n = keyToNote(e.key, 48);
+    if (n >= 0) {
+      if (!e.repeat && inst.prog >= 0 && !held.has(e.key.toLowerCase())) {
+        held.set(e.key.toLowerCase(), n);
+        inst.onNote(inst.prog, n, true, 100);
+      }
+      return;
+    }
+  }
+  const time = snap?.time ?? 0;
+  if (e.key === 'ArrowRight') player.send({ t: 'seek', sec: time + 5 });
+  else if (e.key === 'ArrowLeft') player.send({ t: 'seek', sec: Math.max(0, time - 5) });
+  else if (e.key === 'n' && tab === 'viz') step(1);
+  else if (e.key === 'p' && tab === 'viz') step(-1);
+});
+window.addEventListener('keyup', (e) => {
+  const n = held.get(e.key.toLowerCase());
+  if (n === undefined) return;
+  held.delete(e.key.toLowerCase());
+  inst.onNote(inst.prog, n, false, 0);
+});
+
+function frame(): void {
+  let t = snap?.time ?? 0;
+  if (snap?.playing) t += Math.min(0.05, (performance.now() - snapAt) / 1000);
+  if (tab === 'viz') {
+    roll.draw(t);
+    channels.update(snap);
+    voices.draw(snap);
+  } else inst.update(snap);
+  transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
