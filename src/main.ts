@@ -1,6 +1,7 @@
 import './style.css';
 import { Player } from './audio/player';
 import { seqToMidi } from './export/midi';
+import { bankToSf2 } from './export/sf2';
 import { renderSong } from './export/render';
 import { encodeWav, pcmToFloat } from './export/wav';
 import { Library, type SongEntry } from './library/library';
@@ -112,7 +113,16 @@ const transport = new Transport({
     setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ')');
   },
   exportMidi: () => {
-    if (song) download(new Blob([seqToMidi(song.seq) as BlobPart], { type: 'audio/midi' }), fileSafe(song.label) + '.mid');
+    if (!song) return;
+    const mid = seqToMidi(song.seq, { title: song.title || song.label, loops: lib.loops, fadeSec: lib.fadeSec, bank: lib.bank(song.bankId)?.bank });
+    download(new Blob([mid as BlobPart], { type: 'audio/midi' }), fileSafe(song.label) + '.mid');
+  },
+  exportSf2: () => {
+    const b = song && lib.bank(song.bankId);
+    if (!song || !b) return setStatus('Select a song with a sound bank first');
+    const sf2 = bankToSf2(b.bank, { name: b.label, linear: !!song.seq.linear });
+    download(new Blob([sf2 as BlobPart], { type: 'audio/x-soundfont' }), fileSafe(b.label) + '.sf2');
+    setStatus('Saved ' + b.label + '.sf2 — load it in your MIDI player or DAW with the song’s .mid');
   },
 });
 

@@ -38,7 +38,7 @@ See [docs/sony-sss-driver.md](docs/sony-sss-driver.md) for the SShd/SSsq format 
 - 24 SPU voice oscilloscopes with channel, note, ADSR phase, sample number and envelope level
 - **Instruments** tab: programs, tone layers (key ranges, root, ADSR, reverb flag), sample waveforms with loop points, ADSR curves, and a playable keyboard (mouse or the `Z–M` / `Q–P` key rows)
 
-Exports: song → WAV (rendered offline by the same engine), sequence → MIDI (loop points as markers), sample → WAV.
+Exports: song → WAV (rendered offline by the same engine); song → MIDI (format 1, one track per channel, loops and fade as set in the player, first pass marked with `loopStart`/`loopEnd`); sound bank → SoundFont 2 (`.sf2`: program n is preset n in banks 0 and 128, with the SPU envelope, tuning, key ranges and loops), to play the MIDI with the real samples; sample → WAV.
 
 Shortcuts: `Space` play/pause, `←`/`→` seek 5 s, `N`/`P` next/previous song.
 
