@@ -5,12 +5,14 @@ import { rawBin, rawChd, type RawReader } from './sources';
 
 const RAW = 2352;
 const CHUNK = 2048;
+const HEAD = 32;
 /** Shorter streams are speech or sound effects. */
 const MIN_SEC = 10;
 
 /** Mode 2 Form 2 with the audio flag: games also pad interleaves with audio-flagged Form 1 filler that decodes to clicks. */
 const isAudio = (d: Uint8Array, o: number): boolean => d[o + 15] === 2 && (d[o + 18] & 0x24) === 0x24;
 const baseName = (p: string): string => p.replace(/^.*\//, '');
+const seconds = (e: Open): number => (e.count * xaSamples(xaFormat(e.coding))) / xaFormat(e.coding).rate;
 
 interface Open {
   fileNo: number;
@@ -23,10 +25,48 @@ interface Open {
   step?: number;
 }
 
-/** A jump well past the interleave starts another piece, even without an end-of-file flag. */
-const jumped = (e: Open, lba: number): boolean => e.step !== undefined && lba - e.last > Math.max(64, 4 * e.step);
+/** Splits audio sectors into streams by file number and channel, ending one at an end-of-file flag or a jump well past the interleave. */
+class Streams {
+  private readonly open = new Map<number, Open>();
+  readonly done: Open[] = [];
 
-const HEAD = 32;
+  /** Adds the audio sector at o (disc sector lba); eof: it closed its stream. */
+  add(d: Uint8Array, o: number, lba: number): { e: Open; eof: boolean } {
+    const key = (d[o + 16] << 8) | d[o + 17];
+    let e = this.open.get(key);
+    // Silent Hill packs pieces of a channel back to back without end-of-file flags.
+    if (e?.step !== undefined && lba - e.last > Math.max(64, 4 * e.step)) {
+      this.done.push(e);
+      e = undefined;
+    }
+    e ??= { fileNo: d[o + 16], channel: d[o + 17], from: lba, last: lba, count: 0, coding: d[o + 19] };
+    this.open.set(key, e);
+    if (e.count === 1) e.step = lba - e.last;
+    e.count++;
+    e.last = lba;
+    const eof = (d[o + 18] & 0x80) !== 0;
+    if (eof) {
+      this.done.push(e);
+      this.open.delete(key);
+    }
+    return { e, eof };
+  }
+
+  all(): Open[] {
+    return [...this.done, ...this.open.values()];
+  }
+}
+
+/** Every stream in n sectors from lba, read a chunk at a time. */
+async function walk(raw: RawReader, lba: number, n: number): Promise<Open[]> {
+  const streams = new Streams();
+  for (let s = 0; s < n; s += CHUNK) {
+    // optilint-disable-next-line await-in-loop -- one chunk at a time keeps memory bounded
+    const d = await raw(lba + s, Math.min(CHUNK, n - s));
+    for (let o = 0; o < d.length; o += RAW) if (isAudio(d, o)) streams.add(d, o, lba + s + o / RAW);
+  }
+  return streams.all();
+}
 
 /** Streams in the first sectors of a file, with lengths scaled to the whole file. */
 function estimate(head: Uint8Array, f: IsoFile, n: number): Open[] {
@@ -42,12 +82,36 @@ function estimate(head: Uint8Array, f: IsoFile, n: number): Open[] {
   return [...seen.values()].map((e) => ({ ...e, count: Math.round(e.count * k) }));
 }
 
-/** XA-ADPCM streams in the files of a disc, split by subheader file number, channel and end-of-file flag. */
+interface Place {
+  f: IsoFile;
+  blob: Blob;
+  origin: string;
+  chd: boolean;
+  guess: boolean;
+}
+
+/** Tracks for a file's streams of 10 s or more: named after the file when it has one, else by channel. */
+function name(streams: Open[], p: Place, first: number): FoundTrack[] {
+  const keep = streams.filter((e) => seconds(e) >= MIN_SEC).sort((a, b) => a.channel - b.channel || a.from - b.from);
+  const perChannel = new Map<number, number>();
+  for (const e of keep) perChannel.set(e.channel, (perChannel.get(e.channel) ?? 0) + 1);
+  const seen = new Map<number, number>();
+  return keep.map((e, i) => {
+    const k = (seen.get(e.channel) ?? 0) + 1;
+    seen.set(e.channel, k);
+    const name = keep.length === 1 ? baseName(p.f.path) : 'Channel ' + e.channel + ((perChannel.get(e.channel) ?? 0) > 1 ? ' · ' + k : '');
+    const xa = { path: p.f.path, fileNo: e.fileNo, channel: e.channel, from: e.from, to: e.last + 1, coding: e.coding };
+    const { blob, origin, chd } = p;
+    return { origin, name, number: first + i, sectors: e.count, blob, at: 0, chd, rate: xaFormat(e.coding).rate, duration: seconds(e), folder: p.f.path, xa, estimated: p.guess || undefined };
+  });
+}
+
+/** XA-ADPCM streams in the files of a disc. */
 export async function findXa(raw: RawReader, files: IsoFile[], blob: Blob, origin: string, chd: boolean): Promise<FoundTrack[]> {
   const out: FoundTrack[] = [];
   for (const f of files) {
-    const n = Math.ceil(f.size / 2048);
     if (f.size < 64 << 10) continue;
+    const n = Math.ceil(f.size / 2048);
     // optilint-disable-next-line await-in-loop -- files are read one at a time
     const head = await raw(f.lba, Math.min(n, HEAD));
     let audio = 0;
@@ -55,51 +119,14 @@ export async function findXa(raw: RawReader, files: IsoFile[], blob: Blob, origi
     if (!audio) continue;
     // Decompressing a whole movie from a CHD to find its audio costs seconds: its length is estimated instead.
     const guess = chd && audio < head.length / RAW / 2;
-    const done: Open[] = guess ? estimate(head, f, n) : [];
-    const open = new Map<number, Open>();
-    for (let s = 0; s < n && !guess; s += CHUNK) {
-      // optilint-disable-next-line await-in-loop -- one chunk at a time keeps memory bounded
-      const d = await raw(f.lba + s, Math.min(CHUNK, n - s));
-      for (let o = 0; o < d.length; o += RAW) {
-        if (!isAudio(d, o)) continue;
-        const key = (d[o + 16] << 8) | d[o + 17];
-        const lba = f.lba + s + o / RAW;
-        let e = open.get(key);
-        if (e && jumped(e, lba)) {
-          done.push(e);
-          e = undefined;
-        }
-        if (!e) e = { fileNo: d[o + 16], channel: d[o + 17], from: lba, last: lba, count: 0, coding: d[o + 19] };
-        open.set(key, e);
-        if (e.count === 1) e.step = lba - e.last;
-        e.count++;
-        e.last = lba;
-        if (d[o + 18] & 0x80) {
-          done.push(e);
-          open.delete(key);
-        }
-      }
-    }
-    done.push(...open.values());
-    const keep = done
-      .map((e) => ({ e, sec: (e.count * xaSamples(xaFormat(e.coding))) / xaFormat(e.coding).rate }))
-      .filter((x) => x.sec >= MIN_SEC)
-      .sort((a, b) => a.e.channel - b.e.channel || a.e.from - b.e.from);
-    const perChannel = new Map<number, number>();
-    for (const { e } of keep) perChannel.set(e.channel, (perChannel.get(e.channel) ?? 0) + 1);
-    const seen = new Map<number, number>();
-    for (const { e, sec } of keep) {
-      const k = (seen.get(e.channel) ?? 0) + 1;
-      seen.set(e.channel, k);
-      const name = keep.length === 1 ? baseName(f.path) : 'Channel ' + e.channel + ((perChannel.get(e.channel) ?? 0) > 1 ? ' · ' + k : '');
-      const xa = { path: f.path, fileNo: e.fileNo, channel: e.channel, from: e.from, to: e.last + 1, coding: e.coding };
-      out.push({ origin, name, number: out.length + 1, sectors: e.count, blob, at: 0, chd, rate: xaFormat(e.coding).rate, duration: sec, folder: f.path, xa, estimated: guess || undefined });
-    }
+    // optilint-disable-next-line await-in-loop -- files are read one at a time
+    const streams = guess ? estimate(head, f, n) : await walk(raw, f.lba, n);
+    out.push(...name(streams, { f, blob, origin, chd, guess }, out.length + 1));
   }
   return out;
 }
 
-/** Decodes an XA stream to 16-bit little-endian stereo at its own rate. */
+/** Decodes an XA stream to 16-bit little-endian stereo at its own rate, split exactly as the scan split it. */
 export async function readXa(t: FoundTrack): Promise<Uint8Array> {
   const x = t.xa;
   if (!x) throw new Error('not an XA stream');
@@ -108,25 +135,23 @@ export async function readXa(t: FoundTrack): Promise<Uint8Array> {
   const per = xaSamples(dec.fmt) * 2;
   let out = new Int16Array(t.sectors * per);
   let at = 0;
+  const streams = new Streams();
   let end = false;
-  const pos: Open = { fileNo: x.fileNo, channel: x.channel, from: x.from, last: x.from, count: 0, coding: x.coding };
   for (let s = x.from; s < x.to && !end; s += CHUNK) {
     // optilint-disable-next-line await-in-loop -- one chunk at a time keeps memory bounded
     const d = await raw(s, Math.min(CHUNK, x.to - s));
     for (let o = 0; o < d.length && !end; o += RAW) {
       if (!isAudio(d, o) || d[o + 16] !== x.fileNo || d[o + 17] !== x.channel) continue;
-      const lba = s + o / RAW;
-      if (jumped(pos, lba)) break;
-      if (pos.count === 1) pos.step = lba - pos.last;
-      pos.count++;
-      pos.last = lba;
+      const step = streams.add(d, o, s + o / RAW);
+      end = step.e.from !== x.from;
+      if (end) break;
       if (at * 2 + per > out.length) {
         const grown = new Int16Array(Math.max(out.length * 2, per * 64));
         grown.set(out);
         out = grown;
       }
       at += dec.sector(d, o, out, at);
-      end = (d[o + 18] & 0x80) !== 0;
+      end = step.eof;
     }
   }
   return new Uint8Array(out.buffer, 0, at * 4);
