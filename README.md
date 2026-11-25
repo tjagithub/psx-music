@@ -1,0 +1,82 @@
+# PSX Music
+
+A browser app that finds, plays and visualizes PlayStation (PS1) sequenced music. It runs on any OS with a modern browser. Everything stays local: files are read in the browser and never uploaded.
+
+## What it plays
+
+- **Disc images**: raw `.bin`/`.img` (2352-byte sectors, Mode 1/2) and `.iso` (2048-byte sectors). The ISO9660 file system is read, so songs and banks show their real file names. Separate `.VH`/`.VB` files are paired automatically.
+- **PSF / MiniPSF** rips: the program is decompressed and scanned for embedded SEQ/VAB data.
+- **Loose files**: `.seq`, `.sep`, `.vab`, `.vh` + `.vb`, `.vag`, or any raw dump. You can drop whole folders.
+
+The app scans for these formats:
+
+- Sony's standard sound library: **SEQ/SEP** (MIDI-like sequences), **VAB** (instrument banks with SPU-ADPCM samples) and **VAG** (single samples). A VB body padded to a sector boundary after its VH is found by checking where the sample end flags fall.
+- **Final Fantasy Tactics** (Square): `smds` sequences and the `dwds`/`wds` sample set (`SOUND/WAVESET.WD` on the disc, or the `.psflib` next to the minipsf rips). Drop the psflib together with the minipsfs.
+- **Sony `SShd`/`SSsq`** (Ape Escape and other first-party titles): instrument banks and sequences inside archive entries such as `KKIIDDZZ.DAT`. No public spec exists. The layout was worked out from the game data: root notes and the fine tune (1/16 semitone) were checked against the samples' measured pitch, and each instrument's bend range (mostly 12 semitones, some 2) against the harmony of the other channels. Volumes scale linearly: Sony's usual square law would bury the low-velocity parts. Songs embedded in level data take the bank of the identical stand-alone song; minigame banks find their samples in a sibling `*SND.BIN` file.
+- **Parasite Eve 2** (Square): `hMPK` instrument banks, each followed by its song as a Standard MIDI File with driver extensions (subroutine calls and returns, note-offs without velocity), in `STAGE0.CDF`. Each song sets its own reverb. See [docs/square-pe2.md](docs/square-pe2.md).
+- **Vandal Hearts 2** (Konami): `SDSQ` blocks of KDT1 sequences in `SD_BULK.BIN`, which play on the VABs in its `SD0n` containers. A block can hold several songs or sound effects. See [docs/konami-vh2.md](docs/konami-vh2.md).
+
+Songs and banks are named by the file they sit in and their order there ("DATA01.DAT · Song 12", "Bank 14"), with the raw offset in the tooltip. PSF rips use their title and game tags. Each song is paired with a bank using, in this order: the driver's own bank number (FFT) or archive entry (`SShd`/`SSsq`), the archive layout (most archives keep a bank directly before or after its songs), file names, and how well the bank covers the song's programs and notes. Identical songs (same events, same bank contents) and identical banks are merged into one entry, whose tooltip lists where the copies were. The library shows each song's bank. The transport bar marks the automatic pick with "(auto)" and lets you choose another.
+
+## Accuracy
+
+Playback emulates the SPU instead of approximating it with generic MIDI:
+
+- SPU-ADPCM decoding with hardware loop flags (start/end/repeat, end+mute)
+- 4-point Gaussian interpolation with the hardware table
+- The ADSR envelope generator, ticked at 44.1 kHz
+- The reverb unit at 22.05 kHz with FIR resampling and the libspu presets (Room, Studio S/M/L, Hall, Echo, Space Echo, Delay…)
+- libsnd-style sequencing: tone layering by key range, root note + fine tune, pitch-bend ranges per tone, CC 7/10/11/64, NRPN loop markers, the squared libsnd volume curve, 24-voice allocation and stealing
+- Driver formats: up to 32 tracks, per-track loops merged into one loop, ADSR changes from the sequence, per-track reverb switches, volume and pan slides
+
+See [docs/sony-sss-driver.md](docs/sony-sss-driver.md) for the SShd/SSsq format and driver notes, and [docs/square-pe2.md](docs/square-pe2.md) for Parasite Eve 2. The game code sets the reverb type and depth, so it isn't stored in the files. Pick them in the transport bar (the default is Studio Medium). For Sony SShd/SSsq songs (Ape Escape) the player uses the setting from the game's code: Studio Large at depth 0x0A00. SShd tones with the vibrato flag also get the driver's 60 Hz LFO, which CC1 controls.
+
+## Visualizer
+
+- Scrolling piano roll, colored by channel, with an overview strip (click to seek, scroll to zoom)
+- Channel strips (16, or up to 32 for driver formats): program, level, pan, live keys, mute/solo
+- 24 SPU voice oscilloscopes with channel, note, ADSR phase, sample number and envelope level
+- **Instruments** tab: programs, tone layers (key ranges, root, ADSR, reverb flag), sample waveforms with loop points, ADSR curves, and a playable keyboard (mouse or the `Z–M` / `Q–P` key rows)
+
+Exports: song → WAV (rendered offline by the same engine), sequence → MIDI (loop points as markers), sample → WAV.
+
+Shortcuts: `Space` play/pause, `←`/`→` seek 5 s, `N`/`P` next/previous song.
+
+## Limits
+
+- Other games with their own sound engines (Square's AKAO in Final Fantasy VII–IX and others, many Konami and Namco titles…) are not decoded yet. Neither are compressed archives.
+- PSF files are scanned, not emulated. Rips whose driver isn't supported won't play.
+- A bank whose samples are stored somewhere else (low "fit", marked ⚠) will sound wrong. Pick another bank or load the file that holds the samples.
+- XA-ADPCM streams and CD-DA tracks (streamed music, not sequenced) are not supported yet.
+
+## Development
+
+Requires [Bun](https://bun.sh) (or Node + npm).
+
+```sh
+bun install
+bun run dev        # http://localhost:5173
+bun test           # unit + integration tests (synthetic fixtures)
+bun run build      # static site in dist/ — host anywhere or open via a local server
+bun run demo       # writes demo.bin, a tiny synthetic disc to try the app with
+bun scripts/probe.ts FILE... [--render N]   # lists what a scan finds and the pairing; renders song N headless
+```
+
+The code is laid out as:
+
+- `src/formats` — VAB, SEQ/SEP, VAG, PSF, ISO9660 and FFT parsers; `tracks.ts` merges per-track driver streams into one sequence
+- `src/library` — naming and song ↔ bank pairing
+- `src/spu` — ADPCM, envelope, voice, reverb, mixer
+- `src/player` — sequencer, transport engine (pure TS, runs in the AudioWorklet and in tests), timeline
+- `src/scan` — disc/file scanning (Web Worker)
+- `src/ui` — canvas visualizers and panels
+
+## Credits
+
+The SPU behaviour (Gaussian table, envelope rules, reverb algorithm and presets) follows the [psx-spx](https://psx-spx.consoledev.net/) hardware documentation (originally by Martin Korth, nocash).
+
+The Final Fantasy Tactics format support is ported from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib license, © The VGMTrans Team).
+
+## License
+
+MIT
