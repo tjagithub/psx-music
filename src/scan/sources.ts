@@ -1,4 +1,5 @@
 import { ascii } from '../formats/bytes';
+import { Chd, FRAME } from './chd';
 
 /** Random-access bytes. Disc images expose their logical 2048-byte sector space. */
 export interface Source {
@@ -24,6 +25,13 @@ const isSync = (d: Uint8Array, o: number): boolean => {
   return true;
 };
 
+/** Copies the user data of the raw sector at r: Mode 1 at 16, Mode 2 at 24. Audio sectors stay zero. */
+function userData(raw: Uint8Array, r: number, out: Uint8Array, at: number): void {
+  if (!isSync(raw, r)) return;
+  const data = raw[r + 15] === 2 ? 24 : 16;
+  out.set(raw.subarray(r + data, r + data + 2048), at);
+}
+
 /** Raw 2352-byte sector image (BIN/IMG): maps user data of Mode 1 and Mode 2 sectors. */
 function rawSource(b: Blob): Source {
   const size = Math.floor(b.size / RAW) * 2048;
@@ -36,11 +44,39 @@ function rawSource(b: Blob): Source {
       const last = Math.floor((o + n - 1) / 2048);
       const raw = new Uint8Array(await b.slice(first * RAW, (last + 1) * RAW).arrayBuffer());
       const out = new Uint8Array((last - first + 1) * 2048);
+      for (let s = 0; s <= last - first; s++) userData(raw, s * RAW, out, s * 2048);
+      const start = o - first * 2048;
+      return out.subarray(start, start + n);
+    },
+  };
+}
+
+/** Cooked CHD track types: where the 2048 user bytes start in each frame. */
+const COOKED: Record<string, number> = { MODE1: 0, MODE2_FORM1: 0, MODE2: 8, MODE2_FORM_MIX: 8, MODE2_FORM2: 8 };
+
+/** The first data track of a CHD, as 2048-byte sectors. */
+function chdSource(chd: Chd): Source {
+  const t = chd.tracks.find((x) => x.type !== 'AUDIO') ?? chd.tracks[0];
+  const cooked = COOKED[t.type];
+  const size = t.frames * 2048;
+  const per = chd.hunkBytes / FRAME;
+  return {
+    size,
+    async read(o, n) {
+      n = Math.min(n, size - o);
+      if (n <= 0) return new Uint8Array(0);
+      const first = Math.floor(o / 2048);
+      const last = Math.floor((o + n - 1) / 2048);
+      const out = new Uint8Array((last - first + 1) * 2048);
+      const f0 = t.start + first;
+      const h0 = Math.floor(f0 / per);
+      const hunks = await Promise.all(chd.range(h0, Math.floor((t.start + last) / per)));
       for (let s = 0; s <= last - first; s++) {
-        const r = s * RAW;
-        if (!isSync(raw, r)) continue; // CD-DA audio sector
-        const data = raw[r + 15] === 2 ? 24 : 16;
-        out.set(raw.subarray(r + data, r + data + 2048), s * 2048);
+        const f = f0 + s;
+        const raw = hunks[Math.floor(f / per) - h0];
+        const r = (f % per) * FRAME;
+        if (cooked === undefined) userData(raw, r, out, s * 2048);
+        else out.set(raw.subarray(r + cooked, r + cooked + 2048), s * 2048);
       }
       const start = o - first * 2048;
       return out.subarray(start, start + n);
@@ -50,11 +86,12 @@ function rawSource(b: Blob): Source {
 
 export interface Disc {
   src: Source;
-  format: 'bin' | 'iso';
+  format: 'bin' | 'iso' | 'chd';
 }
 
 export async function openDisc(b: Blob): Promise<Disc | null> {
   const head = new Uint8Array(await b.slice(0, RAW * 17).arrayBuffer());
+  if (ascii(head, 0, 8) === 'MComprHD') return { src: chdSource(await Chd.open(b)), format: 'chd' };
   if (b.size % RAW === 0 && b.size >= RAW * 17 && isSync(head, 0)) return { src: rawSource(b), format: 'bin' };
   if (b.size >= 17 * 2048 && ascii(head, 16 * 2048 + 1, 5) === 'CD001') return { src: blobSource(b), format: 'iso' };
   return null;

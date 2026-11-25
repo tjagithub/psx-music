@@ -192,7 +192,7 @@ const welcome = h(
   'div',
   { class: 'welcome' },
   h('h2', {}, 'Drop a PlayStation disc image or music files'),
-  h('p', {}, 'Raw .bin/.img (2352-byte sectors) or .iso images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.'),
+  h('p', {}, 'Raw .bin/.img (2352-byte sectors), .iso or .chd images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.'),
   h('p', { class: 'dim' }, 'Everything runs locally in your browser — nothing is uploaded.'),
 );
 const setTab = (t: 'viz' | 'inst') => {

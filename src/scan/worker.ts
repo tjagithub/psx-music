@@ -1,3 +1,6 @@
+import { useHunkPool } from './chd';
+import { hunkPool } from './chd-pool';
+import ChdWorker from './chd-worker.ts?worker';
 import { scanFile } from './files';
 import type { FoundBank, FoundSeq, FoundVag } from './scanner';
 
@@ -17,6 +20,8 @@ export type ScanReply =
       error?: string;
     }
   | { t: 'done' };
+
+if (typeof Worker !== 'undefined') useHunkPool(hunkPool(() => new ChdWorker(), Math.min(8, navigator.hardwareConcurrency || 4)));
 
 const post = (m: ScanReply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 

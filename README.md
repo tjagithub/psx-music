@@ -4,7 +4,7 @@ A browser app that finds, plays and visualizes PlayStation (PS1) sequenced music
 
 ## What it plays
 
-- **Disc images**: raw `.bin`/`.img` (2352-byte sectors, Mode 1/2) and `.iso` (2048-byte sectors). The ISO9660 file system is read, so songs and banks show their real file names. Separate `.VH`/`.VB` files are paired automatically.
+- **Disc images**: raw `.bin`/`.img` (2352-byte sectors, Mode 1/2), `.iso` (2048-byte sectors) and MAME `.chd` (v5 CD images from `chdman createcd`: LZMA, Deflate and FLAC hunks, decoded on demand by worker threads; parent CHDs and zstd are not supported). The ISO9660 file system is read, so songs and banks show their real file names. Separate `.VH`/`.VB` files are paired automatically.
 - **PSF / MiniPSF** rips: the program is decompressed and scanned for embedded SEQ/VAB data.
 - **Loose files**: `.seq`, `.sep`, `.vab`, `.vh` + `.vb`, `.vag`, or any raw dump. You can drop whole folders.
 

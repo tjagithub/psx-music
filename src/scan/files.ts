@@ -2,7 +2,7 @@ import { ascii, hex } from '../formats/bytes';
 import { type IsoFile, listIso } from '../formats/iso9660';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
-import { blobSource, memorySource, openDisc } from './sources';
+import { blobSource, memorySource, openDisc, type Source } from './sources';
 
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
 const ext = (p: string): string => (p.match(/\.([^.\\/]*)$/)?.[1] ?? '').toUpperCase();
@@ -13,6 +13,32 @@ export interface FileScan extends ScanResult {
   note?: string;
   /** PSF tags (title, game, artist…) when the file is a rip. */
   tags?: Record<string, string>;
+}
+
+/** FMV and XA streams: video and ADPCM sectors only, so the sweep skips them (a CHD would decode them). */
+const MEDIA = /\.(STR|XA)$/i;
+
+/** Reads zeros over `files` that are streamed media, without reading them. */
+function skipMedia(src: Source, files: IsoFile[]): Source {
+  const holes = files.filter((f) => MEDIA.test(f.path) && f.size >= 1 << 20).map((f) => [f.lba * 2048, f.lba * 2048 + Math.ceil(f.size / 2048) * 2048]);
+  if (!holes.length) return src;
+  return {
+    size: src.size,
+    async read(o, n) {
+      n = Math.max(0, Math.min(n, src.size - o));
+      const out = new Uint8Array(n);
+      const parts: [number, number][] = [];
+      let at = o;
+      for (const [a, b] of holes) {
+        if (b <= at || a >= o + n) continue;
+        if (a > at) parts.push([at, a]);
+        at = Math.max(at, b);
+      }
+      if (at < o + n) parts.push([at, o + n]);
+      await Promise.all(parts.map(async ([a, b]) => out.set(await src.read(a, b - a), a - o)));
+      return out;
+    },
+  };
 }
 
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
@@ -59,7 +85,7 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
       return { data: await src.read(vbf.lba * 2048, bodySize), name: vbf.path };
     },
   };
-  const r = await scanSource(src, ctx);
+  const r = await scanSource(skipMedia(src, files), ctx);
   return { ...r, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
 }
 

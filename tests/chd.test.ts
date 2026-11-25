@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'bun:test';
+import { Chd, useHunkPool } from '../src/scan/chd';
+import { hunkPool } from '../src/scan/chd-pool';
+import { scanFile } from '../src/scan/files';
+import { openDisc } from '../src/scan/sources';
+import { CHD_FIXTURE, chdTracks } from './chd-fixture';
+
+// If chdTracks() changes, rebuild the fixture: bun scripts/make-chd-fixture.ts DIR
+const { data, audio } = chdTracks();
+const blob = () => Bun.file(CHD_FIXTURE);
+
+describe('CHD images', () => {
+  test('every hunk matches its stored checksum', async () => {
+    const chd = await Chd.open(blob());
+    expect(chd.tracks.map((t) => t.type)).toEqual(['MODE2_RAW', 'AUDIO']);
+    expect(new Set(chd.map.type)).toEqual(new Set([0, 1, 2, 5]));
+    for (let i = 0; i < chd.hunks; i++) expect(await chd.verify(i)).toBe(true);
+  });
+
+  test('sectors match the source tracks, with sync and parity rebuilt', async () => {
+    const chd = await Chd.open(blob());
+    const lz = chd.map.type.indexOf(0);
+    const head = new Uint8Array(await blob().slice(chd.map.offset[lz], chd.map.offset[lz] + 1).arrayBuffer());
+    expect(head[0]).not.toBe(0);
+    const [d, a] = chd.tracks;
+    for (let s = 0; s < d.frames; s++) expect(await chd.sector(d.start + s)).toEqual(data.subarray(s * 2352, (s + 1) * 2352));
+    for (let f = 0; f < a.frames; f++) {
+      const want = audio.slice(f * 2352, (f + 1) * 2352);
+      for (let i = 0; i < want.length; i += 2) [want[i], want[i + 1]] = [want[i + 1], want[i]];
+      expect(await chd.sector(a.start + f)).toEqual(want);
+    }
+  });
+
+  test('a disc source reads the data track like the BIN', async () => {
+    const chd = (await openDisc(blob()))!;
+    const bin = (await openDisc(new Blob([data as BlobPart])))!;
+    expect(chd.format).toBe('chd');
+    expect(chd.src.size).toBe(bin.src.size);
+    expect(await chd.src.read(0, chd.src.size)).toEqual(await bin.src.read(0, bin.src.size));
+  });
+
+  test('scanning finds the same songs and banks as the BIN', async () => {
+    const file = new File([await blob().arrayBuffer()], 'tiny.chd');
+    const a = await scanFile(file, [file], () => {});
+    const b = await scanFile(new File([data as BlobPart], 'tiny.bin'), [], () => {});
+    expect(a.kind).toStartWith('CHD disc image');
+    expect([a.seqs.length, a.banks.length]).toEqual([b.seqs.length, b.banks.length]);
+    expect(a.seqs.length).toBeGreaterThan(0);
+  });
+
+  test('a worker pool decodes the same bytes', async () => {
+    useHunkPool(hunkPool(() => new Worker(new URL('../src/scan/chd-worker.ts', import.meta.url).href), 2));
+    try {
+      const chd = (await openDisc(blob()))!;
+      const bin = (await openDisc(new Blob([data as BlobPart])))!;
+      expect(await chd.src.read(0, chd.src.size)).toEqual(await bin.src.read(0, bin.src.size));
+    } finally {
+      useHunkPool(null);
+    }
+  });
+
+  test('a damaged map is refused', async () => {
+    const d = new Uint8Array(await blob().arrayBuffer());
+    const v = new DataView(d.buffer);
+    const map = Number(v.getBigUint64(40));
+    d[map + 20] ^= 0xff;
+    await expect(Chd.open(new Blob([d]))).rejects.toThrow(/CHD map/);
+  });});

@@ -62,6 +62,17 @@ describe('Square hMPK + MIDI (Parasite Eve 2)', () => {
     ]);
   });
 
+  test('events play on their MIDI channel: a controller-only track drives another track\'s channel', () => {
+    const chunk = (b: number[]) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, b.length >> 8, b.length & 0xff, ...b];
+    const t0 = [0, 0xff, 0x2f, 0];
+    const t1 = [0, 0xc4, 3, 0, 0x94, 60, 100, 0x83, 0x60, 0x84, 60, 0, 0xff, 0x2f, 0];
+    const t2 = [0, 0xb4, 10, 16, 0, 0xe4, 0, 0x50, 0, 0xff, 0x2f, 0];
+    const d = new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 3, 0x01, 0xe0, ...chunk(t0), ...chunk(t1), ...chunk(t2)]);
+    const s = parseMpkMidi(d, 0);
+    expect(new Set(s?.events.filter((e) => e.kind !== LOOP_START && e.kind !== LOOP_END && e.b !== undefined && e.ch !== 0).map((e) => e.ch))).toEqual(new Set([4]));
+    expect(s?.events.filter((e) => e.ch === 1 || e.ch === 2).length).toBe(0);
+  });
+
   test('scan pairs each song with its block; a partial bank borrows its twin', async () => {
     const disc = new Uint8Array([...block(7), ...block(9, sample.subarray(0, 8))]);
     const r = await scanFile(new File([disc], 'STAGE0.CDF'), [], () => {});

@@ -106,6 +106,8 @@ class MidiTrack implements Track {
   loopTick = 0;
   jumped = false;
   done = false;
+  /** The MIDI channel of the last channel message: several tracks share a channel, and some only carry its controllers. */
+  ch?: number;
   private p: number;
   private run = 0;
   private loopAt = -1;
@@ -144,7 +146,10 @@ class MidiTrack implements Track {
     let s = d[this.p];
     if (s >= 0x80) this.p++;
     else s = this.run;
-    if (s < 0xf0) this.run = s;
+    if (s < 0xf0) {
+      this.run = s;
+      this.ch = s & 0x0f;
+    }
     const a = d[this.p];
     const b = d[this.p + 1];
     switch (s & 0xf0) {
@@ -227,7 +232,7 @@ class MidiTrack implements Track {
   }
 }
 
-/** Parses the type 1 MIDI file at o; track i plays on channel i. */
+/** Parses the type 1 MIDI file at o; each event plays on the MIDI channel in its status byte. */
 export function parseMpkMidi(d: Uint8Array, o: number, end = d.length): Sequence | null {
   if (o + 14 > end || be32(d, o) !== 0x4d546864 || be32(d, o + 4) !== 6) return null;
   const n = (d[o + 10] << 8) | d[o + 11];
