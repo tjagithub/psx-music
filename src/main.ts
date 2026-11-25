@@ -268,7 +268,9 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
   } else if (m.t === 'done' && --pending <= 0) {
     pending = 0;
     const n = lib.songs.length;
-    const cdNote = lib.tracks.length ? ', ' + lib.tracks.length + ' CD tracks' : '';
+    const cd = lib.tracks.filter((t) => !t.xa).length;
+    const xa = lib.tracks.length - cd;
+    const cdNote = (cd ? ', ' + cd + ' CD tracks' : '') + (xa ? ', ' + xa + ' XA streams' : '');
     setStatus(n || lib.banks.length || cdNote ? n + ' songs, ' + lib.banks.length + ' banks, ' + lib.vags.length + ' samples' + cdNote : 'No SEQ/VAB data found');
   }
 };

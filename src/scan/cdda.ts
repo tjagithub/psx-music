@@ -15,9 +15,30 @@ export interface FoundTrack {
   /** Raw images: byte offset of the first sector. CHD: its first frame. */
   at: number;
   chd: boolean;
+  rate: number;
+  duration: number;
   /** Split by silence because no cue sheet came with the image. */
   guessed?: boolean;
+  /** File it is listed under (none = the disc). */
+  folder?: string;
+  xa?: XaStream;
+  /** Length guessed from the start of the file; the decode gives the real one. */
+  estimated?: boolean;
 }
+
+/** One XA-ADPCM stream: the sectors of a file with this subheader file number and channel, up to an end-of-file flag. */
+export interface XaStream {
+  path: string;
+  fileNo: number;
+  channel: number;
+  /** Sector range in the file system's numbering, end exclusive. */
+  from: number;
+  to: number;
+  coding: number;
+}
+
+/** Duration in seconds of Red Book sectors. */
+export const cddaSeconds = (sectors: number): number => sectors / SECTORS_PER_SEC;
 
 export interface CueTrack {
   file: string;
@@ -78,7 +99,8 @@ export function cueTracks(text: string, cue: File, files: File[]): { tracks: Fou
       const end = next ? next.index0 ?? next.index1 : start + Math.floor((blob.size - base) / sectorBytes(t.type));
       if (t.type === 'AUDIO' && end > t.index1) {
         const at = base + (t.index1 - start) * SECTOR;
-        tracks.push({ origin: (origin ?? cue).name, name: 'Track ' + String(t.number).padStart(2, '0'), number: t.number, sectors: end - t.index1, blob, at, chd: false });
+        const sectors = end - t.index1;
+        tracks.push({ origin: (origin ?? cue).name, name: 'Track ' + String(t.number).padStart(2, '0'), number: t.number, sectors, blob, at, chd: false, rate: CD_RATE, duration: cddaSeconds(sectors) });
       }
       if (next) base += ((next.index0 ?? next.index1) - start) * sectorBytes(t.type);
     });
@@ -88,18 +110,25 @@ export function cueTracks(text: string, cue: File, files: File[]): { tracks: Fou
 
 export function chdTracks(chd: Chd, blob: Blob, origin: string): FoundTrack[] {
   return chd.tracks.flatMap((t, i) =>
-    t.type === 'AUDIO' ? [{ origin, name: 'Track ' + String(i + 1).padStart(2, '0'), number: i + 1, sectors: t.frames, blob, at: t.start, chd: true }] : [],
+    t.type === 'AUDIO'
+      ? [{ origin, name: 'Track ' + String(i + 1).padStart(2, '0'), number: i + 1, sectors: t.frames, blob, at: t.start, chd: true, rate: CD_RATE, duration: cddaSeconds(t.frames) }]
+      : [],
   );
 }
 
 let open: { key: string; chd: Promise<Chd> } | null = null;
 const keyOf = (b: Blob): string => (b instanceof File ? b.name + '|' + b.lastModified : '') + '|' + b.size;
 
+/** The CHD in this blob, kept open between reads of the same image. */
+export function openChd(b: Blob): Promise<Chd> {
+  if (open?.key !== keyOf(b)) open = { key: keyOf(b), chd: Chd.open(b) };
+  return open.chd;
+}
+
 /** The track's sectors as 16-bit little-endian stereo PCM (CHD stores audio big-endian). */
 export async function readPcm(t: FoundTrack): Promise<Uint8Array> {
   if (!t.chd) return new Uint8Array(await t.blob.slice(t.at, t.at + t.sectors * SECTOR).arrayBuffer());
-  if (open?.key !== keyOf(t.blob)) open = { key: keyOf(t.blob), chd: Chd.open(t.blob) };
-  const chd = await open.chd;
+  const chd = await openChd(t.blob);
   const per = chd.hunkBytes / FRAME;
   const out = new Uint8Array(t.sectors * SECTOR);
   const CHUNK = 256;

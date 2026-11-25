@@ -188,7 +188,12 @@ export class Transport {
   setTrack(t: TrackEntry): void {
     this.title.textContent = t.label;
     this.title.title = t.origin;
-    this.sub.textContent = [t.origin, 'CD audio', '44.1 kHz 16-bit stereo', t.chd ? 'from CHD' : 'streamed from the image', ...(t.guessed ? ['split at silences (no .cue)'] : [])].join(' · ');
+    const x = t.xa;
+    this.sub.textContent = (
+      x
+        ? [t.origin, 'XA-ADPCM', t.rate / 1000 + ' kHz ' + ((x.coding & 3) === 1 ? 'stereo' : 'mono'), x.path, 'channel ' + x.channel]
+        : [t.origin, 'CD audio', '44.1 kHz 16-bit stereo', t.chd ? 'from CHD' : 'streamed from the image', ...(t.guessed ? ['split at silences (no .cue)'] : [])]
+    ).join(' · ');
     this.seekEl.max = String(Math.max(1, t.duration));
     this.bankSel.replaceChildren(h('option', { value: -1 }, '— CD audio —'));
   }

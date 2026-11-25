@@ -38,17 +38,20 @@ export class CdDeck {
     return true;
   }
 
-  /** 16-bit LE stereo PCM: read straight from a raw image, decoded by the scan worker from a CHD. */
+  /** True when the track's bytes are already PCM in a raw image, so they can stream without decoding. */
+  private direct = (t: TrackEntry): boolean => !t.chd && !t.xa;
+
+  /** 16-bit LE stereo PCM: read straight from a raw image, or decoded by the scan worker (CHD, XA). */
   pcm(t: TrackEntry): Promise<Uint8Array> {
-    if (!t.chd) return t.blob.slice(t.at, t.at + t.sectors * SECTOR).arrayBuffer().then((b) => new Uint8Array(b));
+    if (this.direct(t)) return t.blob.slice(t.at, t.at + t.sectors * SECTOR).arrayBuffer().then((b) => new Uint8Array(b));
     const id = ++this.nextId;
-    const { origin, name, number, sectors, blob, at, chd } = t;
-    this.worker.postMessage({ t: 'pcm', id, track: { origin, name, number, sectors, blob, at, chd } });
+    const { origin, name, number, sectors, blob, at, chd, rate, duration, xa, estimated } = t;
+    this.worker.postMessage({ t: 'pcm', id, track: { origin, name, number, sectors, blob, at, chd, rate, duration, xa, estimated } });
     return new Promise((ok, fail) => this.waits.set(id, { ok, fail }));
   }
 
   async wav(t: TrackEntry): Promise<Blob> {
-    return wavBlob(t.chd ? new Blob([(await this.pcm(t)) as BlobPart]) : t.blob.slice(t.at, t.at + t.sectors * SECTOR));
+    return wavBlob(this.direct(t) ? t.blob.slice(t.at, t.at + t.sectors * SECTOR) : new Blob([(await this.pcm(t)) as BlobPart]), t.rate);
   }
 
   async load(t: TrackEntry, autoplay: boolean, at = 0): Promise<void> {
@@ -58,10 +61,15 @@ export class CdDeck {
     this.wave.set(null, t.duration, t.label);
     this.host.takeOver(t);
     try {
-      if (!t.chd) await this.audio.load(await this.wav(t), autoplay, at);
+      if (this.direct(t)) await this.audio.load(await this.wav(t), autoplay, at);
       const pcm = await this.pcm(t);
       if (my !== this.loads) return;
-      if (t.chd) await this.audio.load(wavBlob(new Blob([pcm as BlobPart])), autoplay, at);
+      if (!this.direct(t)) await this.audio.load(wavBlob(new Blob([pcm as BlobPart]), t.rate), autoplay, at);
+      if (t.xa) {
+        t.duration = pcm.length / 4 / t.rate;
+        t.estimated = undefined;
+        this.host.takeOver(t);
+      }
       this.wave.set(pcm, t.duration, t.label);
     } catch (err) {
       if (my === this.loads) this.host.status('Could not play ' + t.label + ': ' + String(err));

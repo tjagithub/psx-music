@@ -84,19 +84,54 @@ function chdSource(chd: Chd): Source {
   };
 }
 
+/** count raw 2352-byte sectors from lba, numbered as in the file system. */
+export type RawReader = (lba: number, count: number) => Promise<Uint8Array>;
+
 export interface Disc {
   src: Source;
   format: 'bin' | 'iso' | 'chd';
   chd?: Chd;
+  raw?: RawReader;
+}
+
+export const rawBin =
+  (b: Blob): RawReader =>
+  async (lba, count) =>
+    new Uint8Array(await b.slice(lba * RAW, (lba + count) * RAW).arrayBuffer());
+
+/** Raw sectors of a CHD's data track; cooked Mode 2 frames get a sync and header put back in front. */
+export function rawChd(chd: Chd): RawReader {
+  const t = chd.tracks.find((x) => x.type !== 'AUDIO') ?? chd.tracks[0];
+  const cooked = COOKED[t.type] !== undefined;
+  const per = chd.hunkBytes / FRAME;
+  return async (lba, count) => {
+    count = Math.max(0, Math.min(count, t.frames - lba));
+    const out = new Uint8Array(count * RAW);
+    if (!count) return out;
+    const f0 = t.start + lba;
+    const h0 = Math.floor(f0 / per);
+    const hunks = await Promise.all(chd.range(h0, Math.floor((f0 + count - 1) / per)));
+    for (let s = 0; s < count; s++) {
+      const raw = hunks[Math.floor((f0 + s) / per) - h0];
+      const r = ((f0 + s) % per) * FRAME;
+      if (!cooked) out.set(raw.subarray(r, r + RAW), s * RAW);
+      else {
+        out.fill(0xff, s * RAW + 1, s * RAW + 11);
+        out[s * RAW + 15] = t.type === 'MODE1' ? 1 : 2;
+        out.set(raw.subarray(r, r + RAW - 16), s * RAW + 16);
+      }
+    }
+    return out;
+  };
 }
 
 export async function openDisc(b: Blob): Promise<Disc | null> {
   const head = new Uint8Array(await b.slice(0, RAW * 17).arrayBuffer());
   if (ascii(head, 0, 8) === 'MComprHD') {
     const chd = await Chd.open(b);
-    return { src: chdSource(chd), format: 'chd', chd };
+    return { src: chdSource(chd), format: 'chd', chd, raw: rawChd(chd) };
   }
-  if (b.size % RAW === 0 && b.size >= RAW * 17 && isSync(head, 0)) return { src: rawSource(b), format: 'bin' };
+  if (b.size % RAW === 0 && b.size >= RAW * 17 && isSync(head, 0)) return { src: rawSource(b), format: 'bin', raw: rawBin(b) };
   if (b.size >= 17 * 2048 && ascii(head, 16 * 2048 + 1, 5) === 'CD001') return { src: blobSource(b), format: 'iso' };
   return null;
 }

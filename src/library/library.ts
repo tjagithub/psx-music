@@ -1,7 +1,7 @@
 import { hex } from '../formats/bytes';
 import { buildTimeline, type Timeline } from '../player/timeline';
 import type { Bank } from '../player/types';
-import { CD_RATE, type FoundTrack, SECTOR } from '../scan/cdda';
+import type { FoundTrack } from '../scan/cdda';
 import type { Found, FoundBank, FoundSeq, FoundVag, ScanResult } from '../scan/scanner';
 import { bankHash, mergeDuplicates, seqHash } from './dedupe';
 import { pairAll } from './pairing';
@@ -34,10 +34,9 @@ export interface BankEntry extends FoundBank, Named {
 export interface VagEntry extends FoundVag, Named {
   id: number;
 }
-/** A Red Book audio track of a disc. */
+/** A Red Book audio track or an XA stream of a disc. */
 export interface TrackEntry extends FoundTrack, Named {
   id: number;
-  duration: number;
 }
 export interface SourceEntry {
   name: string;
@@ -46,6 +45,7 @@ export interface SourceEntry {
   tags?: Record<string, string>;
   counts: [number, number, number];
   tracks: number;
+  xa: number;
 }
 
 export function toBank(b: FoundBank): Bank {
@@ -123,14 +123,13 @@ export class Library {
     const tracks = (r.tracks ?? []).map((t) => ({
       ...t,
       id: this.nextId++,
-      duration: (t.sectors * SECTOR) / 4 / CD_RATE,
       short: t.name,
-      label: baseName(t.origin) + ' · ' + t.name,
-      group: '',
+      label: (t.folder ? baseName(t.folder) : baseName(t.origin)) + (t.name === baseName(t.folder ?? '') ? '' : ' · ' + t.name),
+      group: t.folder ?? '',
       shelf: t.origin,
     }));
     this.tracks.push(...tracks);
-    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length], tracks: tracks.length });
+    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length], tracks: tracks.filter((t) => !t.xa).length, xa: tracks.filter((t) => t.xa).length });
   }
 
   pair(): void {

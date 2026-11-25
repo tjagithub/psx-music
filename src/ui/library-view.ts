@@ -1,4 +1,4 @@
-import type { BankEntry, Library, Named, SongEntry } from '../library/library';
+import type { BankEntry, Library, Named, SongEntry, TrackEntry } from '../library/library';
 import { fmtBytes, fmtTime, h } from './dom';
 
 const copiesNote = (c: string[]): string =>
@@ -107,6 +107,14 @@ export class LibraryView {
     return this.item({ kind: 'song', id: s.id }, title, fmtTime(s.timeline.duration), tip, same ? undefined : sub);
   }
 
+  private trackRow(t: TrackEntry): HTMLElement {
+    const x = t.xa;
+    const what = x
+      ? 'XA-ADPCM in ' + x.path + ', channel ' + x.channel + ' (file ' + x.fileNo + '), ' + t.rate / 1000 + ' kHz'
+      : 'Red Book audio, ' + t.sectors + ' sectors' + (t.guessed ? '\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks' : '');
+    return this.item({ kind: 'track', id: t.id }, t.short, (t.guessed || t.estimated ? '≈ ' : '') + fmtTime(t.duration), t.label + '\n' + what);
+  }
+
   private bankRow(b: BankEntry): HTMLElement {
     const n = b.programs.filter(Boolean).length;
     const used = this.lib.songs.filter((s) => s.bankId === b.id).length;
@@ -135,22 +143,22 @@ export class LibraryView {
     const songs = lib.songs.filter(match);
     const banks = lib.banks.filter(match);
     const vags = lib.vags.filter(match);
-    const tracks = lib.tracks.filter(match);
+    const tracks = lib.tracks.filter((t) => !t.xa && match(t));
+    const xa = lib.tracks.filter((t) => t.xa && match(t));
     const sources = lib.sources.map((s) =>
       h(
         'div',
         { class: 'src' + (s.error ? ' err' : ''), title: s.error ?? s.kind },
         h('b', {}, s.tags?.game ? s.tags.game + ' — ' + s.name : s.name),
-        h('span', {}, s.error ? 'error: ' + s.error : s.kind + ' — ' + s.counts[0] + ' songs, ' + s.counts[1] + ' banks, ' + s.counts[2] + ' samples' + (s.tracks ? ', ' + s.tracks + ' CD tracks' : '')),
+        h('span', {}, s.error ? 'error: ' + s.error : s.kind + ' — ' + s.counts[0] + ' songs, ' + s.counts[1] + ' banks, ' + s.counts[2] + ' samples' + (s.tracks ? ', ' + s.tracks + ' CD tracks' : '') + (s.xa ? ', ' + s.xa + ' XA streams' : '')),
       ),
     );
     const top = (key: string, title: string, total: number, body: HTMLElement[], open = true) => this.fold(key, 'top', title, total, body, open);
     const srcOpen = sources.length <= 3 || lib.sources.some((s) => s.error);
     this.list.replaceChildren(
       ...(sources.length ? [top('src', 'Sources', sources.length, sources, srcOpen)] : []),
-      ...(lib.tracks.length
-        ? [top('cd', 'CD audio', tracks.length, this.grouped('t', tracks, (t) => this.item({ kind: 'track', id: t.id }, t.short, (t.guessed ? '≈ ' : '') + fmtTime(t.duration), t.label + '\nRed Book audio, ' + t.sectors + ' sectors' + (t.guessed ? '\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks' : ''))))]
-        : []),
+      ...(lib.tracks.some((t) => !t.xa) ? [top('cd', 'CD audio', tracks.length, this.grouped('t', tracks, (t) => this.trackRow(t)))] : []),
+      ...(lib.tracks.some((t) => t.xa) ? [top('xa', 'XA audio', xa.length, this.grouped('x', xa, (t) => this.trackRow(t)))] : []),
       top('songs', 'Songs', songs.length, this.grouped('s', songs, (s) => this.songRow(s))),
       top('banks', 'Sound banks', banks.length, this.grouped('b', banks, (b) => this.bankRow(b))),
       ...(lib.vags.length

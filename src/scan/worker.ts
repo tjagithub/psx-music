@@ -1,5 +1,6 @@
 import { cueTracks, type FoundTrack, readPcm } from './cdda';
 import { guessTracks } from './cd-guess';
+import { readXa } from './xa-scan';
 import { useHunkPool } from './chd';
 import { hunkPool } from './chd-pool';
 import ChdWorker from './chd-worker.ts?worker';
@@ -53,7 +54,10 @@ async function scan(files: File[]): Promise<void> {
       // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
       const r = await scanFile(f, files, (frac) => post({ t: 'progress', file: f.name, index: i, count: files.length, frac }));
       const transfer = [...r.banks.map((b) => b.vb.buffer), ...r.vags.map((v) => v.data.buffer)] as ArrayBuffer[];
-      const tracks = cd.length ? cd : r.tracks?.length || r.format !== 'bin' ? (r.tracks ?? []) : await guessTracks(f, f.name);
+      const xa = (r.tracks ?? []).filter((t) => t.xa);
+      const cdda = (r.tracks ?? []).filter((t) => !t.xa);
+      const red = cd.length ? cd : cdda.length || r.format !== 'bin' ? cdda : await guessTracks(f, f.name);
+      const tracks = [...red, ...xa];
       post({ t: 'file', file: f.name, kind: r.kind, banks: r.banks, seqs: r.seqs, vags: r.vags, tracks, tags: r.tags }, transfer);
     } catch (err) {
       post({ t: 'file', file: f.name, kind: 'error', ...empty, tracks: cd, error: String(err) });
@@ -68,7 +72,7 @@ self.onmessage = async (e: MessageEvent<ScanRequest>) => {
   const m = e.data;
   if (m.t === 'scan') return scan(m.files);
   try {
-    const pcm = await readPcm(m.track);
+    const pcm = m.track.xa ? await readXa(m.track) : await readPcm(m.track);
     post({ t: 'pcm', id: m.id, pcm }, [pcm.buffer as ArrayBuffer]);
   } catch (err) {
     post({ t: 'pcm', id: m.id, error: String(err) });

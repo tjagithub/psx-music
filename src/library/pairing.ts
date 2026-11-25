@@ -50,6 +50,8 @@ export interface BankCand extends Placed {
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
 const dir = (p: string): string => p.replace(/[^\\/]*$/, '');
 const sameFile = (a: Placed, b: Placed): boolean => a.origin === b.origin && a.file === b.file;
+/** KDT1 songs also play on plain VABs (Silent Hill has no SD0n containers). */
+const fits = (s: Placed, b: Placed): boolean => b.family === s.family || (s.family === 'kdt' && b.family === 'sony');
 
 /** Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour that fits best. */
 function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<number>>[]): Map<number, number> {
@@ -61,7 +63,7 @@ function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<
   });
   for (const idx of groups.values()) {
     const s0 = songs[idx[0]];
-    const inFile = banks.map((_, j) => j).filter((j) => sameFile(banks[j], s0) && banks[j].family === s0.family);
+    const inFile = banks.map((_, j) => j).filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
     if (!inFile.length) continue;
     inFile.sort((a, b) => banks[a].offset - banks[b].offset);
     const near = (s: SongCand, dirn: number) =>
@@ -95,7 +97,7 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
     let best = -1;
     let bestScore = -Infinity;
     banks.forEach((b, j) => {
-      if (b.family !== s.family) return;
+      if (!fits(s, b)) return;
       let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40;
       if (s.tag !== undefined && s.tag === b.tag) sc += 50;
       if (layout.get(i) === j) sc += 30;

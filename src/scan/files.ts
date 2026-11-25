@@ -3,6 +3,7 @@ import { type IsoFile, listIso } from '../formats/iso9660';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
 import { chdTracks, type FoundTrack } from './cdda';
+import { findXa } from './xa-scan';
 import { blobSource, memorySource, openDisc, type Source } from './sources';
 
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
@@ -90,7 +91,8 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     },
   };
   const r = await scanSource(skipMedia(src, files), ctx);
-  const tracks = disc.chd ? chdTracks(disc.chd, f, f.name) : undefined;
+  const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
+  const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa];
   return { ...r, tracks, format: disc.format, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
 }
 

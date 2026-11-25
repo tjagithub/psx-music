@@ -142,3 +142,27 @@ describe('Konami SDSQ + KDT1 (Vandal Hearts 2)', () => {
     expect(lib.songs.map((s) => s.short)).toEqual(['Song 16', 'Song 16 · Part 2', 'Sound effects 37 · SFX 1', 'Sound effects 37 · SFX 2']);
   });
 });
+
+describe('bare KDT1 songs (Silent Hill)', () => {
+  test('a sector-aligned song plays on the plain VAB after it; the stale copy in its padding is skipped', async () => {
+    const track = [0, 0x87, 0, 0, 0xc9, 5, 0, 60, 100, 10, 60, 0, 0, 0xff, 0];
+    const k: number[] = [...ascii('KDT1')];
+    le(k, 16 + 2 + track.length);
+    le(k, 480);
+    le(k, 1);
+    le(k, track.length, 2);
+    k.push(...track);
+    const file = new Uint8Array(0x800 + 0x4000);
+    file.set(k);
+    file.set(k.slice(0, 24), (k.length + 3) & ~3);
+    file.set(k, 0x7f0 - 3);
+    file.set(makeVab({ 5: [{ vag: 1 }] }, [encodeAdpcm(sine(28 * 100, 50))]), 0x800);
+    const r = await scanFile(new File([file], 'SILENT'), [], () => {});
+    expect(r.banks.map((b) => b.family)).toEqual(['sony']);
+    expect(r.seqs.map((s) => [s.offset, s.family])).toEqual([[0, 'kdt']]);
+    expect(r.seqs[0].seq.events.filter((e) => e.kind === CC && e.a === 7).map((e) => e.b)).toEqual([110]);
+    const lib = new Library();
+    lib.add('SILENT', r.kind, r);
+    expect(lib.songs[0].bankId).toBe(lib.banks[0].id);
+  });
+});

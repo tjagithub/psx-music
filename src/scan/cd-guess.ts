@@ -1,4 +1,4 @@
-import { type FoundTrack, SECTOR } from './cdda';
+import { CD_RATE, cddaSeconds, type FoundTrack, SECTOR } from './cdda';
 
 // Without a cue sheet: audio follows the data track in a raw image, and tracks are split at stretches of digital silence.
 const GAP = 100;
@@ -62,5 +62,5 @@ export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]
   if (from >= 0) spans.push([from, n - (quiet < GAP ? 0 : quiet)]);
   return spans
     .filter(([a, z]) => z - a >= MIN_TRACK)
-    .map(([a, z], i) => ({ origin, name: 'Track ' + String(i + 2).padStart(2, '0'), number: i + 2, sectors: z - a, blob: b, at: a * SECTOR, chd: false, guessed: true }));
+    .map(([a, z], i) => ({ origin, name: 'Track ' + String(i + 2).padStart(2, '0'), number: i + 2, sectors: z - a, blob: b, at: a * SECTOR, chd: false, rate: CD_RATE, duration: cddaSeconds(z - a), guessed: true }));
 }
