@@ -3,7 +3,8 @@ import { Player } from './audio/player';
 import { seqToMidi } from './export/midi';
 import { bankToSf2 } from './export/sf2';
 import { renderSong } from './export/render';
-import { encodeWav, pcmToFloat } from './export/wav';
+import { encodeWav, encodeWavBytes, pcmToFloat } from './export/wav';
+import { ZipWriter } from './export/zip';
 import { Library, type SongEntry } from './library/library';
 import type { Options, Snapshot } from './player/types';
 import type { ScanReply } from './scan/worker';
@@ -111,6 +112,24 @@ const transport = new Transport({
     );
     download(encodeWav(L, R, 44100), name + '.wav');
     setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ')');
+  },
+  exportStems: async () => {
+    const s = song;
+    const b = s && lib.bank(s.bankId);
+    if (!s || !b) return setStatus('Select a song with a sound bank first');
+    const name = fileSafe(s.label);
+    const used = [...Array(32).keys()].filter((c) => (s.timeline.channels >>> c) & 1);
+    const zip = new ZipWriter();
+    for (const [i, c] of used.entries()) {
+      const prog = s.timeline.notes.find((n) => n.ch === c)?.prog;
+      const label = 'Channel ' + (c + 1) + (prog === undefined ? '' : ' (program ' + prog + ')');
+      const { L, R } = await renderSong(s.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: ~(1 << c) >>> 0 }, s.timeline.duration + 10, (sec) =>
+        setStatus(`Rendering stems of ${name} — ${i + 1}/${used.length}, ${label}, ${fmtTime(sec)}`),
+      );
+      zip.add(String(c + 1).padStart(2, '0') + ' ' + label + '.wav', encodeWavBytes(L, R, 44100));
+    }
+    download(zip.blob(), name + ' (stems).zip');
+    setStatus('Saved ' + used.length + ' stems of ' + name);
   },
   exportMidi: () => {
     if (!song) return;

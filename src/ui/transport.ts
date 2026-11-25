@@ -15,6 +15,7 @@ export interface TransportEvents {
   exportWav(): void;
   exportMidi(): void;
   exportSf2(): void;
+  exportStems(): void;
 }
 
 const field = (label: string, el: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), el);
@@ -91,6 +92,7 @@ export class Transport {
         field('Volume', vol),
         field('Auto-next', this.autoNext),
         btn('⤓ WAV', 'Render song to WAV', ev.exportWav),
+        btn('⤓ Stems', 'Render each channel to its own WAV (same length, with its share of reverb), saved as one zip', ev.exportStems),
         btn('⤓ MIDI', 'Export as MIDI: one track per channel, loops and fade as set here', ev.exportMidi),
         btn('⤓ SF2', "Export the song's sound bank as a SoundFont, to play the MIDI with the real samples", ev.exportSf2),
       ),

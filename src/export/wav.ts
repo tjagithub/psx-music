@@ -1,5 +1,9 @@
-/** 16-bit stereo PCM WAV. */
+/** 16-bit PCM WAV, stereo when R is given. */
 export function encodeWav(L: Float32Array, R: Float32Array | null, rate: number): Blob {
+  return new Blob([encodeWavBytes(L, R, rate) as BlobPart], { type: 'audio/wav' });
+}
+
+export function encodeWavBytes(L: Float32Array, R: Float32Array | null, rate: number): Uint8Array {
   const ch = R ? 2 : 1;
   const n = L.length;
   const buf = new ArrayBuffer(44 + n * ch * 2);
@@ -29,7 +33,7 @@ export function encodeWav(L: Float32Array, R: Float32Array | null, rate: number)
       o += 2;
     }
   }
-  return new Blob([buf], { type: 'audio/wav' });
+  return new Uint8Array(buf);
 }
 
 export function pcmToFloat(pcm: Int16Array): Float32Array {
