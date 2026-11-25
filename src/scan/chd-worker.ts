@@ -18,6 +18,7 @@ self.onmessage = async (e: MessageEvent<HunkBatch>) => {
   const out: HunkReply[] = [];
   for (const j of jobs) {
     try {
+      // optilint-disable-next-line await-in-loop -- one thread: decoding the batch concurrently gains nothing
       out.push({ id: j.id, data: await decodeHunk(j.codec, j.src, size) });
     } catch (err) {
       out.push({ id: j.id, error: (err as Error).message ?? String(err) });

@@ -185,6 +185,7 @@ async function readTracks(read: (o: number, n: number) => Promise<Uint8Array>, o
   const out: ChdTrack[] = [];
   let at = 0;
   for (let guard = 0; off && guard < 1000; guard++) {
+    // optilint-disable-next-line await-in-loop -- a linked list: each entry gives the next one's offset
     const e = await read(off, 16);
     const kind = ascii(e, 0, 4);
     const len = ((e[5] << 16) | (e[6] << 8) | e[7]) >>> 0;

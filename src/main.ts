@@ -131,9 +131,12 @@ const transport = new Transport({
     const name = fileSafe(s.label);
     const used = [...Array(32).keys()].filter((c) => (s.timeline.channels >>> c) & 1);
     const zip = new ZipWriter();
+    const firstProg = new Map<number, number | undefined>();
+    for (const n of s.timeline.notes) if (!firstProg.has(n.ch)) firstProg.set(n.ch, n.prog);
     for (const [i, c] of used.entries()) {
-      const prog = s.timeline.notes.find((n) => n.ch === c)?.prog;
+      const prog = firstProg.get(c);
       const label = 'Channel ' + (c + 1) + (prog === undefined ? '' : ' (program ' + prog + ')');
+      // optilint-disable-next-line await-in-loop -- one stem at a time bounds memory and keeps progress in order
       const { L, R } = await renderSong(s.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: ~(1 << c) >>> 0 }, s.timeline.duration + 10, (sec) =>
         setStatus(`Rendering stems of ${name} — ${i + 1}/${used.length}, ${label}, ${fmtTime(sec)}`),
       );

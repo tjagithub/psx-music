@@ -1,4 +1,5 @@
 import type { BankEntry, SongEntry, TrackEntry } from '../library/library';
+import { fits } from '../library/pairing';
 import { REVERB_PRESETS } from '../spu/presets';
 import { fmtTime, h } from './dom';
 import type { Options, ReverbMode } from '../player/types';
@@ -173,7 +174,7 @@ export class Transport {
     const groups = new Map<string, BankEntry[]>();
     const oneOrigin = new Set(banks.map((b) => b.origin)).size <= 1;
     for (const b of banks) {
-      if (s && b.family !== s.family) continue;
+      if (s && !fits(s, b)) continue;
       const k = oneOrigin ? b.group || b.origin : b.origin + ' › ' + (b.group || '');
       groups.set(k, [...(groups.get(k) ?? []), b]);
     }

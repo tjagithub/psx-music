@@ -51,7 +51,7 @@ const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/
 const dir = (p: string): string => p.replace(/[^\\/]*$/, '');
 const sameFile = (a: Placed, b: Placed): boolean => a.origin === b.origin && a.file === b.file;
 /** KDT1 songs also play on plain VABs (Silent Hill has no SD0n containers). */
-const fits = (s: Placed, b: Placed): boolean => b.family === s.family || (s.family === 'kdt' && b.family === 'sony');
+export const fits = (s: Pick<Placed, 'family'>, b: Pick<Placed, 'family'>): boolean => b.family === s.family || (s.family === 'kdt' && b.family === 'sony');
 
 /** Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour that fits best. */
 function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<number>>[]): Map<number, number> {
