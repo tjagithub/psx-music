@@ -8,6 +8,7 @@ import { parseVagHeader } from '../formats/vag';
 import { type Program, parseVh, vbFit, vhSize } from '../formats/vab';
 import { buildTimeline } from '../player/timeline';
 import type { Source } from './sources';
+import { kdtTitle } from './titles';
 
 export interface Found {
   /** Where it was found: "path@0x…" (shown as a tooltip; the library builds display labels). */
@@ -340,7 +341,8 @@ function borrowMpk(out: ScanResult): void {
 /** Konami SDSQ block: one or more KDT1 songs, which play on the VABs in "SD0n" containers. */
 async function scanSdsq(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   // The SDSQ size field wraps at 64 KiB; the KCET chunk size (at +0x14) does not.
-  const d = await src.read(off, Math.min(u32(await src.read(off + 0x14, 4), 0) + 0x18, 1 << 21));
+  const size = u32(await src.read(off + 0x14, 4), 0);
+  const d = await src.read(off, Math.min(size + 0x18, 1 << 21));
   const songs = parseSdsq(d, 0);
   const where = ctx.place(off);
   // A block of short entries only holds jingles and sound effects; otherwise entry 1 is the song.
@@ -348,7 +350,8 @@ async function scanSdsq(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
   for (const s of songs) {
     const set = (sfx ? 'Sound effects ' : 'Song ') + s.id;
     const name = sfx ? 'SFX ' + s.index : s.index === 1 ? set : 'Part ' + s.index;
-    out.seqs.push({ ...at(where, { format: 'Konami KDT1', family: 'kdt' }, ctx.origin, off), seq: s.seq, part: { set, name } });
+    const title = kdtTitle(s.id, size, s.index);
+    out.seqs.push({ ...at(where, { format: 'Konami KDT1', family: 'kdt' }, ctx.origin, off), seq: s.seq, part: { set, name }, title });
   }
 }
 

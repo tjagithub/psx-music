@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseSdsq } from '../src/formats/kdt';
+import { kdtTitle, parseTitles } from '../src/scan/titles';
 import { CC, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO } from '../src/formats/seq';
 import { Library } from '../src/library/library';
 import { scanFile } from '../src/scan/files';
@@ -93,6 +94,15 @@ describe('Konami SDSQ + KDT1 (Vandal Hearts 2)', () => {
     expect([start, end]).toEqual([1, 41]);
     const inLoop = timed.filter((x) => x.at >= start && x.at < end && x.kind === NOTE_ON).map((x) => [x.a, x.at]);
     expect(inLoop).toEqual([[52, 20]]);
+  });
+
+  test('titles apply only when block id, size and part all match', () => {
+    const t = parseTitles('7\t53d8\t1\tWarfare on a Plain\n32\t61f0\t2\tTraveling on the Train #2?\n');
+    expect(t.get('7:21464:1')).toBe('Warfare on a Plain');
+    expect(t.get('32:25072:2')).toBe('Traveling on the Train #2?');
+    expect(kdtTitle(7, 0x53d8, 1)).toBe('Warfare on a Plain');
+    expect(kdtTitle(7, 0x53d8, 2)).toBeUndefined();
+    expect(kdtTitle(7, 0x1234, 1)).toBeUndefined();
   });
 
   test('every KDT2 entry of a block is a song; 0xcb skips the next delta', () => {
