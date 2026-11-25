@@ -2,6 +2,7 @@ import { ascii, hex } from '../formats/bytes';
 import { type IsoFile, listIso } from '../formats/iso9660';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
+import { chdTracks, type FoundTrack } from './cdda';
 import { blobSource, memorySource, openDisc, type Source } from './sources';
 
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
@@ -13,6 +14,9 @@ export interface FileScan extends ScanResult {
   note?: string;
   /** PSF tags (title, game, artist…) when the file is a rip. */
   tags?: Record<string, string>;
+  /** Red Book audio tracks of a disc. */
+  tracks?: FoundTrack[];
+  format?: 'bin' | 'iso' | 'chd';
 }
 
 /** FMV and XA streams: video and ADPCM sectors only, so the sweep skips them (a CHD would decode them). */
@@ -86,7 +90,8 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     },
   };
   const r = await scanSource(skipMedia(src, files), ctx);
-  return { ...r, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
+  const tracks = disc.chd ? chdTracks(disc.chd, f, f.name) : undefined;
+  return { ...r, tracks, format: disc.format, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
 }
 
 async function scanPsf(f: File): Promise<FileScan | null> {

@@ -87,11 +87,15 @@ function chdSource(chd: Chd): Source {
 export interface Disc {
   src: Source;
   format: 'bin' | 'iso' | 'chd';
+  chd?: Chd;
 }
 
 export async function openDisc(b: Blob): Promise<Disc | null> {
   const head = new Uint8Array(await b.slice(0, RAW * 17).arrayBuffer());
-  if (ascii(head, 0, 8) === 'MComprHD') return { src: chdSource(await Chd.open(b)), format: 'chd' };
+  if (ascii(head, 0, 8) === 'MComprHD') {
+    const chd = await Chd.open(b);
+    return { src: chdSource(chd), format: 'chd', chd };
+  }
   if (b.size % RAW === 0 && b.size >= RAW * 17 && isSync(head, 0)) return { src: rawSource(b), format: 'bin' };
   if (b.size >= 17 * 2048 && ascii(head, 16 * 2048 + 1, 5) === 'CD001') return { src: blobSource(b), format: 'iso' };
   return null;

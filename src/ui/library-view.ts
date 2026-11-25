@@ -4,7 +4,7 @@ import { fmtBytes, fmtTime, h } from './dom';
 const copiesNote = (c: string[]): string =>
   c.length ? 'Identical copies merged here (' + c.length + '): ' + c.slice(0, 4).join(', ') + (c.length > 4 ? ', …' : '') : '';
 
-export type Pick = { kind: 'song' | 'bank' | 'vag'; id: number };
+export type Pick = { kind: 'song' | 'bank' | 'vag' | 'track'; id: number };
 
 type Entry = Named & { id: number; part?: { set: string; name: string } };
 
@@ -37,7 +37,7 @@ export class LibraryView {
 
   private item(p: Pick, title: string, meta: string, tip: string, sub?: HTMLElement): HTMLElement {
     const sel = this.selected?.kind === p.kind && this.selected.id === p.id;
-    const cls = 'lib-item' + (sel ? ' sel' : '') + (p.kind === 'song' && p.id === this.playing ? ' playing' : '');
+    const cls = 'lib-item' + (sel ? ' sel' : '') + ((p.kind === 'song' || p.kind === 'track') && p.id === this.playing ? ' playing' : '');
     return h(
       'button',
       { class: cls, title: tip, onclick: () => this.onPick(p) },
@@ -135,18 +135,22 @@ export class LibraryView {
     const songs = lib.songs.filter(match);
     const banks = lib.banks.filter(match);
     const vags = lib.vags.filter(match);
+    const tracks = lib.tracks.filter(match);
     const sources = lib.sources.map((s) =>
       h(
         'div',
         { class: 'src' + (s.error ? ' err' : ''), title: s.error ?? s.kind },
         h('b', {}, s.tags?.game ? s.tags.game + ' — ' + s.name : s.name),
-        h('span', {}, s.error ? 'error: ' + s.error : s.kind + ' — ' + s.counts[0] + ' songs, ' + s.counts[1] + ' banks, ' + s.counts[2] + ' samples'),
+        h('span', {}, s.error ? 'error: ' + s.error : s.kind + ' — ' + s.counts[0] + ' songs, ' + s.counts[1] + ' banks, ' + s.counts[2] + ' samples' + (s.tracks ? ', ' + s.tracks + ' CD tracks' : '')),
       ),
     );
     const top = (key: string, title: string, total: number, body: HTMLElement[], open = true) => this.fold(key, 'top', title, total, body, open);
     const srcOpen = sources.length <= 3 || lib.sources.some((s) => s.error);
     this.list.replaceChildren(
       ...(sources.length ? [top('src', 'Sources', sources.length, sources, srcOpen)] : []),
+      ...(lib.tracks.length
+        ? [top('cd', 'CD audio', tracks.length, this.grouped('t', tracks, (t) => this.item({ kind: 'track', id: t.id }, t.short, (t.guessed ? '≈ ' : '') + fmtTime(t.duration), t.label + '\nRed Book audio, ' + t.sectors + ' sectors' + (t.guessed ? '\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks' : ''))))]
+        : []),
       top('songs', 'Songs', songs.length, this.grouped('s', songs, (s) => this.songRow(s))),
       top('banks', 'Sound banks', banks.length, this.grouped('b', banks, (b) => this.bankRow(b))),
       ...(lib.vags.length

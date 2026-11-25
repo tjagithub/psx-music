@@ -20,6 +20,7 @@ import { keyToNote } from './ui/keyboard';
 import { LibraryView } from './ui/library-view';
 import { PianoRoll } from './ui/pianoroll';
 import { Transport } from './ui/transport';
+import { CdDeck } from './ui/cd-deck';
 import { VoiceScopes } from './ui/voices';
 
 const player = new Player();
@@ -45,6 +46,7 @@ const setStatus = (s: string) => {
 };
 
 async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> {
+  deck.unload();
   if (s !== song) {
     const r = s.seq.reverb ? { reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth } : userReverb;
     Object.assign(opts, r);
@@ -67,6 +69,8 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
 }
 
 function step(dir: number): void {
+  const tr = deck.track;
+  if (tr) return void deck.load(lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length], true);
   if (!lib.songs.length) return;
   const i = song ? lib.songs.indexOf(song) : -1;
   const next = lib.songs[(i + dir + lib.songs.length) % lib.songs.length];
@@ -75,6 +79,7 @@ function step(dir: number): void {
 
 const transport = new Transport({
   play: async () => {
+    if (deck.track) return deck.audio.toggle();
     await player.ensure();
     if (!song) {
       if (lib.songs[0]) void loadSong(lib.songs[0], true);
@@ -82,10 +87,10 @@ const transport = new Transport({
     }
     player.send({ t: snap?.playing ? 'pause' : 'play' });
   },
-  stop: () => player.send({ t: 'stop' }),
+  stop: () => (deck.track ? deck.audio.stop() : player.send({ t: 'stop' })),
   prev: () => step(-1),
   next: () => step(1),
-  seek: (sec) => player.send({ t: 'seek', sec }),
+  seek: (sec) => seekTo(sec),
   bank: (id) => {
     if (!song) return;
     song.bankId = id;
@@ -93,6 +98,7 @@ const transport = new Transport({
     void loadSong(song, !!snap?.playing, snap?.time ?? 0);
   },
   opts: (o) => {
+    if (o.master !== undefined) deck.audio.volume = o.master;
     Object.assign(opts, o);
     if (!song?.seq.reverb) userReverb = { reverbType: opts.reverbType ?? 3, reverbDepth: opts.reverbDepth ?? 0x3000 };
     player.send({ t: 'opts', ...o });
@@ -107,6 +113,7 @@ const transport = new Transport({
     libView.render();
   },
   exportWav: async () => {
+    if (deck.track) return download(await deck.wav(deck.track), fileSafe(deck.track.label) + '.wav');
     const b = song && lib.bank(song.bankId);
     if (!song || !b) return setStatus('Select a song with a sound bank first');
     const name = fileSafe(song.label);
@@ -160,6 +167,8 @@ const album = new AlbumExport({
   formatLabel,
 });
 
+const seekTo = (sec: number) => (deck.track ? deck.audio.seek(sec) : player.send({ t: 'seek', sec }));
+
 player.onSnapshot = (s) => {
   snap = s;
   snapAt = performance.now();
@@ -186,7 +195,25 @@ inst.sample.onPlay = (data, rate) => {
 inst.sample.onExport = (pcm, rate, title) => download(encodeWav(pcmToFloat(pcm), null, rate), title + '.wav');
 
 // Layout
-const vizEl = h('section', { class: 'viz' }, roll.el, channels.el, voices.el);
+const worker = new ScanWorker();
+const showRoll = (on: boolean) => {
+  roll.el.hidden = channels.el.hidden = voices.el.hidden = !on;
+};
+const deck = new CdDeck(worker, {
+  takeOver(t) {
+    player.send({ t: 'stop' });
+    song = null;
+    showRoll(false);
+    transport.setTrack(t);
+    libView.playing = t.id;
+    libView.render();
+  },
+  release: () => showRoll(true),
+  status: setStatus,
+});
+deck.audio.onEnded = () => transport.autoNext.checked && step(1);
+deck.wave.el.hidden = true;
+const vizEl = h('section', { class: 'viz' }, roll.el, deck.wave.el, channels.el, voices.el);
 const tabs = h('nav', { class: 'tabs' });
 const welcome = h(
   'div',
@@ -228,27 +255,28 @@ setTab('viz');
 libView.render();
 
 // Scanning
-const worker = new ScanWorker();
 let pending = 0;
 worker.onmessage = (e: MessageEvent<ScanReply>) => {
   const m = e.data;
+  if (deck.handle(m)) return;
   if (m.t === 'progress') setStatus('Scanning ' + m.file + ' — ' + Math.round(m.frac * 100) + '%');
   else if (m.t === 'file') {
     lib.add(m.file, m.kind, m, m.error, m.tags);
-    welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length > 0;
+    welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
     libView.render();
-    if (!song && lib.songs.length) void loadSong(lib.songs[0], false);
+    if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
   } else if (m.t === 'done' && --pending <= 0) {
     pending = 0;
     const n = lib.songs.length;
-    setStatus(n || lib.banks.length ? n + ' songs, ' + lib.banks.length + ' banks, ' + lib.vags.length + ' samples' : 'No SEQ/VAB data found');
+    const cdNote = lib.tracks.length ? ', ' + lib.tracks.length + ' CD tracks' : '';
+    setStatus(n || lib.banks.length || cdNote ? n + ' songs, ' + lib.banks.length + ' banks, ' + lib.vags.length + ' samples' + cdNote : 'No SEQ/VAB data found');
   }
 };
 function scan(files: File[]): void {
   if (!files.length) return;
   pending++;
   setStatus('Scanning ' + files.length + ' file(s)…');
-  worker.postMessage({ files });
+  worker.postMessage({ t: 'scan', files });
 }
 fileIn.onchange = () => scan([...(fileIn.files ?? [])]);
 dirIn.onchange = () => scan([...(dirIn.files ?? [])]);
@@ -267,9 +295,12 @@ window.addEventListener('drop', async (e) => {
 
 libView.onPick = (p) => {
   libView.selected = p;
-  if (p.kind === 'song') {
+  if (p.kind === 'song' || p.kind === 'track') {
     const s = lib.song(p.id);
+    const t = lib.track(p.id);
     if (s) void loadSong(s, true);
+    if (t) void deck.load(t, true);
+    if (t) setTab('viz');
     return;
   }
   if (p.kind === 'bank') inst.setBank(lib.bank(p.id) ?? null);
@@ -306,9 +337,9 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
-  const time = snap?.time ?? 0;
-  if (e.key === 'ArrowRight') player.send({ t: 'seek', sec: time + 5 });
-  else if (e.key === 'ArrowLeft') player.send({ t: 'seek', sec: Math.max(0, time - 5) });
+  const time = deck.track ? deck.audio.time : (snap?.time ?? 0);
+  if (e.key === 'ArrowRight') seekTo(time + 5);
+  else if (e.key === 'ArrowLeft') seekTo(Math.max(0, time - 5));
   else if (e.key === 'n' && tab === 'viz') step(1);
   else if (e.key === 'p' && tab === 'viz') step(-1);
 });
@@ -320,6 +351,11 @@ window.addEventListener('keyup', (e) => {
 });
 
 function frame(): void {
+  if (deck.track) {
+    if (tab === 'viz') deck.wave.draw(deck.audio.time);
+    transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
+    return void requestAnimationFrame(frame);
+  }
   let t = snap?.time ?? 0;
   if (snap?.playing) t += Math.min(0.05, (performance.now() - snapAt) / 1000);
   if (tab === 'viz') {

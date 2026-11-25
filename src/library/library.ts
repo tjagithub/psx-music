@@ -1,6 +1,7 @@
 import { hex } from '../formats/bytes';
 import { buildTimeline, type Timeline } from '../player/timeline';
 import type { Bank } from '../player/types';
+import { CD_RATE, type FoundTrack, SECTOR } from '../scan/cdda';
 import type { Found, FoundBank, FoundSeq, FoundVag, ScanResult } from '../scan/scanner';
 import { bankHash, mergeDuplicates, seqHash } from './dedupe';
 import { pairAll } from './pairing';
@@ -33,12 +34,18 @@ export interface BankEntry extends FoundBank, Named {
 export interface VagEntry extends FoundVag, Named {
   id: number;
 }
+/** A Red Book audio track of a disc. */
+export interface TrackEntry extends FoundTrack, Named {
+  id: number;
+  duration: number;
+}
 export interface SourceEntry {
   name: string;
   kind: string;
   error?: string;
   tags?: Record<string, string>;
   counts: [number, number, number];
+  tracks: number;
 }
 
 export function toBank(b: FoundBank): Bank {
@@ -85,12 +92,13 @@ export class Library {
   songs: SongEntry[] = [];
   banks: BankEntry[] = [];
   vags: VagEntry[] = [];
+  tracks: TrackEntry[] = [];
   sources: SourceEntry[] = [];
   loops = 2;
   fadeSec = 8;
   private nextId = 1;
 
-  add(file: string, kind: string, r: ScanResult, error?: string, tags?: Record<string, string>): void {
+  add(file: string, kind: string, r: ScanResult & { tracks?: FoundTrack[] }, error?: string, tags?: Record<string, string>): void {
     const named = { label: '', short: '', group: '', shelf: '' };
     const allBanks: BankEntry[] = r.banks.map((b) => ({ ...b, ...named, id: this.nextId++, bank: toBank(b), hash: bankHash(b), copies: [] as string[] }));
     const bm = mergeDuplicates(allBanks, (b) => b.hash);
@@ -112,7 +120,17 @@ export class Library {
     nameAll(bm.kept, 'Bank');
     nameAll(vags, 'Sample');
     this.vags.push(...vags);
-    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length] });
+    const tracks = (r.tracks ?? []).map((t) => ({
+      ...t,
+      id: this.nextId++,
+      duration: (t.sectors * SECTOR) / 4 / CD_RATE,
+      short: t.name,
+      label: baseName(t.origin) + ' · ' + t.name,
+      group: '',
+      shelf: t.origin,
+    }));
+    this.tracks.push(...tracks);
+    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length], tracks: tracks.length });
   }
 
   pair(): void {
@@ -138,11 +156,15 @@ export class Library {
   vag(id: number): VagEntry | undefined {
     return this.vags.find((v) => v.id === id);
   }
+  track(id: number): TrackEntry | undefined {
+    return this.tracks.find((t) => t.id === id);
+  }
 
   clear(): void {
     this.songs = [];
     this.banks = [];
     this.vags = [];
+    this.tracks = [];
     this.sources = [];
   }
 }

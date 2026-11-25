@@ -1,4 +1,4 @@
-import type { BankEntry, SongEntry } from '../library/library';
+import type { BankEntry, SongEntry, TrackEntry } from '../library/library';
 import { REVERB_PRESETS } from '../spu/presets';
 import { fmtTime, h } from './dom';
 import type { Options, ReverbMode } from '../player/types';
@@ -183,6 +183,14 @@ export class Transport {
       h('option', { value: -1 }, '— none —'),
       ...[...groups].map(([g, list]) => h('optgroup', { label: g }, ...list.map(opt))),
     );
+  }
+
+  setTrack(t: TrackEntry): void {
+    this.title.textContent = t.label;
+    this.title.title = t.origin;
+    this.sub.textContent = [t.origin, 'CD audio', '44.1 kHz 16-bit stereo', t.chd ? 'from CHD' : 'streamed from the image', ...(t.guessed ? ['split at silences (no .cue)'] : [])].join(' · ');
+    this.seekEl.max = String(Math.max(1, t.duration));
+    this.bankSel.replaceChildren(h('option', { value: -1 }, '— CD audio —'));
   }
 
   update(time: number, duration: number, playing: boolean): void {

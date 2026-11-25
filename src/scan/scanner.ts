@@ -1,4 +1,4 @@
-import { u16, u32 } from '../formats/bytes';
+import { hex, u16, u32 } from '../formats/bytes';
 import { parseSmds, parseWds } from '../formats/fft';
 import { parseSdsq } from '../formats/kdt';
 import { parseMpk, parseMpkMidi } from '../formats/mpk';
@@ -9,6 +9,7 @@ import { type Program, parseVh, vbFit, vhSize } from '../formats/vab';
 import { buildTimeline } from '../player/timeline';
 import type { Source } from './sources';
 import { kdtTitle } from './titles';
+import { endFit, VbIndex } from './vb-search';
 
 export interface Found {
   /** Where it was found: "path@0x…" (shown as a tooltip; the library builds display labels). */
@@ -140,7 +141,18 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
     }
   }
   let fit = vb ? vbFit(vb, 0, h) : 0;
-  if (!vb) [vb, fit] = await locateVb(src, off + size, h);
+  if (!vb) {
+    [vb, fit] = await locateVb(src, off + size, h);
+    if (endFit(vb, 0, h) < 0.5) {
+      const idx = await fileIndex(src, ctx, where);
+      const hit = idx?.find(h, off + size);
+      if (idx && hit) {
+        vb = await src.read(hit.at, h.bodySize);
+        fit = vbFit(vb, 0, h);
+        vbFrom = (where.file || ctx.origin) + '@' + hex(hit.at - idx.start);
+      }
+    }
+  }
   const body = new Uint8Array(h.bodySize);
   body.set(vb.subarray(0, h.bodySize));
   out.banks.push({
@@ -153,6 +165,20 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
     vbFrom,
     fit,
   });
+}
+
+const indexes = new WeakMap<Source, Map<number, Promise<VbIndex | null>>>();
+
+/** End-block index of the file holding `where`, built once per scan (the whole source when not on a disc). */
+function fileIndex(src: Source, ctx: ScanCtx, where: Place): Promise<VbIndex | null> {
+  const self = ctx.siblings?.(where).find((x) => x.path === where.file);
+  if (ctx.siblings && !self) return Promise.resolve(null);
+  const [start, size] = self ? [self.offset, self.size] : [0, src.size];
+  let m = indexes.get(src);
+  if (!m) indexes.set(src, (m = new Map()));
+  let p = m.get(start);
+  if (!p) m.set(start, (p = VbIndex.build(src, start, size)));
+  return p;
 }
 
 const SLACK = 0x2000;

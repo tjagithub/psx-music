@@ -5,6 +5,7 @@ A browser app that finds, plays and visualizes PlayStation (PS1) sequenced music
 ## What it plays
 
 - **Disc images**: raw `.bin`/`.img` (2352-byte sectors, Mode 1/2), `.iso` (2048-byte sectors) and MAME `.chd` (v5 CD images from `chdman createcd`: LZMA, Deflate and FLAC hunks, decoded on demand by worker threads; parent CHDs and zstd are not supported). The ISO9660 file system is read, so songs and banks show their real file names. Separate `.VH`/`.VB` files are paired automatically.
+- **CD audio**: Red Book tracks are listed under *CD audio* and play with a stereo waveform view. For `.bin` images, drop the `.cue` with them (single-file and one-file-per-track sheets both work); the audio streams straight from the image. CHD audio tracks are decoded by the worker threads. *Export* saves a track as WAV.
 - **PSF / MiniPSF** rips: the program is decompressed and scanned for embedded SEQ/VAB data.
 - **Loose files**: `.seq`, `.sep`, `.vab`, `.vh` + `.vb`, `.vag`, or any raw dump. You can drop whole folders.
 
@@ -47,7 +48,7 @@ Shortcuts: `Space` play/pause, `←`/`→` seek 5 s, `N`/`P` next/previous song.
 - Other games with their own sound engines (Square's AKAO in Final Fantasy VII–IX and others, many Konami and Namco titles…) are not decoded yet. Neither are compressed archives.
 - PSF files are scanned, not emulated. Rips whose driver isn't supported won't play.
 - A bank whose samples are stored somewhere else (low "fit", marked ⚠) will sound wrong. Pick another bank or load the file that holds the samples.
-- XA-ADPCM streams and CD-DA tracks (streamed music, not sequenced) are not supported yet.
+- XA-ADPCM streams (streamed music, not sequenced) are not supported yet. A `.bin` dropped without its `.cue` shows no CD audio tracks.
 
 ## Development
 
