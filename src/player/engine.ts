@@ -1,0 +1,229 @@
+import { END, type Sequence, TEMPO } from '../formats/seq';
+import { RATE, Spu, VOICES } from '../spu/spu';
+import { SeqCursor } from './cursor';
+import { AUDITION, Sequencer } from './sequencer';
+
+/** Samples per driver LFO tick (the game runs it on VBlank, 60 Hz). */
+const LFO_STEP = RATE / 60;
+import { type Bank, CH_STRIDE, type Msg, type Snapshot, VOICE_STRIDE } from './types';
+
+/** Transport + sequencer + SPU. Pure TS so it runs in an AudioWorklet, a worker or tests. */
+export class Engine {
+  readonly spu = new Spu();
+  readonly seqr = new Sequencer(this.spu);
+  private seq: Sequence | null = null;
+  private cursor: SeqCursor | null = null;
+  playing = false;
+  ended = false;
+  time = 0;
+  tempo = 500000;
+  loops = 2;
+  fadeSec = 8;
+  master = 1;
+  private wait = 0;
+  private seqDone = false;
+  private silent = false;
+  private doneAt = -1;
+  private fadeAt = -1;
+  private auditionBank: Bank | null = null;
+  private lfoWait = LFO_STEP;
+
+  handle(m: Msg): void {
+    switch (m.t) {
+      case 'load':
+        this.seq = m.seq;
+        this.seqr.bank = m.bank;
+        this.seqr.linear = !!m.seq?.linear;
+        this.seqr.gain = m.seq?.gain ?? 1;
+        this.playing = false;
+        this.ended = false;
+        this.rewind();
+        break;
+      case 'play':
+        if (this.ended) this.rewind();
+        this.ended = false;
+        this.playing = !!this.seq;
+        break;
+      case 'pause':
+        this.playing = false;
+        this.seqr.releaseSong();
+        break;
+      case 'stop':
+        this.playing = false;
+        this.ended = false;
+        this.rewind();
+        break;
+      case 'seek':
+        this.seekTo(m.sec);
+        break;
+      case 'opts':
+        if (m.loops !== undefined) this.loops = m.loops;
+        if (m.fadeSec !== undefined) this.fadeSec = m.fadeSec;
+        if (m.master !== undefined) this.master = m.master;
+        if (m.reverbType !== undefined) this.spu.reverb.setPreset(m.reverbType);
+        if (m.reverbDepth !== undefined) this.spu.reverb.depth = m.reverbDepth;
+        if (m.reverbMode !== undefined) this.seqr.reverbMode = m.reverbMode;
+        if (m.mute !== undefined) this.seqr.mute = m.mute;
+        this.seqr.refresh();
+        break;
+      case 'audition':
+        this.auditionBank = m.bank;
+        break;
+      case 'note':
+        if (m.on) {
+          this.seqr.ch[AUDITION].program = m.prog;
+          this.seqr.noteOn(AUDITION, m.note, m.vel, this.auditionBank);
+        } else this.seqr.noteOff(AUDITION, m.note);
+        break;
+      case 'vag':
+        this.playVag(m.data, m.rate);
+        break;
+    }
+  }
+
+  private playVag(data: Uint8Array | null, rate: number): void {
+    this.seqr.releaseChannel(AUDITION);
+    if (!data) return;
+    const v = this.seqr.alloc();
+    v.keyOn(data, 0, 0x000f, 0x1fca);
+    v.tone = null;
+    v.ch = AUDITION;
+    v.note = 60;
+    v.keyed = true;
+    v.volL = v.volR = 0.8;
+    v.reverb = false;
+    v.pitch = Math.min(0x3fff, Math.round((rate / RATE) * 0x1000));
+  }
+
+  private spt(): number {
+    return this.seq ? (RATE * this.tempo) / 1e6 / this.seq.resolution : 1;
+  }
+
+  private rewind(): void {
+    this.seqr.reset();
+    this.cursor = this.seq ? new SeqCursor(this.seq) : null;
+    this.tempo = this.seq?.tempo ?? 500000;
+    this.time = 0;
+    this.seqDone = !this.seq;
+    this.doneAt = -1;
+    this.fadeAt = -1;
+    this.wait = (this.cursor?.event?.delta ?? 0) * this.spt();
+  }
+
+  private pump(): void {
+    const c = this.cursor;
+    if (!c) return;
+    while (!this.seqDone && this.wait <= 0) {
+      const e = c.event;
+      if (!e || e.kind === END) {
+        this.finishSequence();
+        break;
+      }
+      if (e.kind === TEMPO) this.tempo = e.a;
+      else this.seqr.event(e, this.silent);
+      const before = c.passes;
+      c.next();
+      if (c.infinite && c.passes > before && c.passes >= this.loops && this.fadeAt < 0) this.fadeAt = this.time;
+      const nx = c.event;
+      if (!nx) this.finishSequence();
+      else this.wait += nx.delta * this.spt();
+    }
+  }
+
+  private finishSequence(): void {
+    this.seqDone = true;
+    this.doneAt = this.time;
+    this.seqr.releaseSong();
+  }
+
+  private seekTo(sec: number): void {
+    const was = this.playing;
+    this.rewind();
+    this.silent = true;
+    while (!this.seqDone && this.time + this.wait / RATE < sec) {
+      this.time += this.wait / RATE;
+      this.wait = 0;
+      this.pump();
+      if (this.fadeAt >= 0 && this.time >= this.fadeAt + this.fadeSec) break;
+    }
+    this.silent = false;
+    if (!this.seqDone) {
+      this.wait -= (sec - this.time) * RATE;
+      this.time = sec;
+    }
+    this.playing = was;
+    this.ended = false;
+  }
+
+  private gain(): number {
+    if (this.fadeAt < 0) return this.master;
+    return this.master * Math.max(0, 1 - (this.time - this.fadeAt) / this.fadeSec);
+  }
+
+  private checkEnd(): void {
+    const faded = this.fadeAt >= 0 && this.time >= this.fadeAt + this.fadeSec;
+    const quiet = this.seqDone && (this.time - this.doneAt > 6 || !this.spu.voices.some((v) => v.on));
+    if (!faded && !quiet) return;
+    this.playing = false;
+    this.ended = true;
+    this.seqr.reset();
+  }
+
+  render(L: Float32Array, R: Float32Array, off: number, n: number): void {
+    let pos = 0;
+    while (pos < n) {
+      let chunk = n - pos;
+      if (this.playing && !this.seqDone) {
+        this.pump();
+        if (!this.seqDone) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.wait)));
+      }
+      chunk = Math.min(chunk, Math.max(1, Math.ceil(this.lfoWait)));
+      this.spu.render(L, R, off + pos, chunk, this.gain());
+      this.lfoWait -= chunk;
+      if (this.lfoWait <= 0) {
+        this.lfoWait += LFO_STEP;
+        this.seqr.lfoTick();
+      }
+      if (this.playing) {
+        this.wait -= chunk;
+        this.time += chunk / RATE;
+        this.checkEnd();
+      }
+      pos += chunk;
+    }
+  }
+
+  snapshot(): Snapshot {
+    const voices = new Float32Array(VOICES * VOICE_STRIDE);
+    this.spu.voices.forEach((v, k) => {
+      const o = k * VOICE_STRIDE;
+      voices[o] = v.on ? v.env.phase : 0;
+      voices[o + 1] = v.ch;
+      voices[o + 2] = v.note;
+      voices[o + 3] = v.env.level / 32767;
+      voices[o + 4] = v.volL;
+      voices[o + 5] = v.volR;
+      voices[o + 6] = v.vag;
+    });
+    const channels = new Float32Array(this.seqr.ch.length * CH_STRIDE);
+    this.seqr.ch.forEach((c, k) => {
+      const o = k * CH_STRIDE;
+      channels.set([c.program, c.vol, c.expr, c.pan, c.bend, c.sustain ? 1 : 0], o);
+    });
+    const snap: Snapshot = {
+      t: 'snap',
+      time: this.time,
+      playing: this.playing,
+      ended: this.ended,
+      tempo: this.tempo,
+      gain: this.gain(),
+      peakL: this.spu.peakL,
+      peakR: this.spu.peakR,
+      voices,
+      channels,
+      scopes: this.spu.scopes(),
+    };
+    this.spu.peakL = this.spu.peakR = 0;
+    return snap;
+  }
+}

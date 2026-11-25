@@ -1,0 +1,192 @@
+import { ascii, u16be, u24be, u32be } from './bytes';
+
+// Sony SEQ ("pQES" v1) and SEP (v0, several sequences): a MIDI-like single track stream.
+export const NOTE_ON = 0;
+export const NOTE_OFF = 1;
+export const CC = 2;
+export const PROGRAM = 3;
+export const BEND = 4;
+export const TEMPO = 5;
+export const LOOP_START = 6;
+export const LOOP_END = 7;
+export const END = 8;
+export const NOP = 9;
+/** a = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
+export const ADSR = 10;
+
+/** kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop count. */
+export interface SeqEvent {
+  delta: number;
+  kind: number;
+  ch: number;
+  a: number;
+  b: number;
+}
+
+export interface Sequence {
+  resolution: number;
+  tempo: number;
+  beats: number;
+  events: SeqEvent[];
+  byteLength: number;
+  /** Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square law. */
+  linear?: boolean;
+  /** Extra amplitude factor for the whole song (driver master volume, headroom). */
+  gain?: number;
+  /** Reverb the game code sets for this driver: libspu mode and depth register. */
+  reverb?: { type: number; depth: number };
+}
+
+const MAX_EVENTS = 400000;
+
+interface Stream {
+  events: SeqEvent[];
+  end: number;
+  notes: number;
+  terminated: boolean;
+}
+
+function varlen(d: Uint8Array, p: number, end: number): [number, number] | null {
+  let v = 0;
+  for (let n = 0; n < 4; n++) {
+    if (p >= end) return null;
+    const b = d[p++];
+    v = (v << 7) | (b & 0x7f);
+    if (!(b & 0x80)) return [v, p];
+  }
+  return null;
+}
+
+// Sony SEQ writes meta events without the length byte ("FF 51 tt tt tt", "FF 2F");
+// sony=false parses standard MIDI meta/sysex events instead.
+function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stream | null {
+  const events: SeqEvent[] = [];
+  let p = o;
+  let status = 0;
+  let notes = 0;
+  const push = (delta: number, kind: number, ch: number, a: number, b: number) => {
+    events.push({ delta, kind, ch, a, b });
+  };
+  while (p < end) {
+    const dv = varlen(d, p, end);
+    if (!dv) return null;
+    const delta = dv[0];
+    p = dv[1];
+    if (p >= end) break;
+    let c = d[p];
+    if (c & 0x80) {
+      p++;
+      if (c < 0xf0) status = c;
+    } else {
+      if (!status) return null;
+      c = status;
+    }
+    if (c === 0xff) {
+      if (p >= end) return null;
+      const type = d[p++];
+      if (type === 0x2f) {
+        push(delta, END, 0, 0, 0);
+        if (!sony && d[p] === 0) p++;
+        return { events, end: p, notes, terminated: true };
+      }
+      if (sony) {
+        if (type !== 0x51 || p + 3 > end) return null;
+        const t = u24be(d, p);
+        p += 3;
+        if (!t) return null;
+        push(delta, TEMPO, 0, t, 0);
+      } else {
+        const lv = varlen(d, p, end);
+        if (!lv) return null;
+        p = lv[1];
+        if (type === 0x51 && lv[0] === 3 && p + 3 <= end) push(delta, TEMPO, 0, u24be(d, p), 0);
+        else push(delta, NOP, 0, 0, 0);
+        p += lv[0];
+      }
+      continue;
+    }
+    if (c === 0xf0 || c === 0xf7) {
+      const lv = sony ? null : varlen(d, p, end);
+      if (!lv) return null;
+      p = lv[1] + lv[0];
+      push(delta, NOP, 0, 0, 0);
+      continue;
+    }
+    if (c >= 0xf0) return null;
+    const hi = c & 0xf0;
+    const ch = c & 0x0f;
+    const two = hi !== 0xc0 && hi !== 0xd0;
+    if (p + (two ? 2 : 1) > end) return null;
+    const a = d[p++];
+    if (a & 0x80) return null;
+    if (!two) {
+      push(delta, hi === 0xc0 ? PROGRAM : NOP, ch, a, 0);
+      continue;
+    }
+    const v = d[p++];
+    if (v & 0x80) return null;
+    if (hi === 0x90 && v) {
+      push(delta, NOTE_ON, ch, a, v);
+      notes++;
+    } else if (hi === 0x90 || hi === 0x80) push(delta, NOTE_OFF, ch, a, 0);
+    else if (hi === 0xb0) push(delta, CC, ch, a, v);
+    else if (hi === 0xe0) push(delta, BEND, ch, ((v << 7) | a) - 8192, 0);
+    else push(delta, NOP, ch, a, v);
+    if (events.length > MAX_EVENTS) return null;
+  }
+  return { events, end: p, notes, terminated: false };
+}
+
+/** NRPN 99=20 / 99=30 are libsnd loop start/end; the data entry (CC 6) after the start is the count. */
+export function normalizeLoops(ev: SeqEvent[]): void {
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.kind !== CC || e.a !== 99 || (e.b !== 20 && e.b !== 30)) continue;
+    const n = ev[i + 1];
+    const count = n && n.kind === CC && n.a === 6 ? n.b : 0;
+    if (n && n.kind === CC && n.a === 6) n.kind = NOP;
+    e.kind = e.b === 20 ? LOOP_START : LOOP_END;
+    e.a = count;
+  }
+}
+
+function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Stream | null {
+  const cands = [parseStream(d, o, end, true), parseStream(d, o, end, false)].filter(
+    (s): s is Stream => !!s && s.notes > 0 && (s.terminated || !strict),
+  );
+  cands.sort((a, b) => Number(b.terminated) - Number(a.terminated) || b.notes - a.notes);
+  return cands[0] ?? null;
+}
+
+function build(s: Stream, o: number, resolution: number, tempo: number, beats: number): Sequence {
+  normalizeLoops(s.events);
+  return { resolution, tempo, beats, events: s.events, byteLength: s.end - o };
+}
+
+const plausible = (res: number, tempo: number): boolean => res > 0 && res <= 3840 && tempo >= 20000 && tempo <= 8000000;
+
+/** Parses a SEQ or SEP at o. strict requires an end-of-track marker. */
+export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
+  if (ascii(d, o, 4) !== 'pQES' || o + 15 > d.length) return [];
+  if (u32be(d, o + 4) === 1) {
+    const res = u16be(d, o + 8);
+    const tempo = u24be(d, o + 10);
+    if (!plausible(res, tempo)) return [];
+    const s = pickStream(d, o + 15, d.length, strict);
+    return s ? [build(s, o, res, tempo, d[o + 13])] : [];
+  }
+  if (u16be(d, o + 4) !== 0) return [];
+  const out: Sequence[] = [];
+  let p = o + 6;
+  while (p + 13 <= d.length && out.length < 64) {
+    const res = u16be(d, p + 2);
+    const tempo = u24be(d, p + 4);
+    const size = u32be(d, p + 9);
+    if (!plausible(res, tempo) || size === 0 || p + 13 + size > d.length) break;
+    const s = pickStream(d, p + 13, p + 13 + size, false);
+    if (!s) break;
+    out.push(build(s, p, res, tempo, d[p + 7]));
+    p += 13 + size;
+  }
+  return out;
+}

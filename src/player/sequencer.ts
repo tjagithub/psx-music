@@ -1,0 +1,232 @@
+import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent } from '../formats/seq';
+import type { Spu } from '../spu/spu';
+import type { Voice } from '../spu/voice';
+import type { Bank, ReverbMode } from './types';
+
+export const CHANNELS = 32;
+export const AUDITION = CHANNELS;
+
+export interface Channel {
+  program: number;
+  vol: number;
+  expr: number;
+  pan: number;
+  bend: number;
+  sustain: boolean;
+  /** Driver ADSR overrides (AR, DR, SL, SR, RR; -1 = use the tone's), applied at key on. */
+  adsr: number[];
+  /** Driver reverb switch; null = use the tone's flag. */
+  rev: boolean | null;
+  /** Driver vibrato depth (CC1) and LFO step per 60 Hz tick (CC2; 16 in every SSsq channel entry). */
+  mod: number;
+  lfoRate: number;
+}
+
+const freshChannel = (): Channel => ({ program: 0, vol: 127, expr: 127, pan: 64, bend: 0, sustain: false, adsr: [-1, -1, -1, -1, -1], rev: null, mod: 0, lfoRate: 16 });
+
+/** Replaces ADSR register fields with the overrides that are set. */
+export function overrideAdsr(a1: number, a2: number, o: number[]): [number, number] {
+  if (o[0] >= 0) a1 = (a1 & ~0x7f00) | ((o[0] & 0x7f) << 8);
+  if (o[1] >= 0) a1 = (a1 & ~0xf0) | ((o[1] & 0xf) << 4);
+  if (o[2] >= 0) a1 = (a1 & ~0xf) | (o[2] & 0xf);
+  if (o[3] >= 0) a2 = (a2 & ~0x1fc0) | ((o[3] & 0x7f) << 6);
+  if (o[4] >= 0) a2 = (a2 & ~0x1f) | (o[4] & 0x1f);
+  return [a1, a2];
+}
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+/** libsnd-style MIDI interpretation: channels, programs, tone layering and voice allocation. */
+export class Sequencer {
+  readonly ch: Channel[] = Array.from({ length: CHANNELS + 1 }, freshChannel);
+  bank: Bank | null = null;
+  mute = 0;
+  /** Driver formats (FFT…) use linear volumes; libsnd squares the final voice volume. */
+  linear = false;
+  gain = 1;
+  reverbMode: ReverbMode = 'tone';
+  private clock = 0;
+
+  constructor(readonly spu: Spu) {}
+
+  reset(): void {
+    for (let i = 0; i < this.ch.length; i++) this.ch[i] = freshChannel();
+    for (const v of this.spu.voices) v.kill();
+  }
+
+  event(e: SeqEvent, silent: boolean): void {
+    switch (e.kind) {
+      case NOTE_ON:
+        if (!silent) this.noteOn(e.ch, e.a, e.b);
+        break;
+      case NOTE_OFF:
+        this.noteOff(e.ch, e.a);
+        break;
+      case CC:
+        this.control(e.ch, e.a, e.b);
+        break;
+      case PROGRAM:
+        this.ch[e.ch].program = e.a;
+        break;
+      case BEND:
+        this.ch[e.ch].bend = e.a;
+        this.refresh(e.ch);
+        break;
+      case ADSR:
+        if (e.a === 0) this.ch[e.ch].adsr.fill(-1);
+        else this.ch[e.ch].adsr[e.a - 1] = e.b;
+        break;
+    }
+  }
+
+  noteOn(c: number, note: number, vel: number, bank: Bank | null = this.bank): void {
+    if (!bank) return;
+    const prog = bank.programs[this.ch[c].program];
+    if (!prog) return;
+    for (const t of prog.tones) {
+      if (note < t.min || note > t.max) continue;
+      const start = bank.vagOffsets[t.vag];
+      if (start === undefined || !bank.vagSizes[t.vag]) continue;
+      const v = this.alloc();
+      const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
+      v.keyOn(bank.vb, start, a1, a2);
+      v.ch = c;
+      v.note = note;
+      v.vel = vel;
+      v.tone = t;
+      v.prog = prog;
+      v.vag = t.vag;
+      v.bankGain = bank.mvol / 127;
+      const wave = t.lfo === undefined ? undefined : bank.lfo?.[t.lfo];
+      if (wave && this.ch[c].mod) this.startLfo(v, wave, this.ch[c]);
+      v.keyed = true;
+      v.sustained = false;
+      v.startedAt = ++this.clock;
+      this.apply(v);
+    }
+  }
+
+  noteOff(c: number, note: number): void {
+    const sustain = this.ch[c].sustain;
+    for (const v of this.spu.voices) {
+      if (!v.on || !v.keyed || v.ch !== c || v.note !== note) continue;
+      if (sustain) v.sustained = true;
+      else v.keyOff();
+    }
+  }
+
+  releaseChannel(c: number): void {
+    for (const v of this.spu.voices) if (v.on && v.ch === c) v.keyOff();
+  }
+
+  releaseSong(): void {
+    for (const v of this.spu.voices) if (v.on && v.ch !== AUDITION) v.keyOff();
+  }
+
+  control(c: number, n: number, val: number): void {
+    const s = this.ch[c];
+    switch (n) {
+      case 1:
+        s.mod = val;
+        for (const v of this.spu.voices) {
+          const wave = v.on && v.ch === c && v.tone?.lfo !== undefined ? this.bank?.lfo?.[v.tone.lfo] : undefined;
+          if (!wave) continue;
+          if (!v.lfoWave) this.startLfo(v, wave, s);
+          v.lfoDepth = val;
+        }
+        return;
+      case 2:
+        s.lfoRate = Math.floor(240 / (60 - Math.floor((val * 58) / 127)));
+        for (const v of this.spu.voices) if (v.on && v.ch === c) v.lfoRate = s.lfoRate;
+        return;
+      case 7:
+        s.vol = val;
+        break;
+      case 10:
+        s.pan = val;
+        break;
+      case 11:
+        s.expr = val;
+        break;
+      case 91:
+        if (this.linear) s.rev = val >= 64;
+        break;
+      case 64:
+        s.sustain = val >= 64;
+        if (!s.sustain) for (const v of this.spu.voices) if (v.on && v.ch === c && v.sustained) v.keyOff();
+        return;
+      case 120:
+      case 123:
+        this.releaseChannel(c);
+        return;
+      case 121:
+        s.expr = 127;
+        s.bend = 0;
+        s.sustain = false;
+        break;
+      default:
+        return;
+    }
+    this.refresh(c);
+  }
+
+  refresh(c = -1): void {
+    for (const v of this.spu.voices) if (v.on && (c < 0 || v.ch === c)) this.apply(v);
+  }
+
+  /** Recomputes volume, pan, pitch and reverb send for a sounding voice. */
+  apply(v: Voice): void {
+    const t = v.tone;
+    const p = v.prog;
+    if (!t || !p) return;
+    const c = this.ch[v.ch];
+    const muted = v.ch < CHANNELS && (this.mute >>> v.ch) & 1;
+    const lin = muted ? 0 : (v.vel / 127) * (t.vol / 127) * (p.mvol / 127) * (c.vol / 127) * (c.expr / 127) * v.bankGain;
+    const g = (this.linear ? lin : lin * lin) * this.gain;
+    const pan = clamp(c.pan + (t.pan - 64) + (p.mpan - 64), 0, 127);
+    v.volL = g * (pan <= 64 ? 1 : (127 - pan) / 63);
+    v.volR = g * (pan >= 64 ? 1 : pan / 64);
+    const bend = c.bend >= 0 ? (c.bend / 8192) * t.pbmax : (c.bend / 8192) * t.pbmin;
+    const semis = v.note - t.center + t.shift / 128 + bend + v.lfoSemis;
+    v.pitch = clamp(Math.round(0x1000 * 2 ** (semis / 12)), 0, 0x3fff);
+    v.reverb = this.reverbMode === 'all' || (this.reverbMode === 'tone' && (c.rev ?? (t.mode & 4) !== 0));
+  }
+
+  private startLfo(v: Voice, wave: Uint8Array, c: Channel): void {
+    v.lfoWave = wave;
+    v.lfoPhase = 0;
+    v.lfoRate = c.lfoRate;
+    v.lfoDepth = c.mod;
+    v.lfoSemis = 0;
+  }
+
+  /** One 60 Hz driver LFO step: the phase wraps at 240 to half a step; the wave swings ±depth/2 around 0x80. */
+  lfoTick(): void {
+    for (const v of this.spu.voices) {
+      const w = v.lfoWave;
+      if (!v.on || !w) continue;
+      v.lfoPhase += v.lfoRate;
+      if (v.lfoPhase >= 240) v.lfoPhase = v.lfoRate >> 1;
+      const d = v.lfoDepth;
+      const semis = ((Math.floor((w[v.lfoPhase >> 2] * d) / 255) - ((d + 1) >> 1)) >> 2) / 16;
+      if (semis === v.lfoSemis) continue;
+      v.lfoSemis = semis;
+      this.apply(v);
+    }
+  }
+
+  /** Free voice, else the quietest released voice, else the oldest held one. */
+  alloc(): Voice {
+    let best = this.spu.voices[0];
+    let score = Infinity;
+    for (const v of this.spu.voices) {
+      if (!v.on) return v;
+      const s = v.keyed ? 1e7 + v.startedAt : v.env.level;
+      if (s < score) {
+        score = s;
+        best = v;
+      }
+    }
+    best.kill();
+    return best;
+  }
+}
