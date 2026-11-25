@@ -3,8 +3,9 @@ import { Player } from './audio/player';
 import { seqToMidi } from './export/midi';
 import { bankToSf2 } from './export/sf2';
 import { renderSong } from './export/render';
-import { encodeWav, encodeWavBytes, pcmToFloat } from './export/wav';
+import { encodeRender, encodeWav, pcmToFloat } from './export/wav';
 import { ZipWriter } from './export/zip';
+import type { ExportFormat } from './export/wav';
 import { Library, type SongEntry } from './library/library';
 import type { Options, Snapshot } from './player/types';
 import type { ScanReply } from './scan/worker';
@@ -37,6 +38,7 @@ let tab: 'viz' | 'inst' = 'viz';
 
 const status = h('span', { class: 'status' });
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s*·\s*/g, ' - ');
+const formatLabel = (f: ExportFormat) => f.rate / 1000 + ' kHz ' + (f.bits === 32 ? '32-bit float' : f.bits + '-bit');
 const setStatus = (s: string) => {
   status.textContent = s;
 };
@@ -110,8 +112,9 @@ const transport = new Transport({
     const { L, R } = await renderSong(song.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec }, song.timeline.duration + 10, (s) =>
       setStatus('Rendering ' + name + ' — ' + fmtTime(s)),
     );
-    download(encodeWav(L, R, 44100), name + '.wav');
-    setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ')');
+    const f = transport.exportFormat;
+    download(new Blob([encodeRender(L, R, f) as BlobPart], { type: 'audio/wav' }), name + '.wav');
+    setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ', ' + formatLabel(f) + ')');
   },
   exportStems: async () => {
     const s = song;
@@ -126,7 +129,7 @@ const transport = new Transport({
       const { L, R } = await renderSong(s.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: ~(1 << c) >>> 0 }, s.timeline.duration + 10, (sec) =>
         setStatus(`Rendering stems of ${name} — ${i + 1}/${used.length}, ${label}, ${fmtTime(sec)}`),
       );
-      zip.add(String(c + 1).padStart(2, '0') + ' ' + label + '.wav', encodeWavBytes(L, R, 44100));
+      zip.add(String(c + 1).padStart(2, '0') + ' ' + label + '.wav', encodeRender(L, R, transport.exportFormat, transport.exportFormat.monoStems));
     }
     download(zip.blob(), name + ' (stems).zip');
     setStatus('Saved ' + used.length + ' stems of ' + name);

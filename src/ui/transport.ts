@@ -2,6 +2,7 @@ import type { BankEntry, SongEntry } from '../library/library';
 import { REVERB_PRESETS } from '../spu/presets';
 import { fmtTime, h } from './dom';
 import type { Options, ReverbMode } from '../player/types';
+import { type Bits, DEFAULT_FORMAT, type ExportFormat } from '../export/wav';
 
 export interface TransportEvents {
   play(): void;
@@ -19,6 +20,15 @@ export interface TransportEvents {
 }
 
 const field = (label: string, el: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), el);
+const FORMAT_KEY = 'psx-music.export';
+
+function loadFormat(): ExportFormat {
+  try {
+    return { ...DEFAULT_FORMAT, ...JSON.parse(localStorage.getItem(FORMAT_KEY) ?? '{}') };
+  } catch {
+    return { ...DEFAULT_FORMAT };
+  }
+}
 
 /** Play controls, seek bar, bank choice, loop/fade, reverb and export. */
 export class Transport {
@@ -33,6 +43,8 @@ export class Transport {
   autoNext = h('input', { type: 'checkbox', checked: true });
   loops = h('input', { type: 'number', min: 1, max: 16, value: 2, class: 'num' });
   fade = h('input', { type: 'number', min: 0, max: 60, value: 8, class: 'num' });
+  /** Sample rate, bit depth and stem channels for audio exports; kept in localStorage. */
+  exportFormat: ExportFormat = loadFormat();
   /** Shows a reverb that the player set (a song's game default) in the controls. */
   showReverb: (type: number, depth: number) => void = () => {};
 
@@ -91,12 +103,55 @@ export class Transport {
         field('Send', mode),
         field('Volume', vol),
         field('Auto-next', this.autoNext),
-        btn('⤓ WAV', 'Render song to WAV', ev.exportWav),
-        btn('⤓ Stems', 'Render each channel to its own WAV (same length, with its share of reverb), saved as one zip', ev.exportStems),
-        btn('⤓ MIDI', 'Export as MIDI: one track per channel, loops and fade as set here', ev.exportMidi),
-        btn('⤓ SF2', "Export the song's sound bank as a SoundFont, to play the MIDI with the real samples", ev.exportSf2),
+        this.exportMenu(ev, btn),
       ),
     );
+  }
+
+  private exportMenu(ev: TransportEvents, btn: (label: string, title: string, fn: () => void) => HTMLButtonElement): HTMLElement {
+    const f = this.exportFormat;
+    const opt = (value: string | number, label: string, on: boolean) => h('option', { value, selected: on }, label);
+    const rate = h('select', {}, ...[44100, 48000, 96000].map((r) => opt(r, (r / 1000).toFixed(1).replace('.0', '') + ' kHz' + (r === 44100 ? ' (PS1)' : ''), f.rate === r)));
+    const bits = h('select', {}, opt(16, '16-bit', f.bits === 16), opt(24, '24-bit', f.bits === 24), opt(32, '32-bit float', f.bits === 32));
+    const stems = h('select', {}, opt('stereo', 'stereo', !f.monoStems), opt('mono', 'mono', f.monoStems));
+    const save = () => {
+      this.exportFormat = { rate: Number(rate.value), bits: Number(bits.value) as Bits, monoStems: stems.value === 'mono' };
+      try {
+        localStorage.setItem(FORMAT_KEY, JSON.stringify(this.exportFormat));
+      } catch {}
+    };
+    rate.onchange = bits.onchange = stems.onchange = save;
+    const menu = h('details', { class: 'export' });
+    const run = (fn: () => void) => () => {
+      menu.open = false;
+      fn();
+    };
+    menu.append(
+      h('summary', { class: 'btn', title: 'Export the song as WAV, stems, MIDI or SoundFont' }, '⤓ Export'),
+      h(
+        'div',
+        { class: 'export-menu' },
+        field('Rate', rate),
+        field('Format', bits),
+        field('Stems', stems),
+        h('p', { class: 'dim' }, 'Loops and fade follow the player settings.'),
+        h(
+          'div',
+          { class: 'export-btns' },
+          btn('WAV', 'Render the song to one WAV', run(ev.exportWav)),
+          btn('Stems', 'Render each channel to its own WAV (same length, with its share of reverb), saved as one zip', run(ev.exportStems)),
+          btn('MIDI', 'One track per channel, loops and fade as set in the player', run(ev.exportMidi)),
+          btn('SF2', "The song's sound bank as a SoundFont, to play the MIDI with the real samples", run(ev.exportSf2)),
+        ),
+      ),
+    );
+    menu.addEventListener('toggle', () => {
+      if (menu.open) menu.classList.toggle('flip', menu.getBoundingClientRect().left + 250 > window.innerWidth);
+    });
+    document.addEventListener('click', (e) => {
+      if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+    });
+    return menu;
   }
 
   setSong(s: SongEntry | null, banks: BankEntry[]): void {
