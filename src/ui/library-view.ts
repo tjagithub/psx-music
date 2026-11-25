@@ -12,6 +12,8 @@ type Entry = Named & { id: number; part?: { set: string; name: string } };
 export class LibraryView {
   readonly el = h('aside', { class: 'library' });
   private filter = '';
+  /** The filter as typed, for naming an album export. */
+  query = '';
   private list = h('div', { class: 'lib-lists' });
   private closed = new Set<string>();
   private touched = new Set<string>();
@@ -25,6 +27,7 @@ export class LibraryView {
       placeholder: 'Filter…',
       class: 'lib-filter',
       oninput: () => {
+        this.query = search.value;
         this.filter = search.value.toLowerCase();
         this.render();
       },
@@ -112,9 +115,22 @@ export class LibraryView {
     return this.item({ kind: 'bank', id: b.id }, warn + b.short, n + 'p · ' + fmtBytes(b.vb.length), tip);
   }
 
+  private match = (e: Named & { name: string; title?: string }) =>
+    !this.filter || (e.label + ' ' + e.group + ' ' + e.name + ' ' + (e.title ?? '')).toLowerCase().includes(this.filter);
+
+  /** The songs the filter shows, in sidebar order (by shelf, then group). */
+  visibleSongs(): SongEntry[] {
+    const shelves = new Map<string, Map<string, SongEntry[]>>();
+    for (const s of this.lib.songs.filter(this.match)) {
+      const g = shelves.get(s.shelf) ?? new Map<string, SongEntry[]>();
+      shelves.set(s.shelf, g);
+      g.set(s.group, [...(g.get(s.group) ?? []), s]);
+    }
+    return [...shelves.values()].flatMap((g) => [...g.values()].flat());
+  }
+
   render(): void {
-    const f = this.filter;
-    const match = (e: Named & { name: string; title?: string }) => !f || (e.label + ' ' + e.group + ' ' + e.name + ' ' + (e.title ?? '')).toLowerCase().includes(f);
+    const match = this.match;
     const lib = this.lib;
     const songs = lib.songs.filter(match);
     const banks = lib.banks.filter(match);

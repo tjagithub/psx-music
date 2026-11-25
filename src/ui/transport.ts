@@ -3,6 +3,7 @@ import { REVERB_PRESETS } from '../spu/presets';
 import { fmtTime, h } from './dom';
 import type { Options, ReverbMode } from '../player/types';
 import { type Bits, DEFAULT_FORMAT, type ExportFormat } from '../export/wav';
+import { pickDir } from '../export/album';
 
 export interface TransportEvents {
   play(): void;
@@ -17,6 +18,7 @@ export interface TransportEvents {
   exportMidi(): void;
   exportSf2(): void;
   exportStems(): void;
+  exportAlbum(): void;
 }
 
 const field = (label: string, el: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), el);
@@ -114,13 +116,14 @@ export class Transport {
     const rate = h('select', {}, ...[44100, 48000, 96000].map((r) => opt(r, (r / 1000).toFixed(1).replace('.0', '') + ' kHz' + (r === 44100 ? ' (PS1)' : ''), f.rate === r)));
     const bits = h('select', {}, opt(16, '16-bit', f.bits === 16), opt(24, '24-bit', f.bits === 24), opt(32, '32-bit float', f.bits === 32));
     const stems = h('select', {}, opt('stereo', 'stereo', !f.monoStems), opt('mono', 'mono', f.monoStems));
+    const album = h('select', { title: 'Where the Album export saves its tracks' }, opt('zip', 'zip downloads', !f.albumFolder), opt('folder', 'a folder…', !!f.albumFolder));
     const save = () => {
-      this.exportFormat = { rate: Number(rate.value), bits: Number(bits.value) as Bits, monoStems: stems.value === 'mono' };
+      this.exportFormat = { rate: Number(rate.value), bits: Number(bits.value) as Bits, monoStems: stems.value === 'mono', albumFolder: album.value === 'folder' };
       try {
         localStorage.setItem(FORMAT_KEY, JSON.stringify(this.exportFormat));
       } catch {}
     };
-    rate.onchange = bits.onchange = stems.onchange = save;
+    rate.onchange = bits.onchange = stems.onchange = album.onchange = save;
     const menu = h('details', { class: 'export' });
     const run = (fn: () => void) => () => {
       menu.open = false;
@@ -134,6 +137,7 @@ export class Transport {
         field('Rate', rate),
         field('Format', bits),
         field('Stems', stems),
+        ...(pickDir ? [field('Album to', album)] : []),
         h('p', { class: 'dim' }, 'Loops and fade follow the player settings.'),
         h(
           'div',
@@ -142,6 +146,11 @@ export class Transport {
           btn('Stems', 'Render each channel to its own WAV (same length, with its share of reverb), saved as one zip', run(ev.exportStems)),
           btn('MIDI', 'One track per channel, loops and fade as set in the player', run(ev.exportMidi)),
           btn('SF2', "The song's sound bank as a SoundFont, to play the MIDI with the real samples", run(ev.exportSf2)),
+          btn(
+            'Album…',
+            'Render every song the library lists (type in its filter to choose) as numbered, titled WAVs with a playlist. Sound effects and songs without a bank are skipped.',
+            run(ev.exportAlbum),
+          ),
         ),
       ),
     );

@@ -15,7 +15,12 @@ export class ZipWriter {
   private parts: BlobPart[] = [];
   private central: Uint8Array[] = [];
   private offset = 0;
-  private count = 0;
+  count = 0;
+
+  /** Bytes the zip will take, without its 22-byte end record. */
+  get size(): number {
+    return this.central.reduce((s, c) => s + c.length, this.offset);
+  }
 
   add(name: string, data: Uint8Array): void {
     const fname = new TextEncoder().encode(name);

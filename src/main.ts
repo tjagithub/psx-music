@@ -1,5 +1,7 @@
 import './style.css';
 import { Player } from './audio/player';
+import { fileSafe } from './export/album';
+import { AlbumExport } from './ui/album-export';
 import { seqToMidi } from './export/midi';
 import { bankToSf2 } from './export/sf2';
 import { renderSong } from './export/render';
@@ -37,7 +39,6 @@ let wasEnded = false;
 let tab: 'viz' | 'inst' = 'viz';
 
 const status = h('span', { class: 'status' });
-const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s*·\s*/g, ' - ');
 const formatLabel = (f: ExportFormat) => f.rate / 1000 + ' kHz ' + (f.bits === 32 ? '32-bit float' : f.bits + '-bit');
 const setStatus = (s: string) => {
   status.textContent = s;
@@ -139,6 +140,7 @@ const transport = new Transport({
     const mid = seqToMidi(song.seq, { title: song.title || song.label, loops: lib.loops, fadeSec: lib.fadeSec, bank: lib.bank(song.bankId)?.bank });
     download(new Blob([mid as BlobPart], { type: 'audio/midi' }), fileSafe(song.label) + '.mid');
   },
+  exportAlbum: () => void album.run(),
   exportSf2: () => {
     const b = song && lib.bank(song.bankId);
     if (!song || !b) return setStatus('Select a song with a sound bank first');
@@ -146,6 +148,16 @@ const transport = new Transport({
     download(new Blob([sf2 as BlobPart], { type: 'audio/x-soundfont' }), fileSafe(b.label) + '.sf2');
     setStatus('Saved ' + b.label + '.sf2 — load it in your MIDI player or DAW with the song’s .mid');
   },
+});
+
+const album = new AlbumExport({
+  lib,
+  view: libView,
+  format: () => transport.exportFormat,
+  opts: () => opts,
+  userReverb: () => userReverb,
+  setStatus,
+  formatLabel,
 });
 
 player.onSnapshot = (s) => {
@@ -206,6 +218,8 @@ const header = h(
   fileIn,
   dirIn,
   status,
+  album.zipBtn,
+  album.jobs.el,
 );
 const main = h('main', {}, transport.el, tabs, welcome, vizEl, inst.el);
 const drop = h('div', { class: 'drop' }, 'Drop to scan');
