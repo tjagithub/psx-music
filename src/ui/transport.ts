@@ -1,0 +1,125 @@
+import type { BankEntry, SongEntry } from '../library/library';
+import { REVERB_PRESETS } from '../spu/presets';
+import { fmtTime, h } from './dom';
+import type { Options, ReverbMode } from '../player/types';
+
+export interface TransportEvents {
+  play(): void;
+  stop(): void;
+  prev(): void;
+  next(): void;
+  seek(sec: number): void;
+  bank(id: number): void;
+  opts(o: Options): void;
+  retime(loops: number, fade: number): void;
+  exportWav(): void;
+  exportMidi(): void;
+}
+
+const field = (label: string, el: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), el);
+
+/** Play controls, seek bar, bank choice, loop/fade, reverb and export. */
+export class Transport {
+  readonly el = h('section', { class: 'transport' });
+  private playBtn = h('button', { class: 'btn big', title: 'Play / pause (Space)' }, '▶');
+  private title = h('div', { class: 'np-title' }, 'Nothing loaded');
+  private sub = h('div', { class: 'np-sub' }, 'Open a disc image or music files to begin');
+  private timeEl = h('div', { class: 'np-time' }, '0:00 / 0:00');
+  private seekEl = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 0, class: 'seek' });
+  private bankSel = h('select', { class: 'bank-sel' });
+  private dragging = false;
+  autoNext = h('input', { type: 'checkbox', checked: true });
+  loops = h('input', { type: 'number', min: 1, max: 16, value: 2, class: 'num' });
+  fade = h('input', { type: 'number', min: 0, max: 60, value: 8, class: 'num' });
+  /** Shows a reverb that the player set (a song's game default) in the controls. */
+  showReverb: (type: number, depth: number) => void = () => {};
+
+  constructor(ev: TransportEvents) {
+    const reverb = h('select', {}, ...REVERB_PRESETS.map((p, i) => h('option', { value: i, selected: i === 3 }, p.name)));
+    const depth = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 0.375 });
+    const mode = h(
+      'select',
+      { title: 'Which voices feed the reverb' },
+      h('option', { value: 'tone' }, 'per tone flag'),
+      h('option', { value: 'all' }, 'all voices'),
+      h('option', { value: 'off' }, 'off'),
+    );
+    const vol = h('input', { type: 'range', min: 0, max: 2, step: 0.01, value: 1 });
+    reverb.onchange = () => ev.opts({ reverbType: Number(reverb.value) });
+    depth.oninput = () => ev.opts({ reverbDepth: Math.round(Number(depth.value) * 0x7fff) });
+    this.showReverb = (t, dp) => {
+      reverb.value = String(t);
+      depth.value = String(dp / 0x7fff);
+    };
+    mode.onchange = () => ev.opts({ reverbMode: mode.value as ReverbMode });
+    vol.oninput = () => ev.opts({ master: Number(vol.value) });
+    const retime = () => ev.retime(Math.max(1, Number(this.loops.value) || 1), Math.max(0, Number(this.fade.value) || 0));
+    this.loops.onchange = retime;
+    this.fade.onchange = retime;
+    this.bankSel.onchange = () => ev.bank(Number(this.bankSel.value));
+    this.playBtn.onclick = () => ev.play();
+    this.seekEl.oninput = () => {
+      this.dragging = true;
+    };
+    this.seekEl.onchange = () => {
+      this.dragging = false;
+      ev.seek(Number(this.seekEl.value));
+    };
+    const btn = (label: string, title: string, fn: () => void) => h('button', { class: 'btn', title, onclick: fn }, label);
+    this.el.append(
+      h(
+        'div',
+        { class: 'tp-row' },
+        btn('⏮', 'Previous song (P)', ev.prev),
+        this.playBtn,
+        btn('⏹', 'Stop', ev.stop),
+        btn('⏭', 'Next song (N)', ev.next),
+        h('div', { class: 'np' }, this.title, this.sub),
+        this.timeEl,
+      ),
+      this.seekEl,
+      h(
+        'div',
+        { class: 'tp-row opts' },
+        field('Bank', this.bankSel),
+        field('Loops', this.loops),
+        field('Fade s', this.fade),
+        field('Reverb', reverb),
+        field('Depth', depth),
+        field('Send', mode),
+        field('Volume', vol),
+        field('Auto-next', this.autoNext),
+        btn('⤓ WAV', 'Render song to WAV', ev.exportWav),
+        btn('⤓ MIDI', 'Export sequence as MIDI', ev.exportMidi),
+      ),
+    );
+  }
+
+  setSong(s: SongEntry | null, banks: BankEntry[]): void {
+    this.title.textContent = s ? s.label + (s.title && s.title !== s.short ? ' — ' + s.title : '') : 'Nothing loaded';
+    this.title.title = s ? s.name : '';
+    this.sub.textContent = s
+      ? [s.origin, s.format, s.seq.events.length + ' events', Math.round(60e6 / s.seq.tempo) + ' bpm'].join(' · ')
+      : '';
+    this.seekEl.max = String(Math.max(1, s?.timeline.duration ?? 1));
+    const groups = new Map<string, BankEntry[]>();
+    const oneOrigin = new Set(banks.map((b) => b.origin)).size <= 1;
+    for (const b of banks) {
+      if (s && b.family !== s.family) continue;
+      const k = oneOrigin ? b.group || b.origin : b.origin + ' › ' + (b.group || '');
+      groups.set(k, [...(groups.get(k) ?? []), b]);
+    }
+    const opt = (b: BankEntry) =>
+      h('option', { value: b.id, selected: s?.bankId === b.id }, b.short + (s?.autoId === b.id ? ' (auto)' : '') + (b.fit < 0.5 ? ' ⚠' : ''));
+    this.bankSel.replaceChildren(
+      h('option', { value: -1 }, '— none —'),
+      ...[...groups].map(([g, list]) => h('optgroup', { label: g }, ...list.map(opt))),
+    );
+  }
+
+  update(time: number, duration: number, playing: boolean): void {
+    this.playBtn.textContent = playing ? '⏸' : '▶';
+    this.timeEl.textContent = fmtTime(time) + ' / ' + fmtTime(duration);
+    if (!this.dragging) this.seekEl.value = String(time);
+  }
+}

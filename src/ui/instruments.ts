@@ -1,0 +1,135 @@
+import type { BankEntry, VagEntry } from '../library/library';
+import { type Snapshot, VOICE_STRIDE } from '../player/types';
+import { fmtBytes, h, noteName } from './dom';
+import { Keyboard } from './keyboard';
+import { SampleView } from './sampleview';
+
+/** Bank browser: programs, tone layers, samples, ADSR, and a playable keyboard. */
+export class Instruments {
+  readonly el = h('section', { class: 'inst' });
+  readonly kb = new Keyboard();
+  readonly sample = new SampleView();
+  private head = h('div', { class: 'inst-head' });
+  private progs = h('div', { class: 'progs' });
+  private tones = h('div', { class: 'tones' });
+  private vagChips = h('div', { class: 'vags' });
+  private progBtns = new Map<number, HTMLElement>();
+  bank: BankEntry | null = null;
+  prog = -1;
+  onBank: (b: BankEntry | null) => void = () => {};
+  onNote: (prog: number, note: number, on: boolean, vel: number) => void = () => {};
+
+  constructor() {
+    this.kb.onNote = (note, on, vel) => this.prog >= 0 && this.onNote(this.prog, note, on, vel);
+    this.el.append(
+      this.head,
+      h('div', { class: 'inst-body' }, this.progs, h('div', { class: 'inst-main' }, this.tones, this.vagChips, this.sample.el)),
+      h('div', { class: 'kb-wrap' }, h('div', { class: 'kb-hint' }, 'Play: click keys, or Z–M / Q–P rows on your keyboard'), this.kb.el),
+    );
+    this.setBank(null);
+  }
+
+  setBank(b: BankEntry | null): void {
+    this.bank = b;
+    this.onBank(b);
+    if (!b) {
+      this.head.replaceChildren(h('b', {}, 'No bank selected'), h('span', {}, ' — pick a sound bank in the sidebar'));
+      this.progs.replaceChildren();
+      this.tones.replaceChildren();
+      this.vagChips.replaceChildren();
+      this.prog = -1;
+      this.sample.show(null);
+      return;
+    }
+    const hd = b;
+    const n = hd.programs.filter(Boolean).length;
+    const samples = hd.vagSizes.filter(Boolean).length;
+    const vbNote = b.fit < 0.5 ? ' · ⚠ sample data not found — this bank will sound wrong' : b.vbFrom === 'inline' ? '' : ' · samples from ' + b.vbFrom;
+    this.head.replaceChildren(
+      h('b', { title: b.name + ' (' + b.origin + ')' }, b.label),
+      h('span', {}, ' · ' + b.format + ' · ' + n + ' programs · ' + samples + ' samples · ' + fmtBytes(b.vb.length) + vbNote),
+    );
+    this.progBtns.clear();
+    hd.programs.forEach((p, i) => {
+      if (!p) return;
+      const label = p.tones.length + ' tone' + (p.tones.length > 1 ? 's' : '');
+      this.progBtns.set(i, h('button', { class: 'prog', onclick: () => this.setProgram(i) }, 'P' + i, h('small', {}, label)));
+    });
+    this.progs.replaceChildren(...this.progBtns.values());
+    this.vagChips.replaceChildren(
+      h('span', { class: 'lbl' }, 'Samples'),
+      ...hd.vagSizes.flatMap((sz, i) => (sz ? [h('button', { class: 'chip', title: fmtBytes(sz), onclick: () => this.showVag(i) }, i)] : [])),
+    );
+    this.setProgram(hd.programs.findIndex(Boolean));
+  }
+
+  setProgram(i: number): void {
+    this.prog = i;
+    for (const [k, b] of this.progBtns) b.classList.toggle('sel', k === i);
+    const p = this.bank?.programs[i];
+    if (!p || !this.bank) return;
+    const hd = this.bank;
+    const head = h('tr', {}, ...['#', 'Keys', 'Root', 'Fine', 'Vol', 'Pan', 'Sample', 'Size', 'ADSR', 'Rev', 'Bend'].map((t) => h('th', {}, t)));
+    const rows = p.tones.map((t, k) =>
+      h(
+        'tr',
+        { onclick: () => this.showTone(k) },
+        h('td', {}, k),
+        h('td', {}, noteName(t.min) + '–' + noteName(t.max)),
+        h('td', {}, noteName(t.center)),
+        h('td', {}, t.shift),
+        h('td', {}, t.vol),
+        h('td', {}, t.pan),
+        h('td', {}, t.vag),
+        h('td', {}, fmtBytes(hd.vagSizes[t.vag] ?? 0)),
+        h('td', { class: 'mono' }, t.adsr1.toString(16).padStart(4, '0') + ' ' + t.adsr2.toString(16).padStart(4, '0')),
+        h('td', {}, t.mode & 4 ? '✓' : ''),
+        h('td', {}, t.pbmin + '/' + t.pbmax),
+      ),
+    );
+    this.tones.replaceChildren(
+      h('div', { class: 'tones-title' }, 'Program ' + i + ' · vol ' + p.mvol + ' · pan ' + p.mpan),
+      h('table', {}, h('thead', {}, head), h('tbody', {}, ...rows)),
+    );
+    this.showTone(0);
+  }
+
+  private slice(vag: number): Uint8Array | null {
+    const hd = this.bank;
+    if (!hd || !hd.vagSizes[vag]) return null;
+    const off = hd.vagOffsets[vag];
+    return hd.vb.subarray(off, off + hd.vagSizes[vag]);
+  }
+
+  private showTone(k: number): void {
+    const t = this.bank?.programs[this.prog]?.tones[k];
+    if (!t) return;
+    [...this.tones.querySelectorAll('tbody tr')].forEach((r, i) => r.classList.toggle('sel', i === k));
+    const data = this.slice(t.vag);
+    if (!data) return;
+    const detail = 'Root ' + noteName(t.center) + ' (+' + t.shift + '/128) plays at 44100 Hz';
+    this.sample.show({ title: 'Program ' + this.prog + ' · tone ' + k + ' · sample ' + t.vag, data, rate: 44100, adsr: [t.adsr1, t.adsr2], detail });
+  }
+
+  private showVag(vag: number): void {
+    const data = this.slice(vag);
+    if (data) this.sample.show({ title: (this.bank?.label ?? '') + ' · sample ' + vag, data, rate: 44100 });
+  }
+
+  showStandalone(v: VagEntry): void {
+    this.setBank(null);
+    this.head.replaceChildren(h('b', { title: v.name }, v.label), h('span', {}, ' · standalone VAG · ' + v.rate + ' Hz'));
+    this.sample.show({ title: v.label, data: v.data, rate: v.rate });
+  }
+
+  update(s: Snapshot | null): void {
+    this.kb.lit.clear();
+    if (s) {
+      for (let k = 0; k < 24; k++) {
+        const o = k * VOICE_STRIDE;
+        if (s.voices[o] && s.voices[o + 1] === 16) this.kb.lit.set(s.voices[o + 2], s.voices[o + 3]);
+      }
+    }
+    this.kb.draw();
+  }
+}
