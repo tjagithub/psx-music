@@ -24,6 +24,8 @@ export interface Found {
   format: string;
   /** Songs only pair with banks of the same family (sony, fft…). */
   family: string;
+  /** Name of the archive entry it sits in, when the container has a name table. */
+  entry?: string;
 }
 export interface FoundBank extends Found {
   programs: (Program | null)[];
@@ -62,6 +64,7 @@ export interface Place {
   /** Set when the hit is at the start of a file whose size is given. */
   fileSize?: number;
   key?: string;
+  entry?: string;
 }
 
 export interface ScanCtx {
@@ -107,6 +110,7 @@ const at = (p: Place, extra: Partial<Found>, origin: string, offset: number) => 
   offset,
   file: p.file,
   inner: p.inner,
+  entry: p.entry,
   format: '',
   family: 'sony',
   ...extra,

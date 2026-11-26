@@ -1,5 +1,6 @@
 import { ascii, hex } from '../formats/bytes';
 import { type IsoFile, listIso } from '../formats/iso9660';
+import { entryAt, type LvlEntry, parseLvlIndex } from '../formats/lvl';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
 import { chdTracks, type FoundTrack } from './cdda';
@@ -64,6 +65,13 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     }
     return null;
   };
+  const lvl = new Map<string, LvlEntry[]>();
+  const lvlFiles = files.filter((x) => ext(x.path) === 'LVL' && x.size >= 0x800);
+  const heads = await Promise.all(lvlFiles.map((fl) => src.read(fl.lba * 2048, Math.min(fl.size, 0x10000))));
+  for (let i = 0; i < lvlFiles.length; i++) {
+    const idx = parseLvlIndex(heads[i], lvlFiles[i].size);
+    if (idx) lvl.set(lvlFiles[i].path, idx);
+  }
   const ctx: ScanCtx = {
     origin: f.name,
     onProgress,
@@ -71,7 +79,8 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
       const fl = fileAt(off);
       if (!fl) return { name: f.name + '@' + hex(off), file: '', inner: off };
       const inner = off - fl.lba * 2048;
-      return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path };
+      const entry = entryAt(lvl.get(fl.path) ?? [], inner)?.name;
+      return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path, entry };
     },
     files: () => files.map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size })),
     siblings(place: Place) {
