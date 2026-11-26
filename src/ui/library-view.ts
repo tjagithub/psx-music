@@ -119,8 +119,8 @@ export class LibraryView {
     const n = b.programs.filter(Boolean).length;
     const used = this.lib.songs.filter((s) => s.bankId === b.id).length;
     const warn = b.fit < 0.5 ? '⚠ ' : '';
-    const tip = [b.label, b.format + ' in ' + b.name, b.origin, 'Samples: ' + (b.vbFrom === 'inline' ? 'after the header' : b.vbFrom) + ' (fit ' + Math.round(b.fit * 100) + '%)', used + ' song(s) use it', copiesNote(b.copies)].filter(Boolean).join('\n');
-    return this.item({ kind: 'bank', id: b.id }, warn + b.short, n + 'p · ' + fmtBytes(b.vb.length), tip);
+    const tip = [b.label, b.format + ' in ' + b.name, b.origin, 'Samples: ' + (b.vbFrom === 'inline' ? 'after the header' : b.vbFrom) + ' (fit ' + Math.round(b.fit * 100) + '%)', b.role ? 'Looks like ' + b.role + ' (from its name)' : '', used + ' song(s) use it', copiesNote(b.copies)].filter(Boolean).join('\n');
+    return this.item({ kind: 'bank', id: b.id }, warn + b.short, (b.role ? b.role + ' · ' : '') + n + 'p · ' + fmtBytes(b.vb.length), tip);
   }
 
   private match = (e: Named & { name: string; title?: string }) =>
