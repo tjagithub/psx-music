@@ -43,6 +43,9 @@ export class CdPlayer {
     if (autoplay) await this.audio.play();
   }
 
+  get element(): HTMLMediaElement {
+    return this.audio;
+  }
   get loaded(): boolean {
     return this.url !== '';
   }

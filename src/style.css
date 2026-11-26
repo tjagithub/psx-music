@@ -94,6 +94,10 @@ main { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
 .pan i { position: absolute; top: -2px; width: 4px; height: 12px; margin-left: -2px; background: var(--c); border-radius: 2px; }
 .kb { width: 100%; height: 18px; border-radius: 3px; }
 
+.spec-view { padding: 10px 14px 14px; }
+.spec-wrap { position: relative; }
+.spec { display: block; height: max(320px, calc(100vh - 260px)); cursor: default; }
+.spec-stereo { position: absolute; top: 8px; right: 10px; display: flex; align-items: center; gap: 6px; padding: 4px 9px; font-size: 12px; color: var(--fg); background: rgba(13, 17, 23, 0.8); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .inst { padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .inst-head { color: var(--dim); }
 .inst-head b { color: var(--fg); }

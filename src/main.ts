@@ -19,6 +19,7 @@ import { Instruments } from './ui/instruments';
 import { keyToNote } from './ui/keyboard';
 import { LibraryView } from './ui/library-view';
 import { PianoRoll } from './ui/pianoroll';
+import { Spectrogram } from './ui/spectrogram';
 import { Transport } from './ui/transport';
 import { CdDeck } from './ui/cd-deck';
 import { VoiceScopes } from './ui/voices';
@@ -30,6 +31,7 @@ const roll = new PianoRoll();
 const channels = new Channels();
 const voices = new VoiceScopes();
 const inst = new Instruments();
+const spec = new Spectrogram();
 const opts: Options = { reverbType: 3, reverbDepth: 0x3000, reverbMode: 'tone', master: 1 };
 let song: SongEntry | null = null;
 /** The reverb for songs without a game default: the last one picked while such a song played. */
@@ -37,7 +39,8 @@ let userReverb = { reverbType: 3, reverbDepth: 0x3000 };
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-let tab: 'viz' | 'inst' = 'viz';
+type Tab = 'viz' | 'inst' | 'spec';
+let tab: Tab = 'viz';
 
 const status = h('span', { class: 'status' });
 const formatLabel = (f: ExportFormat) => f.rate / 1000 + ' kHz ' + (f.bits === 32 ? '32-bit float' : f.bits + '-bit');
@@ -215,6 +218,7 @@ const deck = new CdDeck(worker, {
   status: setStatus,
 });
 deck.audio.onEnded = () => transport.autoNext.checked && step(1);
+player.media = deck.audio.element;
 deck.wave.el.hidden = true;
 const vizEl = h('section', { class: 'viz' }, roll.el, deck.wave.el, channels.el, voices.el);
 const tabs = h('nav', { class: 'tabs' });
@@ -225,14 +229,17 @@ const welcome = h(
   h('p', {}, 'Raw .bin/.img (2352-byte sectors), .iso or .chd images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.'),
   h('p', { class: 'dim' }, 'Everything runs locally in your browser — nothing is uploaded.'),
 );
-const setTab = (t: 'viz' | 'inst') => {
+const specEl = h('section', { class: 'spec-view' }, spec.el);
+const setTab = (t: Tab) => {
   tab = t;
   vizEl.hidden = t !== 'viz';
   inst.el.hidden = t !== 'inst';
+  specEl.hidden = t !== 'spec';
+  if (t === 'spec') void player.ensure();
   for (const b of tabs.children) b.classList.toggle('sel', (b as HTMLElement).dataset.tab === t);
   if (t === 'inst') inst.sample.draw();
 };
-for (const [id, label] of [['viz', 'Visualizer'], ['inst', 'Instruments']] as const) {
+for (const [id, label] of [['viz', 'Visualizer'], ['inst', 'Instruments'], ['spec', 'Spectrogram']] as const) {
   const b = h('button', { class: 'tab', onclick: () => setTab(id) }, label);
   b.dataset.tab = id;
   tabs.append(b);
@@ -251,7 +258,7 @@ const header = h(
   album.zipBtn,
   album.jobs.el,
 );
-const main = h('main', {}, transport.el, tabs, welcome, vizEl, inst.el);
+const main = h('main', {}, transport.el, tabs, welcome, vizEl, inst.el, specEl);
 const drop = h('div', { class: 'drop' }, 'Drop to scan');
 document.getElementById('app')?.append(header, libView.el, main, drop);
 setTab('viz');
@@ -304,8 +311,8 @@ libView.onPick = (p) => {
     const s = lib.song(p.id);
     const t = lib.track(p.id);
     if (s) void loadSong(s, true);
-    if (t) void deck.load(t, true);
-    if (t) setTab('viz');
+    if (t) void player.ensure().then(() => deck.load(t, true));
+    if (t && tab === 'inst') setTab('viz');
     return;
   }
   if (p.kind === 'bank') inst.setBank(lib.bank(p.id) ?? null);
@@ -345,8 +352,8 @@ window.addEventListener('keydown', (e) => {
   const time = deck.track ? deck.audio.time : (snap?.time ?? 0);
   if (e.key === 'ArrowRight') seekTo(time + 5);
   else if (e.key === 'ArrowLeft') seekTo(Math.max(0, time - 5));
-  else if (e.key === 'n' && tab === 'viz') step(1);
-  else if (e.key === 'p' && tab === 'viz') step(-1);
+  else if (e.key === 'n' && tab !== 'inst') step(1);
+  else if (e.key === 'p' && tab !== 'inst') step(-1);
 });
 window.addEventListener('keyup', (e) => {
   const n = held.get(e.key.toLowerCase());
@@ -358,6 +365,7 @@ window.addEventListener('keyup', (e) => {
 function frame(): void {
   if (deck.track) {
     if (tab === 'viz') deck.wave.draw(deck.audio.time);
+    else if (tab === 'spec') spec.draw(player.taps, deck.audio.playing);
     transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
     return void requestAnimationFrame(frame);
   }
@@ -367,7 +375,8 @@ function frame(): void {
     roll.draw(t);
     channels.update(snap);
     voices.draw(snap);
-  } else inst.update(snap);
+  } else if (tab === 'spec') spec.draw(player.taps, !!snap?.playing);
+  else inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
   requestAnimationFrame(frame);
 }
