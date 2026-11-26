@@ -83,7 +83,7 @@ function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<
     if (!best) continue;
     for (const i of idx) {
       const j = near(songs[i], best);
-      if (j !== undefined && coverage(use[i], banks[j].programs) >= 0.5) picks.set(i, j);
+      if (j !== undefined && coverage(use[i], banks[j].programs) > 0) picks.set(i, j);
     }
   }
   return picks;
