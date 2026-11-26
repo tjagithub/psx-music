@@ -1,4 +1,6 @@
 import { hex, u16, u32 } from '../formats/bytes';
+import { finishAkao, scanAkao } from './akao-scan';
+import { scanPackedAkao } from './akao-packed';
 import { parseSmds, parseWds } from '../formats/fft';
 import { parseKdt, parseSdsq } from '../formats/kdt';
 import { parseMpk, parseMpkMidi } from '../formats/mpk';
@@ -69,13 +71,15 @@ export interface ScanCtx {
   findVb?(place: Place, bodySize: number): Promise<{ data: Uint8Array; name: string } | null>;
   /** Other files in the same directory, as offsets into the source. */
   siblings?(place: Place): { path: string; offset: number; size: number }[];
+  /** Every file of a disc, as offsets into the source. */
+  files?(): { path: string; offset: number; size: number }[];
   onProgress?(frac: number): void;
 }
 
 const CHUNK = 8 << 20;
 const MAX_HITS = 20000;
 const SIGS: [string, number][] = [
-  ['pQES', 0], ['pBAV', 1], ['VAGp', 2], ['smds', 3], ['dwds', 4], ['wds ', 4], ['SShd', 5], ['SSsq', 6], ['hMPK', 7], ['SDSQ', 8], ['KDT1', 9],
+  ['pQES', 0], ['pBAV', 1], ['VAGp', 2], ['smds', 3], ['dwds', 4], ['wds ', 4], ['SShd', 5], ['SSsq', 6], ['hMPK', 7], ['SDSQ', 8], ['KDT1', 9], ['AKAO', 10],
 ];
 const SIG_KIND = new Map(SIGS.map(([s, k]) => [(s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24)) >>> 0, k]));
 const FIRST = new Uint8Array(256);
@@ -418,7 +422,7 @@ function gameVolume(seq: Sequence): Sequence {
   return { ...seq, events: seq.events.map((e) => (e.kind === CC && e.a === 7 ? { ...e, b: 110 } : e)) };
 }
 
-const SCANNERS = [scanSeq, scanBank, scanVag, scanSmds, scanWds, scanSsBank, scanSsSeq, scanMpk, scanSdsq, scanKdt];
+const SCANNERS = [scanSeq, scanBank, scanVag, scanSmds, scanWds, scanSsBank, scanSsSeq, scanMpk, scanSdsq, scanKdt, scanAkao];
 
 /** Finds and parses every supported sequence, bank and sample in a source. */
 export async function scanSource(src: Source, ctx: ScanCtx): Promise<ScanResult> {
@@ -436,5 +440,7 @@ export async function scanSource(src: Source, ctx: ScanCtx): Promise<ScanResult>
   }
   tagCopies(out.seqs);
   borrowMpk(out);
+  await scanPackedAkao(src, ctx, out);
+  finishAkao(out);
   return out;
 }

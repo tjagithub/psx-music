@@ -73,6 +73,7 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
       const inner = off - fl.lba * 2048;
       return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path };
     },
+    files: () => files.map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size })),
     siblings(place: Place) {
       const dir = place.file.replace(/[^/]*$/, '');
       return files.filter((x) => x.path.replace(/[^/]*$/, '') === dir).map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size }));

@@ -89,6 +89,7 @@ export class Sequencer {
       const v = this.alloc();
       const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
       v.keyOn(bank.vb, start, a1, a2);
+      if (t.loop !== undefined) v.repeat = t.loop;
       v.ch = c;
       v.note = note;
       v.vel = vel;

@@ -1,6 +1,7 @@
 import { END, type Sequence, TEMPO } from '../formats/seq';
 import { RATE, Spu, VOICES } from '../spu/spu';
 import { SeqCursor } from './cursor';
+import { songBank } from './song-bank';
 import { AUDITION, Sequencer } from './sequencer';
 
 /** Samples per driver LFO tick (the game runs it on VBlank, 60 Hz). */
@@ -32,7 +33,7 @@ export class Engine {
     switch (m.t) {
       case 'load':
         this.seq = m.seq;
-        this.seqr.bank = m.bank;
+        this.seqr.bank = m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
         this.seqr.linear = !!m.seq?.linear;
         this.seqr.gain = m.seq?.gain ?? 1;
         this.playing = false;
@@ -157,6 +158,7 @@ export class Engine {
 
   private gain(): number {
     if (this.fadeAt < 0) return this.master;
+    if (this.fadeSec <= 0) return 0;
     return this.master * Math.max(0, 1 - (this.time - this.fadeAt) / this.fadeSec);
   }
 

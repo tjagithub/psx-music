@@ -18,6 +18,8 @@ export interface Tone {
   pbmax: number;
   /** Driver vibrato waveform index (SShd tones with the vibrato flag). */
   lfo?: number;
+  /** Repeat address the driver writes itself, for samples without a loop-start flag. */
+  loop?: number;
   adsr1: number;
   adsr2: number;
   prog: number;

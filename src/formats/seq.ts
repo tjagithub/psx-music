@@ -35,6 +35,22 @@ export interface Sequence {
   gain?: number;
   /** Reverb the game code sets for this driver: libspu mode and depth register. */
   reverb?: { type: number; depth: number };
+  /** Instruments the song defines itself from the bank's programs, by program number. */
+  instruments?: Record<number, SongRegion[]>;
+}
+
+/** A key range of a song-defined instrument: a copy of a bank program's first tone. */
+export interface SongRegion {
+  prog: number;
+  min: number;
+  max: number;
+  /** Plays the sample as this key whatever note is played (drum kits). */
+  key?: number;
+  vol: number;
+  pan: number;
+  reverb?: boolean;
+  /** Attack rate, sustain rate, sustain mode bits, release rate. */
+  adsr?: [number, number, number, number];
 }
 
 const MAX_EVENTS = 400000;
