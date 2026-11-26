@@ -50,6 +50,8 @@ The file is type 1 at 480 ticks per quarter. Status bytes 0xf0–0xff are dispat
 
 Runs of 0xf5 call the same pattern several times. The subroutines usually sit after the track's end-of-track event.
 
+Events play on the MIDI channel in their status byte, not on one channel per track. In disc 1, 30 songs put several note tracks on one channel; only the first sets the program, volume and pan, which the others share. 97 tracks carry no notes, only controllers (pan sweeps, volume, pitch bend) for another track's channel. BGM 17's track 8, for example, sweeps channel 5's pan every beat.
+
 NRPN (CC99/98, data in CC6):
 - 99=20 starts a loop, and the CC6 that follows is the count (127 = forever). 99=30 ends the loop.
 - 16/15 = reverb mode (always 4, Studio Large); 16/16 = reverb depth (16–127). The player assumes the register value is depth << 8, as in Ape Escape's driver.
