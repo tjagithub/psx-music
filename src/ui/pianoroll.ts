@@ -1,12 +1,28 @@
+import type { Meter } from '../player/meter';
 import type { Timeline } from '../player/timeline';
 import { chColor, fit, h, isBlack, noteName } from './dom';
 
 const GUTTER = 34;
 const OVERVIEW = 30;
+const RULER = 16;
 
-/** Scrolling piano roll of the whole song plus a clickable overview strip for seeking. */
+/** Scrolling piano roll of the whole song, a bar ruler on top, and a clickable overview strip for seeking. */
+/** Bar choices: name, beat length in quarter notes, beats per bar. */
+const METERS: [string, number, number][] = [
+  ['2/4', 1, 2], ['3/4', 1, 3], ['4/4', 1, 4], ['3/8', 0.5, 3], ['6/8', 1.5, 2], ['12/8', 1.5, 4],
+  ['5/8', 0.5, 5], ['7/8', 0.5, 7], ['11/8', 0.5, 11],
+];
+
+const quarter = (m: Meter): number => (m.beat * m.note) / 4;
+
 export class PianoRoll {
-  readonly el = h('canvas', { class: 'roll' });
+  private readonly cv = h('canvas', { class: 'roll' });
+  private readonly meterSel = h('select', { class: 'roll-meter', hidden: true, title: 'Bars. Click a beat on the ruler to make it a downbeat.' });
+  readonly el = h('div', { class: 'roll-wrap' }, this.cv, this.meterSel);
+  private key = '';
+  private auto: Meter | null = null;
+  private meter: Meter | null = null;
+  private grid: { t: number; bar: number; beat: number }[] = [];
   private tl: Timeline | null = null;
   private overview: HTMLCanvasElement | null = null;
   private overviewW = 0;
@@ -15,14 +31,16 @@ export class PianoRoll {
   onSeek: (sec: number) => void = () => {};
 
   constructor() {
-    this.el.addEventListener('pointerdown', (e) => {
-      const r = this.el.getBoundingClientRect();
+    this.meterSel.addEventListener('change', () => this.pickMeter(this.meterSel.value));
+    this.cv.addEventListener('pointerdown', (e) => {
+      const r = this.cv.getBoundingClientRect();
       const y = e.clientY - r.top;
+      if (this.tl && y < RULER && e.clientX - r.left > GUTTER) return this.setDownbeat(e.clientX - r.left, r.width);
       if (!this.tl || y < r.height - OVERVIEW) return;
       const frac = (e.clientX - r.left - GUTTER) / (r.width - GUTTER);
       this.onSeek(Math.max(0, Math.min(1, frac)) * this.tl.duration);
     });
-    this.el.addEventListener(
+    this.cv.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
@@ -32,9 +50,88 @@ export class PianoRoll {
     );
   }
 
-  setTimeline(tl: Timeline | null): void {
+  /** key names the song, so a bar setting you choose is kept for it. */
+  setTimeline(tl: Timeline | null, key = ''): void {
     this.tl = tl;
     this.overview = null;
+    this.key = key;
+    this.auto = tl?.meter ?? null;
+    let saved: Meter | null = null;
+    try {
+      saved = key ? JSON.parse(localStorage.getItem('meter:' + key) ?? 'null') : null;
+    } catch {}
+    this.meter = saved ?? this.auto;
+    this.rebuild();
+  }
+
+  private save(): void {
+    if (!this.key) return;
+    if (this.meter === this.auto) localStorage.removeItem('meter:' + this.key);
+    else localStorage.setItem('meter:' + this.key, JSON.stringify(this.meter));
+  }
+
+  private pickMeter(v: string): void {
+    const a = this.auto;
+    if (!a) return;
+    if (v === 'auto') this.meter = a;
+    else if (v === 'off') this.meter = { ...a, perBar: 0 };
+    else {
+      const [, len, n] = METERS[Number(v)];
+      this.meter = { ...(this.meter ?? a), beat: Math.round(quarter(a) * len), perBar: n, note: len === 1 ? 4 : 8, guessed: false };
+    }
+    this.save();
+    this.rebuild();
+  }
+
+  /** Makes the beat nearest the click the first beat of a bar. */
+  private setDownbeat(x: number, W: number): void {
+    const m = this.meter;
+    if (!m?.perBar) return;
+    const pps = (W - GUTTER) / this.windowSec;
+    const t = this.lastT0 + (x - GUTTER) / pps;
+    const near = this.grid.reduce((a, g) => (Math.abs(g.t - t) < Math.abs(a.t - t) ? g : a), this.grid[0]);
+    if (!near) return;
+    const k = Math.round((this.tickAt(near.t) - m.offset) / m.beat);
+    const bar = m.beat * m.perBar;
+    this.meter = { ...m, offset: (((m.offset + k * m.beat) % bar) + bar) % bar, guessed: false };
+    this.save();
+    this.rebuild();
+  }
+
+  private tickAt(sec: number): number {
+    const map = this.tl?.tempoMap ?? [];
+    let i = 0;
+    while (i + 1 < map.length && map[i + 1].t <= sec) i++;
+    const s = map[i];
+    return s ? s.tick + (sec - s.t) / s.spt : 0;
+  }
+
+  /** Beat times from the meter and the tempo map; beats before the first downbeat form bar 0. */
+  private rebuild(): void {
+    this.grid = [];
+    const tl = this.tl;
+    const m = this.meter;
+    const q = this.auto ? quarter(this.auto) : 1;
+    const cur = m && m !== this.auto ? METERS.findIndex(([, len, n]) => n === m.perBar && Math.abs(m.beat - Math.round(q * len)) < 1) : -1;
+    const autoName = this.auto ? this.auto.perBar + '/' + this.auto.note : '';
+    this.meterSel.replaceChildren(
+      h('option', { value: 'auto', selected: m === this.auto }, autoName + (this.auto?.guessed ? ' (guess)' : ' (file)')),
+      ...METERS.map(([name], i) => h('option', { value: String(i), selected: cur === i }, name)),
+      h('option', { value: 'off', selected: m !== null && m.perBar === 0 }, 'no bars'),
+    );
+    if (m && m !== this.auto && m.perBar && cur < 0) this.meterSel.value = 'auto';
+    this.meterSel.hidden = !tl;
+    if (!tl || !m || !m.perBar || m.beat <= 0) return;
+    const map = tl.tempoMap;
+    let i = 0;
+    for (let k = -Math.floor(m.offset / m.beat); this.grid.length < 50_000; k++) {
+      const tick = m.offset + k * m.beat;
+      if (tick > tl.ticks) break;
+      while (i + 1 < map.length && map[i + 1].tick <= tick) i++;
+      const t = map[i].t + (tick - map[i].tick) * map[i].spt;
+      if (t > tl.duration) break;
+      this.grid.push({ t, bar: Math.floor(k / m.perBar) + 1, beat: ((k % m.perBar) + m.perBar) % m.perBar });
+    }
   }
 
   private buildOverview(w: number): HTMLCanvasElement {
@@ -54,10 +151,12 @@ export class PianoRoll {
     return cv;
   }
 
+  private lastT0 = 0;
+
   draw(time: number): void {
-    const ctx = fit(this.el);
-    const W = this.el.clientWidth;
-    const H = this.el.clientHeight;
+    const ctx = fit(this.cv);
+    const W = this.cv.clientWidth;
+    const H = this.cv.clientHeight;
     ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, W, H);
     const tl = this.tl;
@@ -69,14 +168,15 @@ export class PianoRoll {
     }
     const lo = Math.max(0, tl.minNote - 2);
     const hi = Math.min(127, tl.maxNote + 2);
-    const rollH = H - OVERVIEW;
+    const rollH = H - OVERVIEW - RULER;
     const rowH = rollH / (hi - lo + 1);
     const pps = (W - GUTTER) / this.windowSec;
     const t0 = time - this.windowSec * 0.25;
     const t1 = t0 + this.windowSec;
+    this.lastT0 = t0;
     ctx.font = '10px ui-monospace, Menlo, monospace';
     for (let n = lo; n <= hi; n++) {
-      const y = (hi - n) * rowH;
+      const y = RULER + (hi - n) * rowH;
       if (isBlack(n)) {
         ctx.fillStyle = '#10151c';
         ctx.fillRect(GUTTER, y, W - GUTTER, rowH);
@@ -90,13 +190,12 @@ export class PianoRoll {
         }
       }
     }
-    ctx.fillStyle = '#1b2230';
-    for (let s = Math.ceil(t0); s < t1; s++) ctx.fillRect(GUTTER + (s - t0) * pps, 0, 1, rollH);
+    this.drawGrid(ctx, tl, t0, t1, pps, W, rollH);
     for (const n of tl.notes) {
       if (n.t1 < t0 || n.t0 > t1) continue;
       const x = GUTTER + (n.t0 - t0) * pps;
       const w = Math.max(2, (n.t1 - n.t0) * pps - 1);
-      const y = (hi - n.note) * rowH;
+      const y = RULER + (hi - n.note) * rowH;
       const on = n.t0 <= time && time < n.t1;
       const muted = (this.mute >> n.ch) & 1;
       ctx.globalAlpha = muted ? 0.12 : on ? 1 : 0.35 + (0.4 * n.vel) / 127;
@@ -110,23 +209,52 @@ export class PianoRoll {
     ctx.globalAlpha = 1;
     const px = GUTTER + (time - t0) * pps;
     ctx.fillStyle = '#e6edf3';
-    ctx.fillRect(px, 0, 1.5, rollH);
+    ctx.fillRect(px, 0, 1.5, RULER + rollH);
     ctx.fillStyle = '#0a0d12';
-    ctx.fillRect(0, rollH, W, OVERVIEW);
+    ctx.fillRect(0, RULER + rollH, W, OVERVIEW);
     const ow = W - GUTTER;
     if (!this.overview || this.overviewW !== ow) {
       this.overview = this.buildOverview(ow);
       this.overviewW = ow;
     }
-    ctx.drawImage(this.overview, GUTTER, rollH, ow, OVERVIEW);
+    const oy = RULER + rollH;
+    ctx.drawImage(this.overview, GUTTER, oy, ow, OVERVIEW);
     const dur = Math.max(0.001, tl.duration);
     if (tl.fadeAt >= 0) {
       ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(GUTTER + (tl.fadeAt / dur) * ow, rollH, ow - (tl.fadeAt / dur) * ow, OVERVIEW);
+      ctx.fillRect(GUTTER + (tl.fadeAt / dur) * ow, oy, ow - (tl.fadeAt / dur) * ow, OVERVIEW);
     }
     ctx.fillStyle = 'rgba(122,162,247,0.25)';
-    ctx.fillRect(GUTTER + (t0 / dur) * ow, rollH, (this.windowSec / dur) * ow, OVERVIEW);
+    ctx.fillRect(GUTTER + (t0 / dur) * ow, oy, (this.windowSec / dur) * ow, OVERVIEW);
     ctx.fillStyle = '#7aa2f7';
-    ctx.fillRect(GUTTER + (time / dur) * ow, rollH, 2, OVERVIEW);
+    ctx.fillRect(GUTTER + (time / dur) * ow, oy, 2, OVERVIEW);
+  }
+
+  /** Ruler with bar numbers along the top, and bar/beat lines through the roll (seconds if there is no grid). */
+  private drawGrid(ctx: CanvasRenderingContext2D, tl: Timeline, t0: number, t1: number, pps: number, W: number, rollH: number): void {
+    ctx.fillStyle = '#0a0d12';
+    ctx.fillRect(GUTTER, 0, W - GUTTER, RULER);
+    ctx.fillStyle = '#273040';
+    ctx.fillRect(GUTTER, RULER - 1, W - GUTTER, 1);
+    if (!this.grid.length) {
+      ctx.fillStyle = '#1b2230';
+      for (let s = Math.ceil(t0); s < t1; s++) ctx.fillRect(GUTTER + (s - t0) * pps, RULER, 1, rollH);
+      return;
+    }
+    // label every bar unless bars are packed tighter than the labels
+    const downs = this.grid.filter((g) => g.beat === 0);
+    const barW = (downs.length > 1 ? downs[1].t - downs[0].t : tl.duration) * pps;
+    const every = barW >= 28 ? 1 : 2 ** Math.ceil(Math.log2(28 / Math.max(1, barW)));
+    ctx.font = '10px ui-monospace, Menlo, monospace';
+    for (const g of this.grid) {
+      if (g.t < t0 || g.t > t1) continue;
+      const x = GUTTER + (g.t - t0) * pps;
+      const down = g.beat === 0;
+      ctx.fillStyle = down ? '#2a3445' : '#161c26';
+      ctx.fillRect(x, RULER, 1, rollH);
+      ctx.fillStyle = down ? '#6b7280' : '#3a4352';
+      ctx.fillRect(x, down ? 0 : RULER - 5, 1, down ? RULER : 4);
+      if (down && g.bar >= 1 && (g.bar - 1) % every === 0) ctx.fillText(String(g.bar), x + 3, RULER - 4);
+    }
   }
 }

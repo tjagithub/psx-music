@@ -27,6 +27,8 @@ export interface Sequence {
   resolution: number;
   tempo: number;
   beats: number;
+  /** Note value of the time signature's beat (4 = quarter, 8 = eighth), when the file gives one. */
+  beatNote?: number;
   events: SeqEvent[];
   byteLength: number;
   /** Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square law. */
@@ -174,9 +176,10 @@ function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Str
   return cands[0] ?? null;
 }
 
-function build(s: Stream, o: number, resolution: number, tempo: number, beats: number): Sequence {
+function build(s: Stream, o: number, resolution: number, tempo: number, beats: number, den: number): Sequence {
   normalizeLoops(s.events);
-  return { resolution, tempo, beats, events: s.events, byteLength: s.end - o };
+  const beatNote = den >= 1 && den <= 5 ? 1 << den : undefined;
+  return { resolution, tempo, beats, beatNote, events: s.events, byteLength: s.end - o };
 }
 
 const plausible = (res: number, tempo: number): boolean => res > 0 && res <= 3840 && tempo >= 20000 && tempo <= 8000000;
@@ -189,7 +192,7 @@ export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
     const tempo = u24be(d, o + 10);
     if (!plausible(res, tempo)) return [];
     const s = pickStream(d, o + 15, d.length, strict);
-    return s ? [build(s, o, res, tempo, d[o + 13])] : [];
+    return s ? [build(s, o, res, tempo, d[o + 13], d[o + 14])] : [];
   }
   if (u16be(d, o + 4) !== 0) return [];
   const out: Sequence[] = [];
@@ -201,7 +204,7 @@ export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
     if (!plausible(res, tempo) || size === 0 || p + 13 + size > d.length) break;
     const s = pickStream(d, p + 13, p + 13 + size, false);
     if (!s) break;
-    out.push(build(s, p, res, tempo, d[p + 7]));
+    out.push(build(s, p, res, tempo, d[p + 7], d[p + 8]));
     p += 13 + size;
   }
   return out;

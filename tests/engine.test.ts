@@ -41,6 +41,12 @@ describe('timeline', () => {
     expect(tl.notes[1].prog).toBe(1);
   });
 
+  test('tempo map and meter', () => {
+    const tl = buildTimeline({ ...looped, beats: 3 }, 2, 4);
+    expect(tl.tempoMap[0]).toEqual({ tick: 0, t: 0, spt: looped.tempo / 1e6 / looped.resolution });
+    expect(tl.meter).toMatchObject({ beat: looped.resolution, perBar: 3, offset: 0, guessed: false });
+  });
+
   test('infinite loop plays N passes then fades', () => {
     const tl = buildTimeline(looped, 2, 4);
     expect(tl.fadeAt).toBeCloseTo(1.0, 3);

@@ -176,5 +176,5 @@ export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | 
   // Linear: square-law volume would leave low-velocity parts (pads at 18-20) about 30 dB under the bass.
   // 0.4 (-8 dB) keeps the loudest songs' unclamped peaks near full scale.
   const events = ev.filter((e) => e.kind !== NOP || e.delta);
-  return { resolution: ppq, tempo: Math.round(60e6 / bpm), beats: 4, events, byteLength: p - o, linear: true, gain: 0.4, reverb: GAME_REVERB };
+  return { resolution: ppq, tempo: Math.round(60e6 / bpm), beats: 0, events, byteLength: p - o, linear: true, gain: 0.4, reverb: GAME_REVERB };
 }

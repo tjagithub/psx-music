@@ -82,5 +82,5 @@ export function flatten(make: () => Track[], resolution: number, tempo: number, 
     last = e.tick;
     return ev;
   });
-  return { resolution, tempo, beats: 4, events, byteLength, linear: true };
+  return { resolution, tempo, beats: 0, events, byteLength, linear: true };
 }

@@ -61,7 +61,7 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   player.send({ t: 'load', seq: s.seq, bank });
   if (at > 0) player.send({ t: 'seek', sec: at });
   if (autoplay) player.send({ t: 'play' });
-  roll.setTimeline(s.timeline);
+  roll.setTimeline(s.timeline, songKey(s));
   transport.setSong(s, lib.banks);
   channels.used = s.timeline.channels;
   libView.playing = s.id;
@@ -70,6 +70,9 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   if (!bank) setStatus(s.family === 'fft' ? 'No FFT sample set (WAVESET.WD or the .psflib) is loaded — drop it too' : 'No sound bank matched this song — pick one in the Bank menu');
   await player.ensure();
 }
+
+/** Names a song across sessions, for settings kept per song. */
+const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ''].join('|');
 
 function step(dir: number): void {
   const tr = deck.track;
@@ -110,7 +113,7 @@ const transport = new Transport({
     lib.retime(loops, fadeSec);
     player.send({ t: 'opts', loops, fadeSec });
     if (song) {
-      roll.setTimeline(song.timeline);
+      roll.setTimeline(song.timeline, songKey(song));
       transport.setSong(song, lib.banks);
     }
     libView.render();
