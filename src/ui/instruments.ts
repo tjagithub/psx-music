@@ -22,6 +22,9 @@ export class Instruments {
   private liveKey = '';
   bank: BankEntry | null = null;
   prog = -1;
+  /** Keys the library's songs play each program of a bank at. */
+  usageFor: (b: BankEntry) => Map<number, number[]> = () => new Map();
+  private played = new Map<number, number[]>();
   onBank: (b: BankEntry | null) => void = () => {};
   onNote: (prog: number, note: number, on: boolean, vel: number) => void = () => {};
 
@@ -37,6 +40,7 @@ export class Instruments {
 
   setBank(b: BankEntry | null): void {
     this.bank = b;
+    this.played = b ? this.usageFor(b) : new Map();
     this.onBank(b);
     if (!b) {
       this.head.replaceChildren(h('b', {}, 'No bank selected'), h('span', {}, ' — pick a sound bank in the sidebar'));
@@ -110,7 +114,7 @@ export class Instruments {
     const p = this.bank?.programs[i];
     if (!p || !this.bank) return;
     const hd = this.bank;
-    const head = h('tr', {}, ...['#', 'Keys', 'Root', 'Fine', 'Vol', 'Pan', 'Sample', 'Size', 'ADSR', 'Rev', 'Bend'].map((t) => h('th', {}, t)));
+    const head = h('tr', {}, ...['#', 'Keys', 'Root', 'Fine', 'Songs play', 'Vol', 'Pan', 'Sample', 'Size', 'ADSR', 'Rev', 'Bend'].map((t) => h('th', {}, t)));
     const rows = p.tones.map((t, k) =>
       h(
         'tr',
@@ -119,6 +123,7 @@ export class Instruments {
         h('td', {}, noteName(t.min) + '–' + noteName(t.max)),
         h('td', {}, noteName(t.center)),
         h('td', {}, t.shift),
+        h('td', { title: 'Middle 90% of the keys songs play this tone at' }, playedRange(this.keysOf(t))),
         h('td', {}, t.vol),
         h('td', {}, t.pan),
         h('td', {}, t.vag),
@@ -135,6 +140,10 @@ export class Instruments {
     this.showTone(0);
   }
 
+  private keysOf(t: { min: number; max: number }): number[] {
+    return (this.played.get(this.prog) ?? []).filter((n) => n >= t.min && n <= t.max);
+  }
+
   private slice(vag: number): Uint8Array | null {
     const hd = this.bank;
     if (!hd || !hd.vagSizes[vag]) return null;
@@ -148,8 +157,14 @@ export class Instruments {
     [...this.tones.querySelectorAll('tbody tr')].forEach((r, i) => r.classList.toggle('sel', i === k));
     const data = this.slice(t.vag);
     if (!data) return;
-    const detail = 'Root ' + noteName(t.center) + ' (+' + t.shift + '/128) plays at 44100 Hz';
-    this.sample.show({ title: 'Program ' + this.prog + ' · tone ' + k + ' · sample ' + t.vag, data, rate: 44100, adsr: [t.adsr1, t.adsr2], detail });
+    // the PlayStation plays the sample at 44.1 kHz on its root; songs often play it octaves lower (samples stored at reduced rates)
+    const root = t.center - t.shift / 128;
+    const keys = this.keysOf(t);
+    const oct = keys.length ? Math.max(-4, Math.min(2, Math.round((median(keys) - root) / 12))) : 0;
+    const rate = Math.round(44100 * 2 ** oct);
+    let detail = 'Plays at 44100 Hz on ' + keyName(root);
+    if (keys.length) detail += ' · songs play it around ' + noteName(Math.round(median(keys))) + (oct ? ', so it plays here at ' + rate + ' Hz' : '');
+    this.sample.show({ title: 'Program ' + this.prog + ' · tone ' + k + ' · sample ' + t.vag, data, rate, adsr: [t.adsr1, t.adsr2], detail });
   }
 
   private showVag(vag: number): void {
@@ -191,3 +206,20 @@ export class Instruments {
   }
 }
 
+const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[a.length >> 1];
+
+/** A fractional key as the nearest note and cents, e.g. G4 +6¢. */
+function keyName(k: number): string {
+  const n = Math.round(k);
+  const c = Math.round((k - n) * 100);
+  return noteName(n) + (c ? (c > 0 ? ' +' : ' −') + Math.abs(c) + '¢' : '');
+}
+
+/** The middle 90% of played keys as a range, or blank when no song plays them. */
+function playedRange(keys: number[]): string {
+  if (!keys.length) return '';
+  const s = keys.slice().sort((x, y) => x - y);
+  const lo = s[Math.floor(s.length * 0.05)];
+  const hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];
+  return lo === hi ? noteName(lo) : noteName(lo) + '–' + noteName(hi);
+}

@@ -3,7 +3,7 @@ import { parseAkaoSeq } from '../src/formats/akao';
 import { akaoBank, parseAkaoSet } from '../src/formats/akao-set';
 import { LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO } from '../src/formats/seq';
 import { Library } from '../src/library/library';
-import { songBank, usedPrograms } from '../src/player/song-bank';
+import { playedKeys, songBank, usedPrograms } from '../src/player/song-bank';
 import { align } from '../src/scan/akao-scan';
 import { scanFile } from '../src/scan/files';
 
@@ -85,7 +85,10 @@ describe('AKAO', () => {
   test('programs a song uses: song instruments count as the programs their regions copy', () => {
     const kit = { 384: [{ prog: 53, min: 30, max: 30, key: 60, vol: 100, pan: 64 }, { prog: 40, min: 31, max: 32, vol: 100, pan: 64 }] };
     const notes = [{ prog: 5, note: 60 }, { prog: 384, note: 30 }, { prog: 384, note: 32 }, { prog: 384, note: 40 }];
-    expect([...usedPrograms(notes, kit)].sort((a, b) => a - b)).toEqual([5, 40, 53]);  });
+    expect([...usedPrograms(notes, kit)].sort((a, b) => a - b)).toEqual([5, 40, 53]);
+    // a region with a key plays the copied program on that key; one without keeps the note
+    expect([...playedKeys([{ notes, instruments: kit }])]).toEqual([[5, [60]], [53, [60]], [40, [32]]]);
+  });
 
   test('songs pair with sets in build order', () => {
     expect(align([{ top: 43 }, { top: 40 }, { top: 38 }], [{ top: 43 }, { top: 44 }, { top: 40 }, { top: 38 }])).toEqual([0, 2, 3]);

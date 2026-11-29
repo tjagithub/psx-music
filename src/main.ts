@@ -9,6 +9,7 @@ import { encodeRender, encodeWav, pcmToFloat } from './export/wav';
 import { ZipWriter } from './export/zip';
 import type { ExportFormat } from './export/wav';
 import { Library, type SongEntry } from './library/library';
+import { playedKeys } from './player/song-bank';
 import type { Options, Snapshot } from './player/types';
 import type { ScanReply } from './scan/worker';
 import ScanWorker from './scan/worker.ts?worker';
@@ -197,6 +198,7 @@ channels.onMute = (mask) => {
 };
 roll.onSeek = (sec) => player.send({ t: 'seek', sec });
 inst.onBank = (b) => player.send({ t: 'audition', bank: b?.bank ?? null });
+inst.usageFor = (b) => playedKeys(lib.songs.filter((s) => s.bankId === b.id).map((s) => ({ notes: s.timeline.notes, instruments: s.seq.instruments })));
 inst.onNote = (prog, note, on, vel) => {
   void player.ensure();
   player.send({ t: 'note', on, prog, note, vel });

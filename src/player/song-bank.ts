@@ -38,3 +38,20 @@ export function usedPrograms(notes: { prog: number; note: number }[], instrument
   return out;
 }
 
+/** Keys these songs play each bank program at; a song instrument's region maps its notes onto the copied program's keys. */
+export function playedKeys(songs: { notes: { prog: number; note: number }[]; instruments?: Record<number, SongRegion[]> }[]): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  for (const s of songs) {
+    for (const n of s.notes) {
+      const rs = s.instruments?.[n.prog];
+      const r = rs?.find((x) => n.note >= x.min && n.note <= x.max);
+      if (rs && !r) continue;
+      const key = r?.key !== undefined ? r.key + n.note - r.min : n.note;
+      const prog = r ? r.prog : n.prog;
+      const l = out.get(prog);
+      if (l) l.push(key);
+      else out.set(prog, [key]);
+    }
+  }
+  return out;
+}
