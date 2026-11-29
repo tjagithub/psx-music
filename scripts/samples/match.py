@@ -113,4 +113,13 @@ for n, qp in enumerate(queries):
 with open(OUT, "w") as fh:
     fh.write("query\tref\tfingerprint\tspectrum\twave\tspeed\tref_seconds\n")
     for r in rows: fh.write("\t".join([r[0], r[1]] + [f"{x:.3f}" for x in r[2:]]) + "\n")
+stem = lambda p: re.sub(r"[- ]*[LR]?\.wav$", "", p)
+with open(OUT.replace(".tsv", "-best.tsv"), "w") as fh:
+    fh.write("query\tverdict\tref\tfingerprint\tgap\twave\tspeed\tref_seconds\n")
+    for q in dict.fromkeys(r[0] for r in rows):
+        cs = sorted((r for r in rows if r[0] == q), key=lambda r: -r[2])
+        top = cs[0]; gap = top[2] - max((r[2] for r in cs if stem(r[1]) != stem(top[1])), default=0.0)
+        # match: a clean waveform, or a fingerprint well clear of every other source; maybe: a strong fingerprint only
+        verdict = "match" if top[4] >= 0.8 or (top[2] >= 0.85 and gap >= 0.1) else "maybe" if top[2] >= 0.9 else "none"
+        fh.write("\t".join([q, verdict, top[1]] + [f"{x:.3f}" for x in (top[2], gap, top[4], top[5], top[6])]) + "\n")
 print(f"done {len(queries)} queries in {time.time() - t0:.0f}s")
