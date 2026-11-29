@@ -52,13 +52,13 @@ function artTable(d: Uint8Array, at: number, n: number, dest: number, size: numb
   return { arts, top };
 }
 
-/** Version 1 (FF7): SOUND/INSTR.ALL (SPU address, size, samples at 0x10) and its articulations, INSTR.DAT. */
-export function parseInstrSet(all: Uint8Array, dat: Uint8Array): AkaoSet | null {
+/** Version 1 (FF7): SOUND/INSTR.ALL (SPU address, size, samples at 0x10) and its articulations, INSTR.DAT; first numbers them. */
+export function parseInstrSet(all: Uint8Array, dat: Uint8Array, first = 0): AkaoSet | null {
   const dest = u32(all, 0);
   const size = u32(all, 4);
   if (!dest || dest + size > SPU_RAM || 0x10 + size > all.length || dat.length < 0x40) return null;
-  const { arts, top } = artTable(dat, 0, Math.min(0x100, dat.length >> 6), dest, size, 0);
-  return top < 0 ? null : { dest, first: 0, arts, samples: all.subarray(0x10, 0x10 + size), top };
+  const { arts, top } = artTable(dat, 0, Math.min(0x100 - first, dat.length >> 6), dest, size, first);
+  return top < 0 ? null : { dest, first, arts, samples: all.subarray(0x10, 0x10 + size), top };
 }
 
 export function parseAkaoSet(d: Uint8Array, o: number): AkaoSet | null {
@@ -80,6 +80,8 @@ export function akaoBank(sets: AkaoSet[]): { programs: (Program | null)[]; vagOf
   const arts: (AkaoArt | null)[] = new Array(256).fill(null);
   for (const s of sets) {
     vb.set(s.samples, s.dest);
+    // a set loaded later overwrites the samples of earlier articulations in its range
+    for (let i = 0; i < arts.length; i++) if (arts[i] && arts[i]!.start >= s.dest && arts[i]!.start < s.dest + s.samples.length) arts[i] = null;
     for (let i = 0; i < s.arts.length; i++) if (s.arts[i]) arts[s.first + i] = s.arts[i];
   }
   const starts = arts.map((a) => a?.start ?? vb.length);

@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { parseAkaoSeq } from '../src/formats/akao';
 import { akaoBank, parseInstrSet } from '../src/formats/akao-set';
 import { isLzs, unLzs } from '../src/formats/lzs';
-import { ADSR, LOOP_END, LOOP_START, PROGRAM, TEMPO } from '../src/formats/seq';
+import { ADSR, LOOP_END, LOOP_START, NOTE_ON, PROGRAM, type Sequence, TEMPO } from '../src/formats/seq';
 import { scanPackedAkao } from '../src/scan/akao-packed';
-import { finishAkao } from '../src/scan/akao-scan';
+import { finishAkao, fitsOverlay } from '../src/scan/akao-scan';
 import type { ScanResult } from '../src/scan/scanner';
 import { memorySource } from '../src/scan/sources';
 
@@ -50,6 +50,16 @@ function instr(): { all: Uint8Array<ArrayBuffer>; dat: Uint8Array<ArrayBuffer> }
   return { all: Uint8Array.from(all), dat: Uint8Array.from(dat) };
 }
 
+/** A set of n one-block arts at dest, numbered from first. */
+function artSet(dest: number, n: number, first: number) {
+  const arts = Array.from({ length: n }, (_, i) => ({ start: dest + i * 16, loop: dest + i * 16, center: 72, shift: 0, adsr1: 0, adsr2: 0 }));
+  return { dest, first, arts, samples: new Uint8Array(n * 16), top: first + n - 1 };
+}
+const play = (notes: [number, number][], instruments?: Sequence['instruments']): Sequence => ({
+  resolution: 48, tempo: 500000, beats: 0, byteLength: 0, instruments,
+  events: notes.flatMap(([p, k]) => [{ delta: 0, kind: PROGRAM, ch: 0, a: p, b: 0 }, { delta: 1, kind: NOTE_ON, ch: 0, a: k, b: 100 }]),
+});
+
 describe('AKAO version 1 (FF7)', () => {
   test('LZS: literals, window copies, overlapping copies', () => {
     const d = Uint8Array.from([14, 0, 0, 0, 0xff, ...bytes('ABCDEFGH'), 0x00, 0xee, 0xf0, 0xf5, 0xf2]);
@@ -74,6 +84,19 @@ describe('AKAO version 1 (FF7)', () => {
     const d = songBytes();
     d[11] = 0x13;
     expect(parseAkaoSeq(d, 0)).toBeNull();
+  });
+
+  test('INSTR2 overlay: replaces the arts it overwrites, and only sampled-phrase songs use it', () => {
+    const base = artSet(0x1000, 6, 0);
+    const over = { ...artSet(0x1030, 2, 3), samples: new Uint8Array(48) };
+    const bank = akaoBank([base, over]);
+    expect(bank.programs.map((p) => !!p)).toEqual([true, true, true, true, true, false, ...new Array(250).fill(false)]);
+    expect(fitsOverlay(play([[0, 40], [3, 60], [4, 60], [3, 60]]), base, over)).toBe(true);
+    expect(fitsOverlay(play([[3, 60], [3, 62]]), base, over)).toBe(false);
+    expect(fitsOverlay(play([[3, 60], [5, 60]]), base, over)).toBe(false);
+    expect(fitsOverlay(play([[0, 40]]), base, over)).toBe(false);
+    const kit = { 384: [{ prog: 3, min: 30, max: 30, key: 60, vol: 100, pan: 64 }, { prog: 3, min: 31, max: 31, key: 67, vol: 100, pan: 64 }] };
+    expect(fitsOverlay(play([[384, 30], [384, 31]], kit), base, over)).toBe(false);
   });
 
   test('SOUND/INSTR set and packed songs pair as one bank', async () => {

@@ -1,4 +1,5 @@
 // FF7 keeps its songs LZS-packed inside field, world and mini-game files, and one sample set in SOUND/INSTR.ALL and INSTR.DAT.
+// SOUND/INSTR2.ALL and INSTR2.DAT replace the instruments from its load address on (a choir) for the songs that need it.
 import { parseInstrSet } from '../formats/akao-set';
 import { hex, u32 } from '../formats/bytes';
 import { isLzs, unLzs } from '../formats/lzs';
@@ -20,6 +21,14 @@ export async function scanPackedAkao(src: Source, ctx: ScanCtx, out: ScanResult)
   const set = parseInstrSet(allData, datData);
   if (!set) return;
   addAkaoGlobal(set, ctx.place(all.offset), ctx.origin, all.offset, out);
+  const all2 = files.find((f) => f.path.toUpperCase() === 'SOUND/INSTR2.ALL');
+  const dat2 = files.find((f) => f.path.toUpperCase() === 'SOUND/INSTR2.DAT');
+  if (all2 && dat2) {
+    const [a2, d2] = await Promise.all([src.read(all2.offset, all2.size), src.read(dat2.offset, dat2.size)]);
+    const first = set.arts.findIndex((a) => !!a && a.start >= u32(a2, 0));
+    const over = first > 0 ? parseInstrSet(a2, d2, first) : null;
+    if (over) addAkaoGlobal(over, ctx.place(all2.offset), ctx.origin, all2.offset, out);
+  }
   const seen = new Set<string>();
   for (const f of files) {
     if (f.size < 0x20 || f.size > MAX_PACKED || MEDIA.test(f.path)) continue;

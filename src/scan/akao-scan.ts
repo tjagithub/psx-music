@@ -1,7 +1,7 @@
 import { parseAkaoSeq } from '../formats/akao';
 import { type AkaoSet, akaoBank, parseAkaoSet } from '../formats/akao-set';
 import { u16, u32 } from '../formats/bytes';
-import { NOTE_ON } from '../formats/seq';
+import { NOTE_ON, PROGRAM, type Sequence } from '../formats/seq';
 import type { FoundSeq, Place, ScanCtx, ScanResult } from './scanner';
 import type { Source } from './sources';
 
@@ -21,7 +21,7 @@ interface SongHit {
 interface Pending {
   sets: SetHit[];
   songs: SongHit[];
-  /** Version 1 sample sets that every song of the game uses. */
+  /** Version 1 sample sets that every song of the game uses; later ones (first > 0) overlay the first for some songs. */
   globals: SetHit[];
 }
 const pending = new WeakMap<ScanResult, Pending>();
@@ -132,10 +132,46 @@ export function finishAkao(out: ScanResult): void {
   }
   for (let j = 0; j < p.globals.length; j++) {
     const g = p.globals[j];
+    if (g.set.first > 0) continue;
     out.banks.push({ ...at(g.place, g.origin, g.off), ...akaoBank([g.set]), mvol: 127, vbFrom: 'inline', fit: 1, tag: music.length + j });
   }
   const v2 = byId(p.songs.filter((s) => !s.v1));
   label(v2, align(v2, music.map((h) => h.set)));
   const v1 = byId(p.songs.filter((s) => s.v1));
-  label(v1, v1.map(() => (p.globals.length ? music.length : -1)));
+  const base = p.globals.findIndex((g) => g.set.first === 0);
+  const over = p.globals.findIndex((g) => g.set.first > 0);
+  if (base >= 0 && over >= 0) {
+    const g = p.globals[over];
+    out.banks.push({ ...at(g.place, g.origin, g.off), ...akaoBank([p.globals[base].set, g.set]), mvol: 127, vbFrom: 'inline', fit: 1, tag: music.length + p.globals.length });
+  }
+  const pickV1 = (seq: Sequence): number =>
+    base < 0 ? -1 : over >= 0 && fitsOverlay(seq, p.globals[base].set, p.globals[over].set) ? music.length + p.globals.length : music.length + base;
+  label(v1, v1.map((g) => pickV1(g.copies[0].found.seq)));
+}
+
+/** A song wants the overlay when it plays overlay instruments, each on one key (sampled phrases),
+ * and none of the base instruments whose samples the overlay overwrites. */
+export function fitsOverlay(seq: Sequence, base: AkaoSet, over: AkaoSet): boolean {
+  const end = over.dest + over.samples.length;
+  const prog = new Map<number, number>();
+  const keys = new Map<number, Set<number>>();
+  for (const e of seq.events) {
+    if (e.kind === PROGRAM) prog.set(e.ch, e.a);
+    else if (e.kind === NOTE_ON && e.b) {
+      const p = prog.get(e.ch) ?? 0;
+      keys.set(p, (keys.get(p) ?? new Set()).add(e.a));
+    }
+  }
+  for (const rs of Object.values(seq.instruments ?? {})) for (const r of rs) keys.set(r.prog, (keys.get(r.prog) ?? new Set()).add(r.key ?? -1 - r.min));
+  let hit = false;
+  for (const [p, ks] of keys) {
+    if (p >= over.first && p <= over.top) {
+      if (ks.size > 1) return false;
+      hit = true;
+    } else {
+      const a = base.arts[p - base.first];
+      if (a && a.start >= over.dest && a.start < end) return false;
+    }
+  }
+  return hit;
 }
