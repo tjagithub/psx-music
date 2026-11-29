@@ -57,7 +57,11 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
     transport.showReverb(r.reverbType, r.reverbDepth);
   }
   song = s;
-  const bank = lib.bank(s.bankId)?.bank ?? null;
+  const entry = lib.bank(s.bankId) ?? null;
+  const bank = entry?.bank ?? null;
+  const follow = inst.following;
+  inst.setSong(entry, s.timeline.notes, s.seq.instruments);
+  if (follow && tab === 'inst') inst.showSong();
   player.send({ t: 'load', seq: s.seq, bank });
   if (at > 0) player.send({ t: 'seek', sec: at });
   if (autoplay) player.send({ t: 'play' });
@@ -212,6 +216,7 @@ const deck = new CdDeck(worker, {
   takeOver(t) {
     player.send({ t: 'stop' });
     song = null;
+    inst.setSong(null);
     showRoll(false);
     transport.setTrack(t);
     libView.playing = t.id;
@@ -243,7 +248,11 @@ const setTab = (t: Tab) => {
   if (t === 'inst') inst.sample.draw();
 };
 for (const [id, label] of [['viz', 'Visualizer'], ['inst', 'Instruments'], ['spec', 'Spectrogram']] as const) {
-  const b = h('button', { class: 'tab', onclick: () => setTab(id) }, label);
+  const onclick = () => {
+    if (id === 'inst') inst.showSong();
+    setTab(id);
+  };
+  const b = h('button', { class: 'tab', onclick }, label);
   b.dataset.tab = id;
   tabs.append(b);
 }

@@ -24,3 +24,17 @@ export function songBank(bank: Bank, instruments: Record<number, SongRegion[]>):
   }
   return { ...bank, programs };
 }
+
+/** The bank program a note plays: a song-defined instrument resolves through the region holding the note; -1 when none does. */
+export function bankProgram(prog: number, note: number, instruments?: Record<number, SongRegion[]>): number {
+  const rs = instruments?.[prog];
+  return rs ? (rs.find((r) => note >= r.min && note <= r.max)?.prog ?? -1) : prog;
+}
+
+/** The bank programs a song's notes play. */
+export function usedPrograms(notes: { prog: number; note: number }[], instruments?: Record<number, SongRegion[]>): Set<number> {
+  const out = new Set(notes.map((n) => bankProgram(n.prog, n.note, instruments)));
+  out.delete(-1);
+  return out;
+}
+

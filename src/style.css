@@ -115,6 +115,8 @@ main { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
 .prog { display: flex; justify-content: space-between; align-items: baseline; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; cursor: pointer; }
 .prog small { color: var(--dim); }
 .prog.sel { border-color: var(--acc); background: #1d2a44; }
+.prog.used { background: color-mix(in srgb, var(--acc) 14%, var(--panel2)); }
+.prog.live { background: color-mix(in srgb, var(--acc) 45%, var(--panel2)); }
 .inst-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tones { overflow: auto; max-height: 220px; }
 .tones-title { color: var(--dim); margin-bottom: 4px; }

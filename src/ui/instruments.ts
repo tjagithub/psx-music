@@ -1,5 +1,7 @@
+import type { SongRegion } from '../formats/seq';
 import type { BankEntry, VagEntry } from '../library/library';
-import { type Snapshot, VOICE_STRIDE } from '../player/types';
+import { bankProgram, usedPrograms } from '../player/song-bank';
+import { CH_STRIDE, type Snapshot, VOICE_STRIDE } from '../player/types';
 import { fmtBytes, h, noteName } from './dom';
 import { Keyboard } from './keyboard';
 import { SampleView } from './sampleview';
@@ -14,6 +16,10 @@ export class Instruments {
   private tones = h('div', { class: 'tones' });
   private vagChips = h('div', { class: 'vags' });
   private progBtns = new Map<number, HTMLElement>();
+  private usedNote = h('span', { class: 'dim' });
+  /** The playing song's bank and the programs it plays: marked while that bank is shown. */
+  private song: { bank: BankEntry; used: Set<number>; instruments?: Record<number, SongRegion[]> } | null = null;
+  private liveKey = '';
   bank: BankEntry | null = null;
   prog = -1;
   onBank: (b: BankEntry | null) => void = () => {};
@@ -48,6 +54,7 @@ export class Instruments {
     this.head.replaceChildren(
       h('b', { title: b.name + ' (' + b.origin + ')' }, b.label),
       h('span', {}, ' · ' + b.format + ' · ' + n + ' programs · ' + samples + ' samples · ' + fmtBytes(b.vb.length) + vbNote),
+      this.usedNote,
     );
     this.progBtns.clear();
     hd.programs.forEach((p, i) => {
@@ -56,11 +63,45 @@ export class Instruments {
       this.progBtns.set(i, h('button', { class: 'prog', onclick: () => this.setProgram(i) }, 'P' + i, h('small', {}, label)));
     });
     this.progs.replaceChildren(...this.progBtns.values());
+    this.mark();
     this.vagChips.replaceChildren(
       h('span', { class: 'lbl' }, 'Samples'),
       ...hd.vagSizes.flatMap((sz, i) => (sz ? [h('button', { class: 'chip', title: fmtBytes(sz), onclick: () => this.showVag(i) }, i)] : [])),
     );
     this.setProgram(hd.programs.findIndex(Boolean));
+  }
+
+  /** Sets the playing song (null for none): its bank and the programs its notes play. */
+  setSong(bank: BankEntry | null, notes: { prog: number; note: number }[] = [], instruments?: Record<number, SongRegion[]>): void {
+    this.song = bank ? { bank, used: usedPrograms(notes, instruments), instruments } : null;
+    this.mark();
+  }
+
+  /** True when the tab shows the playing song's bank, or no bank. */
+  get following(): boolean {
+    return !this.bank || this.bank === this.song?.bank;
+  }
+
+  /** Shows the playing song's bank, if it has one. */
+  showSong(): void {
+    const song = this.song;
+    if (!song || this.bank === song.bank) return;
+    this.setBank(song.bank);
+    const first = [...this.progBtns.keys()].find((k) => song.used.has(k));
+    if (first === undefined) return;
+    this.setProgram(first);
+    this.progBtns.get(first)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private mark(): void {
+    const used = this.song && this.bank === this.song.bank ? this.song.used : null;
+    for (const [k, b] of this.progBtns) {
+      b.classList.toggle('used', !!used?.has(k));
+      b.classList.remove('live');
+      b.title = used?.has(k) ? 'Used by the playing song' : '';
+    }
+    this.usedNote.textContent = used ? ' · ' + [...used].filter((k) => this.progBtns.has(k)).length + ' used by the playing song' : '';
+    this.liveKey = '';
   }
 
   setProgram(i: number): void {
@@ -122,14 +163,31 @@ export class Instruments {
     this.sample.show({ title: v.label, data: v.data, rate: v.rate });
   }
 
+  /** Lights auditioned keys; while the song's bank is shown, also the programs sounding now and the selected one's keys. */
   update(s: Snapshot | null): void {
     this.kb.lit.clear();
+    const live = new Set<number>();
+    const song = this.song && this.bank === this.song.bank ? this.song : null;
     if (s) {
       for (let k = 0; k < 24; k++) {
         const o = k * VOICE_STRIDE;
-        if (s.voices[o] && s.voices[o + 1] === 16) this.kb.lit.set(s.voices[o + 2], s.voices[o + 3]);
+        if (!s.voices[o]) continue;
+        const ch = s.voices[o + 1];
+        const note = s.voices[o + 2];
+        if (ch === 16) this.kb.lit.set(note, s.voices[o + 3]);
+        else if (song && s.playing) {
+          const p = bankProgram(s.channels[ch * CH_STRIDE], note, song.instruments);
+          live.add(p);
+          if (p === this.prog && !this.kb.lit.has(note)) this.kb.lit.set(note, s.voices[o + 3] * 0.6);
+        }
       }
+    }
+    const key = [...live].sort((a, b) => a - b).join();
+    if (key !== this.liveKey) {
+      this.liveKey = key;
+      for (const [k, b] of this.progBtns) b.classList.toggle('live', live.has(k));
     }
     this.kb.draw();
   }
 }
+
