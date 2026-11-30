@@ -1,9 +1,9 @@
 // Square AKAO PlayStation event tables (versions 1 and 2) and the state a song's tracks share.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
 export const DELTA = [192, 96, 48, 24, 12, 6, 3, 32, 16, 8, 4];
-/** Argument bytes of events the player doesn't act on (pitch slides, noise, FM...); akao-fx has the LFOs and legato. */
+/** Argument bytes of events the player doesn't act on (noise, FM...); akao-fx has the LFOs, pitch slides and legato. */
 export const SKIP: Record<number, number> = {
-  0xa4: 2, 0xac: 1, 0xb7: 1, 0xbb: 1, 0xbf: 1, 0xc4: 0, 0xc5: 0, 0xc6: 0, 0xc7: 0, 0xce: 1, 0xcf: 1, 0xd2: 1, 0xd3: 1,
+  0xac: 1, 0xb7: 1, 0xbb: 1, 0xbf: 1, 0xc4: 0, 0xc5: 0, 0xc6: 0, 0xc7: 0, 0xce: 1, 0xcf: 1, 0xd2: 1, 0xd3: 1,
   0xd4: 0, 0xd5: 0, 0xd6: 0, 0xd7: 0, 0xe0: 0,
 };
 export const SUB_SKIP: Record<number, number> = { 0x02: 2, 0x03: 3, 0x0c: 2, 0x0d: 0, 0x0e: 1, 0x0f: 2, 0x10: 1, 0x11: 0, 0x15: 2, 0x16: 2 };

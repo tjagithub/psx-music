@@ -1,8 +1,8 @@
-import { LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE } from './seq';
+import { GLIDE, LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE } from './seq';
 import type { TrackOut } from './tracks';
 
 // Square AKAO effect events, from our analysis of the FF7 and Parasite Eve sound drivers:
-// vibrato, tremolo and auto-pan LFOs, and legato (slurred notes).
+// vibrato, tremolo and auto-pan LFOs, pitch slides, and legato (slurred notes).
 
 /** The driver's legato state. CC slurs the notes after the next one; CD, D1, CB, DB or a rest end it at the note before. */
 export class Legato {
@@ -31,15 +31,39 @@ export class Legato {
   }
 }
 
+/** A4's pitch slide waits for the next note or tie; a rest keeps it waiting. */
+export class Glide {
+  private next: [number, number] | null = null;
+
+  arm(key: number, len: number): void {
+    this.next = [key, len];
+  }
+
+  /** At a note (after its NOTE_ON) or a tie: a sounding note slides from the pitch it has. */
+  fire(out: TrackOut, sounding: boolean): void {
+    if (this.next && sounding) out.emit(GLIDE, this.next[0], this.next[1]);
+    this.next = null;
+  }
+}
+
+/** D8/D9 detune as a 14-bit bend over 12 semitones: the driver scales pitch by 1 + t/128 up, 1 + t/256 down. */
+export function detuneBend(t: number): number {
+  const semis = 12 * Math.log2(1 + t / (t >= 0 ? 128 : 256));
+  return Math.max(-8192, Math.min(8191, Math.round((semis / 12) * 8192)));
+}
+
 /** Opcodes fx() handles. */
-export const FX = new Set([0xb4, 0xb5, 0xb6, 0xb8, 0xb9, 0xba, 0xbc, 0xbd, 0xbe, 0xcb, 0xcc, 0xcd, 0xd0, 0xd1, 0xda, 0xdb, 0xdd, 0xde, 0xdf]);
+export const FX = new Set([0xa4, 0xb4, 0xb5, 0xb6, 0xb8, 0xb9, 0xba, 0xbc, 0xbd, 0xbe, 0xcb, 0xcc, 0xcd, 0xd0, 0xd1, 0xda, 0xdb, 0xdd, 0xde, 0xdf]);
 
 /** Runs one effect event and returns the read position after its arguments. */
-export function fx(op: number, d: Uint8Array, p: number, out: TrackOut, lg: Legato, v1: boolean): number {
+export function fx(op: number, d: Uint8Array, p: number, out: TrackOut, lg: Legato, gl: Glide, v1: boolean): number {
   const ev = (t: number, field: number, b: number): void => out.emit(LFO, t * 8 + field, b);
   // Auto-pan depths are stored one bit lower than vibrato and tremolo depths.
   const shift = (t: number): number => (t === LFO_PAN ? 7 : 8);
   switch (op) {
+    case 0xa4:
+      gl.arm((d[p + 1] << 24) >> 24, d[p] || 256);
+      return p + 2;
     case 0xcc:
       lg.start(false);
       return p;

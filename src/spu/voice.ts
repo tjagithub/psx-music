@@ -42,6 +42,11 @@ export class Voice {
   lfoRate = 0;
   lfoDepth = 0;
   lfoSemis = 0;
+  /** AKAO pitch slide the sequencer runs: semitones aimed for, 16.16 offset, step per song tick, ticks left. */
+  glide = 0;
+  glideAcc = 0;
+  glideStep = 0;
+  glideLeft = 0;
 
   constructor(readonly index: number) {}
 

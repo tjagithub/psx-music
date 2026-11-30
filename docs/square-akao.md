@@ -1,6 +1,6 @@
 # Square AKAO driver effects (FF7, Parasite Eve)
 
-The parser (`src/formats/akao*.ts`) is a port of VGMTrans. Its effect events (LFOs and legato) come from our own disassembly of `SCUS_941.63` (FF7, AKAO version 1) and `SLUS_006.62` (Parasite Eve, version 2). Both executables load at 0x80010000.
+The parser (`src/formats/akao*.ts`) is a port of VGMTrans. Its effect events (LFOs, pitch slides and legato) come from our own disassembly of `SCUS_941.63` (FF7, AKAO version 1) and `SLUS_006.62` (Parasite Eve, version 2). Both executables load at 0x80010000.
 The two drivers share the code below. Version 2 moved the channel fields; the handlers are otherwise the same.
 
 | | FF7 | Parasite Eve |
@@ -48,7 +48,18 @@ Three channel bits: legato (CC sets the field to 1), full length (D0 sets it to 
 - A note stops 2 ticks short unless the next event is a tie, or a note while legato or full length is on.
 - DA (portamento) also turns legato on. No song on FF7 disc 1 or Parasite Eve disc 1 uses it, so the player doesn't play the glide.
 
+## Pitch slide
+
+A4 `len key` (FF7 handler 0x8003252c, Parasite Eve 0x8008fc28) stores a length (0 = 256) and a signed key, and waits.
+- The next note or tie starts it; a rest leaves it waiting. The note handler sends ties (0x84–0x8E) into the key-on code just past the key on (0x8003161c).
+- At that point the driver adds the key to the channel's note and computes that note's pitch like any other (table, detune, octave), as 16.16.
+- Step = (target − sounding pitch) / len, added to an offset each song tick. A note starts the offset at 0; a tie keeps it, so slides over ties add up.
+- The glide is linear in pitch-register units. It ends at the target and holds there until the next note.
+- FF7 disc 1 has it in 14 songs (keys −24 to +65, lengths 2–256); Parasite Eve disc 1 in 2. ASERI2.SND Song 71 bends four held notes down 2 semitones at 1:15.
+
 ## Not checked
 
 - Version 2's LFO tick: its handlers match FF7's, so the player assumes the same step maths.
 - F3 (FF7) sets a channel mode in which the first argument of B4/B8 is a depth instead of a delay. No FF7 song uses it.
+- D8 (fine tune) takes effect at the next note in the driver; the player bends at once.
+- Slides past pitch 0x3FFF: the driver masks the register (the pitch wraps low); the player clamps. FF7's +65 key slides reach it.

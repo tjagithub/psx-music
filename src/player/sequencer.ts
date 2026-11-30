@@ -1,4 +1,4 @@
-import { ADSR, BEND, CC, LFO, LFO_PAN, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, SLUR } from '../formats/seq';
+import { ADSR, BEND, CC, GLIDE, LFO, LFO_PAN, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, SLUR } from '../formats/seq';
 import type { Spu } from '../spu/spu';
 import type { Voice } from '../spu/voice';
 import { freshLfo, type Lfo, lfoEvent, lfoSongTick, lfoTick, panSwing, restartLfo, tremolo, vibrato } from './driver-lfo';
@@ -69,6 +69,9 @@ export class Sequencer {
         if (!silent) this.noteOn(e.ch, e.a, e.b);
         this.ch[e.ch].slur = false;
         break;
+      case GLIDE:
+        this.glideTo(e.ch, e.a, e.b);
+        break;
       case SLUR:
         this.ch[e.ch].slur = true;
         break;
@@ -123,6 +126,7 @@ export class Sequencer {
       v.sustained = false;
       v.slurred = false;
       v.startedAt = ++this.clock;
+      v.glide = v.glideAcc = v.glideLeft = 0;
       this.apply(v);
     }
   }
@@ -150,9 +154,22 @@ export class Sequencer {
     for (const v of held) {
       v.note = note;
       v.vel = vel;
+      v.glide = v.glideAcc = v.glideLeft = 0;
       this.apply(v);
     }
     return true;
+  }
+
+  /** Slides the channel's held note from the pitch it has to its note + the keys so far, in 16.16 steps per song tick. */
+  private glideTo(c: number, key: number, len: number): void {
+    for (const v of this.spu.voices) {
+      if (!v.on || !v.keyed || v.ch !== c || !v.tone) continue;
+      const s = this.semis(v, v.tone);
+      const from = register(s) * 65536 + v.glideAcc;
+      v.glide += key;
+      v.glideStep = Math.trunc((register(s + v.glide) * 65536 - from) / len);
+      v.glideLeft = len;
+    }
   }
 
   private restartLfos(c: number): void {
@@ -232,11 +249,11 @@ export class Sequencer {
     const pan = clamp(c.pan + panSwing(c.lfo[LFO_PAN]) + (t.pan - 64) + (p.mpan - 64), 0, 127);
     v.volL = g * (pan <= 64 ? 1 : (127 - pan) / 63);
     v.volR = g * (pan >= 64 ? 1 : pan / 64);
-    v.pitch = clamp(vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))), 0, 0x3fff);
+    v.pitch = clamp(vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))) + Math.floor(v.glideAcc / 65536), 0, 0x3fff);
     v.reverb = this.reverbMode === 'all' || (this.reverbMode === 'tone' && (c.rev ?? (t.mode & 4) !== 0));
   }
 
-  /** Semitones above the tone's root, bends included: the pitch before LFOs. */
+  /** Semitones above the tone's root, bends included: the pitch before LFOs and slides. */
   private semis(v: Voice, t: NonNullable<Voice['tone']>): number {
     const c = this.ch[v.ch];
     const bend = c.bend >= 0 ? (c.bend / 8192) * t.pbmax : (c.bend / 8192) * t.pbmin;
@@ -270,11 +287,17 @@ export class Sequencer {
     }
   }
 
-  /** One song tick: driver LFO delays and depth slides. */
+  /** One song tick: driver LFO delays, depth slides and pitch slides. */
   songTick(): void {
     for (let c = 0; c < CHANNELS; c++) {
       const [a, b, d] = this.ch[c].lfo.map(lfoSongTick);
       if (a || b || d) this.refresh(c);
+    }
+    for (const v of this.spu.voices) {
+      if (!v.on || !v.glideLeft) continue;
+      v.glideLeft--;
+      v.glideAcc += v.glideStep;
+      this.apply(v);
     }
   }
 

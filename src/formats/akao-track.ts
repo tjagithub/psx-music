@@ -1,7 +1,7 @@
 // Square AKAO sound driver, PlayStation versions 1 (FF7) and 2 (Parasite Eve): one track's event interpreter.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
 import { ADSR_OPS, DELTA, DRUM_BASE, LEVEL, type Shared, SKIP, SPLIT_BASE, SUB_SKIP, V1_SKIP, V1_SUB } from './akao-ops';
-import { FX, fx, Legato } from './akao-fx';
+import { detuneBend, FX, fx, Glide, Legato } from './akao-fx';
 import { u16 } from './bytes';
 import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO } from './seq';
 import type { Track, TrackOut } from './tracks';
@@ -16,6 +16,7 @@ export class AkaoTrack implements Track {
   private octave = 4;
   private transpose = 0;
   private readonly lg = new Legato();
+  private readonly gl = new Glide();
   private drum = false;
   private prog = 0;
   private layer = 0;
@@ -78,11 +79,6 @@ export class AkaoTrack implements Track {
     return Math.round(this.sh.tempoUnit / Math.max(1, raw));
   }
 
-  private bend(out: TrackOut): void {
-    const semis = 12 * Math.log2(1 + this.tuning / (this.tuning >= 0 ? 128 : 256));
-    out.emit(BEND, Math.max(-8192, Math.min(8191, Math.round((semis / 12) * 8192))));
-  }
-
   private noteOp(op: number, out: TrackOut): void {
     const dt = this.fixed || Math.max(this.oneTime, 0) || DELTA[op % 11];
     this.oneTime = -1;
@@ -98,6 +94,7 @@ export class AkaoTrack implements Track {
       // A note or tie: the driver stops it 2 ticks short unless the next note joins it.
       if (this.note >= 0) [this.offAt, this.cutAt] = [this.tick + dt, this.tick + Math.max(dt - 2, 0)];
       this.lg.note();
+      this.gl.fire(out, this.note >= 0);
     } else {
       this.lg.end();
       this.flush(out);
@@ -120,7 +117,7 @@ export class AkaoTrack implements Track {
     else if (op in LEVEL) {
       this.level[LEVEL[op]] = d[this.p++];
       out.emit(CC, LEVEL[op], this.level[LEVEL[op]]);
-    } else if (FX.has(op)) this.p = fx(op, d, this.p, out, this.lg, this.sh.v1);
+    } else if (FX.has(op)) this.p = fx(op, d, this.p, out, this.lg, this.gl, this.sh.v1);
     else if (op in SKIP) this.p += SKIP[op];
     else this.op(op, out);
   }
@@ -190,7 +187,7 @@ export class AkaoTrack implements Track {
       case 0xd8:
       case 0xd9:
         this.tuning = Math.max(-128, Math.min(127, (op === 0xd9 ? this.tuning : 0) + s8(d[this.p++])));
-        this.bend(out);
+        out.emit(BEND, detuneBend(this.tuning));
         return;
       case 0xdc:
         this.fixed = Math.min(Math.max(this.lastDelta + s8(d[this.p++]), 1), 255);

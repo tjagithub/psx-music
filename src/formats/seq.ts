@@ -17,6 +17,8 @@ export const ADSR = 10;
 export const LFO = 11;
 /** The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a new key on. */
 export const SLUR = 12;
+/** AKAO pitch slide of the channel's held note, from the pitch it has to its note + a semitones (summed per note) over b song ticks. */
+export const GLIDE = 13;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;

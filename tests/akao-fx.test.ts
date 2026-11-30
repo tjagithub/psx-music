@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseAkaoSeq } from '../src/formats/akao';
 import { parseVh } from '../src/formats/vab';
-import { END, LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence, SLUR } from '../src/formats/seq';
+import { END, GLIDE, LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence, SLUR } from '../src/formats/seq';
 import { freshLfo, lfoEvent, panSwing, tremolo, WAVES } from '../src/player/driver-lfo';
 import { Engine } from '../src/player/engine';
 import type { Bank } from '../src/player/types';
@@ -53,6 +53,14 @@ describe('AKAO events', () => {
       [0, at(LFO_TREM, LFO_DELAY), 0], [0, at(LFO_TREM, LFO_RATE), 256], [0, at(LFO_TREM, LFO_ON), 5], [0, at(LFO_TREM, LFO_DEPTH), 120 << 8],
       [0, at(LFO_PAN, LFO_RATE), 12], [0, at(LFO_PAN, LFO_ON), 1], [0, at(LFO_PAN, LFO_DEPTH), 10 << 7],
       [0, at(LFO_VIB, LFO_SLIDE), 36 * 0x10000], [24, at(LFO_VIB, LFO_OFF), 0],
+    ]);
+  });
+
+  test('A4 pitch slide starts at the next note or tie; a rest keeps it waiting; length 0 means 256', () => {
+    const TIE = 0x84 + 3;
+    const seq = song([0xa5, 4, 0xa4, 72, 0xfe, C, 0xa4, 0, 12, TIE, 0xa4, 4, 1, REST, D, 0xa0]);
+    expect(ticks(seq, [NOTE_ON, GLIDE])).toEqual([
+      [0, NOTE_ON, 48, 127], [0, GLIDE, -2, 72], [24, GLIDE, 12, 256], [72, NOTE_ON, 50, 127], [72, GLIDE, 1, 4],
     ]);
   });
 
@@ -121,6 +129,23 @@ describe('AKAO effects in the sequencer', () => {
     const base = pitches[0][1];
     expect(pitches.filter(([t]) => t < 0.24).every(([, p]) => p === base)).toBe(true);
     expect(pitches.some(([t, p]) => t > 0.26 && p !== base)).toBe(true);
+  });
+
+  test('a pitch slide glides the held note in song ticks and holds; a second one starts where it is; a new note starts clean', () => {
+    const events = [ev(0, NOTE_ON, 60, 127), ev(0, GLIDE, -12, 24), ev(48, GLIDE, 12, 24), ev(48, NOTE_OFF, 60), ev(0, NOTE_ON, 60, 127), ev(24, NOTE_OFF, 60), ev(0, END)];
+    const seen: [number, number][] = [];
+    play(events, 44100 * 1.24, (e, at) => {
+      const v = e.spu.voices.filter((x) => x.on && x.keyed).sort((a, b) => b.startedAt - a.startedAt)[0];
+      seen.push([at / 44100, v?.pitch ?? 0]);
+    });
+    const base = seen[0][1];
+    const at = (lo: number, hi: number): number[] => [...new Set(seen.filter(([t]) => t > lo && t < hi).map(([, p]) => p))];
+    // Linear in pitch-register units: halfway through, three quarters of the start pitch.
+    for (const p of at(0.124, 0.13)) expect(Math.abs(p - 0.75 * base)).toBeLessThan(base / 40);
+    expect(at(0.27, 0.49)).toEqual([base / 2]);
+    for (const p of at(0.624, 0.63)) expect(Math.abs(p - 0.75 * base)).toBeLessThan(base / 40);
+    expect(at(0.76, 0.99)).toEqual([base]);
+    expect(at(1.01, 1.23)).toEqual([base]);
   });
 
   test('a slur moves the sounding voice to the new note without a key on', () => {
