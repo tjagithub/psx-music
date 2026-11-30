@@ -11,11 +11,14 @@
     "preview": "vite preview",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
+    "lint:deps": "depcruise src",
     "demo": "bun scripts/make-demo.ts"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.22",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.11",
+    "dependency-cruiser": "^18.9.0",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
     "typescript": "^7.0.2",
