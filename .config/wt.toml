@@ -1,0 +1,3 @@
+# New worktrees reflink node_modules from the main checkout instead of running bun install.
+[post-start]
+copy = "wt step copy-ignored"
