@@ -91,6 +91,18 @@ describe('disc scanning', () => {
     expect(pairAll(songs, banks)).toEqual([0, 1]);
   });
 
+  test('archive layout holds for a song the bank only partly covers', () => {
+    const own = bank('E1.LVL', 0);
+    for (const t of own.programs[5]?.tones ?? []) {
+      t.min = 60;
+      t.max = 60;
+    }
+    const chord = song('E1.LVL', 0x3000);
+    chord.seq.events.push({ delta: 0, kind: 0, ch: 0, a: 48, b: 100 }, { delta: 0, kind: 0, ch: 0, a: 72, b: 100 });
+    const voices = bank('C1.LVL', 0x9000);
+    expect(pairAll([song('E1.LVL', 0x2000), chord, song('E1.LVL', 0x4000)], [own, voices])).toEqual([0, 0, 0]);
+  });
+
   test('pairing uses the driver bank tag over position', () => {
     const banks = [{ ...bank('A.WD', 0), tag: 3 }, { ...bank('B.WD', 0), tag: 0 }];
     const s = { ...song('MUSIC_01.SMD', 0), tag: 0 };

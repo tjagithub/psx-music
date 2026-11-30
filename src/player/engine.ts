@@ -1,11 +1,14 @@
 import { END, type Sequence, TEMPO } from '../formats/seq';
+import { oneShot } from '../spu/adpcm';
 import { RATE, Spu, VOICES } from '../spu/spu';
 import { SeqCursor } from './cursor';
+import { songBank } from './song-bank';
 import { AUDITION, Sequencer } from './sequencer';
 
-/** Samples per driver LFO tick (the game runs it on VBlank, 60 Hz). */
-const LFO_STEP = RATE / 60;
 import { type Bank, CH_STRIDE, type Msg, type Snapshot, VOICE_STRIDE } from './types';
+
+/** Samples per driver LFO tick: VBlank (60 Hz) unless the song names its driver's rate. */
+const lfoStep = (seq: Sequence | null): number => RATE / (seq?.driverHz ?? 60);
 
 /** Transport + sequencer + SPU. Pure TS so it runs in an AudioWorklet, a worker or tests. */
 export class Engine {
@@ -26,15 +29,18 @@ export class Engine {
   private doneAt = -1;
   private fadeAt = -1;
   private auditionBank: Bank | null = null;
-  private lfoWait = LFO_STEP;
+  private lfoWait = RATE / 60;
+  /** Samples to the next song tick, for driver LFO delays and slides. */
+  private tickWait = 0;
 
   handle(m: Msg): void {
     switch (m.t) {
       case 'load':
         this.seq = m.seq;
-        this.seqr.bank = m.bank;
+        this.seqr.bank = m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
         this.seqr.linear = !!m.seq?.linear;
         this.seqr.gain = m.seq?.gain ?? 1;
+        this.lfoWait = lfoStep(m.seq);
         this.playing = false;
         this.ended = false;
         this.rewind();
@@ -85,8 +91,9 @@ export class Engine {
     this.seqr.releaseChannel(AUDITION);
     if (!data) return;
     const v = this.seqr.alloc();
-    v.keyOn(data, 0, 0x000f, 0x1fca);
+    v.keyOn(oneShot(data), 0, 0x000f, 0x1fca);
     v.tone = null;
+    v.vag = 0;
     v.ch = AUDITION;
     v.note = 60;
     v.keyed = true;
@@ -108,6 +115,7 @@ export class Engine {
     this.doneAt = -1;
     this.fadeAt = -1;
     this.wait = (this.cursor?.event?.delta ?? 0) * this.spt();
+    this.tickWait = this.spt();
   }
 
   private pump(): void {
@@ -157,6 +165,7 @@ export class Engine {
 
   private gain(): number {
     if (this.fadeAt < 0) return this.master;
+    if (this.fadeSec <= 0) return 0;
     return this.master * Math.max(0, 1 - (this.time - this.fadeAt) / this.fadeSec);
   }
 
@@ -173,16 +182,25 @@ export class Engine {
     let pos = 0;
     while (pos < n) {
       let chunk = n - pos;
+      const ticks = this.playing && !!this.seq?.driverHz;
       if (this.playing && !this.seqDone) {
         this.pump();
         if (!this.seqDone) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.wait)));
       }
+      if (ticks) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.tickWait)));
       chunk = Math.min(chunk, Math.max(1, Math.ceil(this.lfoWait)));
       this.spu.render(L, R, off + pos, chunk, this.gain());
       this.lfoWait -= chunk;
       if (this.lfoWait <= 0) {
-        this.lfoWait += LFO_STEP;
+        this.lfoWait += lfoStep(this.seq);
         this.seqr.lfoTick();
+      }
+      if (ticks) {
+        this.tickWait -= chunk;
+        if (this.tickWait <= 0) {
+          this.tickWait += this.spt();
+          this.seqr.songTick();
+        }
       }
       if (this.playing) {
         this.wait -= chunk;

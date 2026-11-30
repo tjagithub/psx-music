@@ -13,6 +13,17 @@ export const END = 8;
 export const NOP = 9;
 /** a = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
 export const ADSR = 10;
+/** Driver LFO (AKAO): a = LFO_VIB/TREM/PAN · 8 + LFO_* field, b = value; see player/driver-lfo. */
+export const LFO = 11;
+/** The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a new key on. */
+export const SLUR = 12;
+/** AKAO pitch slide of the channel's held note, from the pitch it has to its note + a semitones (summed per note) over b song ticks. */
+export const GLIDE = 13;
+export const LFO_VIB = 0;
+export const LFO_TREM = 1;
+export const LFO_PAN = 2;
+/** LFO fields: off, on (b = wave), rate (driver ticks a step), delay (song ticks), depth (raw), depth slide (len · 0x10000 + depth). */
+export const [LFO_OFF, LFO_ON, LFO_RATE, LFO_DELAY, LFO_DEPTH, LFO_SLIDE] = [0, 1, 2, 3, 4, 5];
 
 /** kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop count. */
 export interface SeqEvent {
@@ -27,6 +38,8 @@ export interface Sequence {
   resolution: number;
   tempo: number;
   beats: number;
+  /** Note value of the time signature's beat (4 = quarter, 8 = eighth), when the file gives one. */
+  beatNote?: number;
   events: SeqEvent[];
   byteLength: number;
   /** Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square law. */
@@ -35,6 +48,24 @@ export interface Sequence {
   gain?: number;
   /** Reverb the game code sets for this driver: libspu mode and depth register. */
   reverb?: { type: number; depth: number };
+  /** Instruments the song defines itself from the bank's programs, by program number. */
+  instruments?: Record<number, SongRegion[]>;
+  /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
+  driverHz?: number;
+}
+
+/** A key range of a song-defined instrument: a copy of a bank program's first tone. */
+export interface SongRegion {
+  prog: number;
+  min: number;
+  max: number;
+  /** Plays the sample as this key whatever note is played (drum kits). */
+  key?: number;
+  vol: number;
+  pan: number;
+  reverb?: boolean;
+  /** Attack rate, sustain rate, sustain mode bits, release rate. */
+  adsr?: [number, number, number, number];
 }
 
 const MAX_EVENTS = 400000;
@@ -158,9 +189,10 @@ function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Str
   return cands[0] ?? null;
 }
 
-function build(s: Stream, o: number, resolution: number, tempo: number, beats: number): Sequence {
+function build(s: Stream, o: number, resolution: number, tempo: number, beats: number, den: number): Sequence {
   normalizeLoops(s.events);
-  return { resolution, tempo, beats, events: s.events, byteLength: s.end - o };
+  const beatNote = den >= 1 && den <= 5 ? 1 << den : undefined;
+  return { resolution, tempo, beats, beatNote, events: s.events, byteLength: s.end - o };
 }
 
 const plausible = (res: number, tempo: number): boolean => res > 0 && res <= 3840 && tempo >= 20000 && tempo <= 8000000;
@@ -173,7 +205,7 @@ export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
     const tempo = u24be(d, o + 10);
     if (!plausible(res, tempo)) return [];
     const s = pickStream(d, o + 15, d.length, strict);
-    return s ? [build(s, o, res, tempo, d[o + 13])] : [];
+    return s ? [build(s, o, res, tempo, d[o + 13], d[o + 14])] : [];
   }
   if (u16be(d, o + 4) !== 0) return [];
   const out: Sequence[] = [];
@@ -185,7 +217,7 @@ export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
     if (!plausible(res, tempo) || size === 0 || p + 13 + size > d.length) break;
     const s = pickStream(d, p + 13, p + 13 + size, false);
     if (!s) break;
-    out.push(build(s, p, res, tempo, d[p + 7]));
+    out.push(build(s, p, res, tempo, d[p + 7], d[p + 8]));
     p += 13 + size;
   }
   return out;

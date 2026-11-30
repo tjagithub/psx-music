@@ -12,7 +12,7 @@ export async function renderSong(
   onProgress?: (sec: number) => void,
 ): Promise<{ L: Float32Array; R: Float32Array }> {
   const e = new Engine();
-  e.handle({ t: 'opts', ...opts, mute: 0 });
+  e.handle({ t: 'opts', ...opts, mute: opts.mute ?? 0 });
   e.handle({ t: 'load', seq, bank });
   e.handle({ t: 'play' });
   const block = 4096;

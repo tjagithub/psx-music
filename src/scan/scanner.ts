@@ -1,13 +1,17 @@
-import { u16, u32 } from '../formats/bytes';
+import { hex, u16, u32 } from '../formats/bytes';
+import { finishAkao, scanAkao } from './akao-scan';
+import { scanPackedAkao } from './akao-packed';
 import { parseSmds, parseWds } from '../formats/fft';
-import { parseSdsq } from '../formats/kdt';
+import { parseKdt, parseSdsq } from '../formats/kdt';
 import { parseMpk, parseMpkMidi } from '../formats/mpk';
 import { parseSShd, parseSSsq } from '../formats/sss';
-import { END, parseSeq, type Sequence } from '../formats/seq';
+import { CC, END, parseSeq, type Sequence } from '../formats/seq';
 import { parseVagHeader } from '../formats/vag';
 import { type Program, parseVh, vbFit, vhSize } from '../formats/vab';
 import { buildTimeline } from '../player/timeline';
 import type { Source } from './sources';
+import { kdtTitle } from './titles';
+import { endFit, VbIndex } from './vb-search';
 
 export interface Found {
   /** Where it was found: "path@0x…" (shown as a tooltip; the library builds display labels). */
@@ -20,6 +24,8 @@ export interface Found {
   format: string;
   /** Songs only pair with banks of the same family (sony, fft…). */
   family: string;
+  /** Name of the archive entry it sits in, when the container has a name table. */
+  entry?: string;
 }
 export interface FoundBank extends Found {
   programs: (Program | null)[];
@@ -58,6 +64,7 @@ export interface Place {
   /** Set when the hit is at the start of a file whose size is given. */
   fileSize?: number;
   key?: string;
+  entry?: string;
 }
 
 export interface ScanCtx {
@@ -67,13 +74,15 @@ export interface ScanCtx {
   findVb?(place: Place, bodySize: number): Promise<{ data: Uint8Array; name: string } | null>;
   /** Other files in the same directory, as offsets into the source. */
   siblings?(place: Place): { path: string; offset: number; size: number }[];
+  /** Every file of a disc, as offsets into the source. */
+  files?(): { path: string; offset: number; size: number }[];
   onProgress?(frac: number): void;
 }
 
 const CHUNK = 8 << 20;
 const MAX_HITS = 20000;
 const SIGS: [string, number][] = [
-  ['pQES', 0], ['pBAV', 1], ['VAGp', 2], ['smds', 3], ['dwds', 4], ['wds ', 4], ['SShd', 5], ['SSsq', 6], ['hMPK', 7], ['SDSQ', 8],
+  ['pQES', 0], ['pBAV', 1], ['VAGp', 2], ['smds', 3], ['dwds', 4], ['wds ', 4], ['SShd', 5], ['SSsq', 6], ['hMPK', 7], ['SDSQ', 8], ['KDT1', 9], ['AKAO', 10],
 ];
 const SIG_KIND = new Map(SIGS.map(([s, k]) => [(s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24)) >>> 0, k]));
 const FIRST = new Uint8Array(256);
@@ -101,6 +110,7 @@ const at = (p: Place, extra: Partial<Found>, origin: string, offset: number) => 
   offset,
   file: p.file,
   inner: p.inner,
+  entry: p.entry,
   format: '',
   family: 'sony',
   ...extra,
@@ -139,7 +149,18 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
     }
   }
   let fit = vb ? vbFit(vb, 0, h) : 0;
-  if (!vb) [vb, fit] = await locateVb(src, off + size, h);
+  if (!vb) {
+    [vb, fit] = await locateVb(src, off + size, h);
+    if (endFit(vb, 0, h) < 0.5) {
+      const idx = await fileIndex(src, ctx, where);
+      const hit = idx?.find(h, off + size);
+      if (idx && hit) {
+        vb = await src.read(hit.at, h.bodySize);
+        fit = vbFit(vb, 0, h);
+        vbFrom = (where.file || ctx.origin) + '@' + hex(hit.at - idx.start);
+      }
+    }
+  }
   const body = new Uint8Array(h.bodySize);
   body.set(vb.subarray(0, h.bodySize));
   out.banks.push({
@@ -152,6 +173,20 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
     vbFrom,
     fit,
   });
+}
+
+const indexes = new WeakMap<Source, Map<number, Promise<VbIndex | null>>>();
+
+/** End-block index of the file holding `where`, built once per scan (the whole source when not on a disc). */
+function fileIndex(src: Source, ctx: ScanCtx, where: Place): Promise<VbIndex | null> {
+  const self = ctx.siblings?.(where).find((x) => x.path === where.file);
+  if (ctx.siblings && !self) return Promise.resolve(null);
+  const [start, size] = self ? [self.offset, self.size] : [0, src.size];
+  let m = indexes.get(src);
+  if (!m) indexes.set(src, (m = new Map()));
+  let p = m.get(start);
+  if (!p) m.set(start, (p = VbIndex.build(src, start, size)));
+  return p;
 }
 
 const SLACK = 0x2000;
@@ -340,7 +375,11 @@ function borrowMpk(out: ScanResult): void {
 /** Konami SDSQ block: one or more KDT1 songs, which play on the VABs in "SD0n" containers. */
 async function scanSdsq(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   // The SDSQ size field wraps at 64 KiB; the KCET chunk size (at +0x14) does not.
-  const d = await src.read(off, Math.min(u32(await src.read(off + 0x14, 4), 0) + 0x18, 1 << 21));
+  const size = u32(await src.read(off + 0x14, 4), 0);
+  const d = await src.read(off, Math.min(size + 0x18, 1 << 21));
+  const spans = sdsqSpans.get(out) ?? [];
+  spans.push([off, off + d.length]);
+  sdsqSpans.set(out, spans);
   const songs = parseSdsq(d, 0);
   const where = ctx.place(off);
   // A block of short entries only holds jingles and sound effects; otherwise entry 1 is the song.
@@ -348,11 +387,46 @@ async function scanSdsq(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
   for (const s of songs) {
     const set = (sfx ? 'Sound effects ' : 'Song ') + s.id;
     const name = sfx ? 'SFX ' + s.index : s.index === 1 ? set : 'Part ' + s.index;
-    out.seqs.push({ ...at(where, { format: 'Konami KDT1', family: 'kdt' }, ctx.origin, off), seq: s.seq, part: { set, name } });
+    const title = kdtTitle(s.id, size, s.index);
+    out.seqs.push({ ...at(where, { format: 'Konami KDT1', family: 'kdt' }, ctx.origin, off), seq: s.seq, part: { set, name }, title });
   }
 }
 
-const SCANNERS = [scanSeq, scanBank, scanVag, scanSmds, scanWds, scanSsBank, scanSsSeq, scanMpk, scanSdsq];
+const kdtSeen = new WeakMap<ScanResult, { taken: Set<number> }>();
+/** SDSQ blocks already scanned: their KDT1 songs are not bare ones. */
+const sdsqSpans = new WeakMap<ScanResult, [number, number][]>();
+
+async function readKdt(src: Source, off: number): Promise<{ seq: Sequence; next: number } | null> {
+  const size = u32(await src.read(off + 4, 4), 0);
+  if (size < 16 || size > 1 << 20) return null;
+  const seq = parseKdt(await src.read(off, size + 16), 0);
+  return seq && { seq, next: off + ((size + 3) & ~3) };
+}
+
+/** A KDT1 song stored on its own (Silent Hill), not inside an SDSQ block. */
+async function scanKdt(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
+  if (sdsqSpans.get(out)?.some(([a, b]) => off >= a && off < b)) return;
+  const seen = kdtSeen.get(out) ?? { taken: new Set<number>() };
+  kdtSeen.set(out, seen);
+  if (seen.taken.has(off)) return;
+  const where = ctx.place(off);
+  // Bare songs are loaded by sector, so they start on one; stray KDT1 copies elsewhere (Vandal Hearts 2) are not songs.
+  if (where.inner % 2048) return;
+  const a = await readKdt(src, off);
+  if (!a) return;
+  // The sector padding after a song holds a stale copy of its start, cut off by whatever follows.
+  seen.taken.add(a.next);
+  out.seqs.push({ ...at(where, { format: 'Konami KDT1', family: 'kdt' }, ctx.origin, off), seq: gameVolume(a.seq) });
+}
+
+/** Most Silent Hill songs set every channel volume to 0 and leave it to the game; those play at the 110 the others use. */
+function gameVolume(seq: Sequence): Sequence {
+  const vol = seq.events.filter((e) => e.kind === CC && e.a === 7);
+  if (!vol.length || vol.some((e) => e.b > 0)) return seq;
+  return { ...seq, events: seq.events.map((e) => (e.kind === CC && e.a === 7 ? { ...e, b: 110 } : e)) };
+}
+
+const SCANNERS = [scanSeq, scanBank, scanVag, scanSmds, scanWds, scanSsBank, scanSsSeq, scanMpk, scanSdsq, scanKdt, scanAkao];
 
 /** Finds and parses every supported sequence, bank and sample in a source. */
 export async function scanSource(src: Source, ctx: ScanCtx): Promise<ScanResult> {
@@ -370,5 +444,7 @@ export async function scanSource(src: Source, ctx: ScanCtx): Promise<ScanResult>
   }
   tagCopies(out.seqs);
   borrowMpk(out);
+  await scanPackedAkao(src, ctx, out);
+  finishAkao(out);
   return out;
 }

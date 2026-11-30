@@ -1,9 +1,11 @@
 import { hex } from '../formats/bytes';
 import { buildTimeline, type Timeline } from '../player/timeline';
 import type { Bank } from '../player/types';
+import type { FoundTrack } from '../scan/cdda';
 import type { Found, FoundBank, FoundSeq, FoundVag, ScanResult } from '../scan/scanner';
 import { bankHash, mergeDuplicates, seqHash } from './dedupe';
 import { pairAll } from './pairing';
+import { type Role, roleOf } from './role';
 
 /** Display names: label is unique within the library view, short is unique inside its group. */
 export interface Named {
@@ -23,14 +25,20 @@ export interface SongEntry extends FoundSeq, Named {
   manual: boolean;
   /** Where identical copies (same events and same bank) were found. */
   copies: string[];
+  role?: Role;
 }
 export interface BankEntry extends FoundBank, Named {
   id: number;
   bank: Bank;
   hash: string;
   copies: string[];
+  role?: Role;
 }
 export interface VagEntry extends FoundVag, Named {
+  id: number;
+}
+/** A Red Book audio track or an XA stream of a disc. */
+export interface TrackEntry extends FoundTrack, Named {
   id: number;
 }
 export interface SourceEntry {
@@ -39,6 +47,8 @@ export interface SourceEntry {
   error?: string;
   tags?: Record<string, string>;
   counts: [number, number, number];
+  tracks: number;
+  xa: number;
 }
 
 export function toBank(b: FoundBank): Bank {
@@ -55,6 +65,8 @@ function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>)
   for (const it of items) byFile.set(it.file, [...(byFile.get(it.file) ?? []), it]);
   for (const [file, list] of byFile) {
     list.sort((a, b) => a.offset - b.offset);
+    const entries = new Map<string, number>();
+    for (const it of list) if (it.entry) entries.set(it.entry, (entries.get(it.entry) ?? 0) + 1);
     const whole = list.length === 1 && file !== '' && (list[0].inner === 0 || /\.(mini)?psf(lib|\d)?$/i.test(file));
     list.forEach((it, k) => {
       const fname = file ? baseName(file) : it.origin;
@@ -71,6 +83,7 @@ function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>)
         it.group = file || it.origin + ' (outside the file system)';
         if (!file) it.short += ' @' + hex(it.inner);
       }
+      if (noun === 'Bank' && it.entry && entries.get(it.entry) === 1) it.short = it.entry;
       if (it.part && !tags?.title) {
         it.short = it.part.name === it.part.set ? it.part.set : it.part.set + ' · ' + it.part.name;
         it.group = file || it.origin;
@@ -85,21 +98,22 @@ export class Library {
   songs: SongEntry[] = [];
   banks: BankEntry[] = [];
   vags: VagEntry[] = [];
+  tracks: TrackEntry[] = [];
   sources: SourceEntry[] = [];
   loops = 2;
   fadeSec = 8;
   private nextId = 1;
 
-  add(file: string, kind: string, r: ScanResult, error?: string, tags?: Record<string, string>): void {
+  add(file: string, kind: string, r: ScanResult & { tracks?: FoundTrack[] }, error?: string, tags?: Record<string, string>): void {
     const named = { label: '', short: '', group: '', shelf: '' };
-    const allBanks: BankEntry[] = r.banks.map((b) => ({ ...b, ...named, id: this.nextId++, bank: toBank(b), hash: bankHash(b), copies: [] as string[] }));
+    const allBanks: BankEntry[] = r.banks.map((b) => ({ ...b, ...named, id: this.nextId++, bank: toBank(b), hash: bankHash(b), copies: [] as string[], role: roleOf(b.file, b.entry) }));
     const bm = mergeDuplicates(allBanks, (b) => b.hash);
     // A song that refers to a dropped bank refers to its identical twin instead.
     const twin = new Map([...bm.removed].filter(([gone, keep]) => gone.tag !== undefined && keep.tag !== undefined).map(([gone, keep]) => [gone.tag, keep.tag]));
     const allSongs: SongEntry[] = r.seqs.map((s) => {
       const timeline = buildTimeline(s.seq, this.loops, this.fadeSec);
       const tag = s.tag !== undefined && twin.has(s.tag) ? twin.get(s.tag) : s.tag;
-      return { ...s, tag, ...named, id: this.nextId++, timeline, bankId: -1, autoId: -1, manual: false, copies: [] as string[] };
+      return { ...s, tag, ...named, id: this.nextId++, timeline, bankId: -1, autoId: -1, manual: false, copies: [] as string[], role: roleOf(s.file, s.entry) };
     });
     const vags = r.vags.map((v) => ({ ...v, ...named, id: this.nextId++ }));
     this.banks.push(...bm.kept);
@@ -112,7 +126,16 @@ export class Library {
     nameAll(bm.kept, 'Bank');
     nameAll(vags, 'Sample');
     this.vags.push(...vags);
-    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length] });
+    const tracks = (r.tracks ?? []).map((t) => ({
+      ...t,
+      id: this.nextId++,
+      short: t.name,
+      label: (t.folder ? baseName(t.folder) : baseName(t.origin)) + (t.name === baseName(t.folder ?? '') ? '' : ' · ' + t.name),
+      group: t.folder ?? '',
+      shelf: t.origin,
+    }));
+    this.tracks.push(...tracks);
+    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length], tracks: tracks.filter((t) => !t.xa).length, xa: tracks.filter((t) => t.xa).length });
   }
 
   pair(): void {
@@ -138,11 +161,15 @@ export class Library {
   vag(id: number): VagEntry | undefined {
     return this.vags.find((v) => v.id === id);
   }
+  track(id: number): TrackEntry | undefined {
+    return this.tracks.find((t) => t.id === id);
+  }
 
   clear(): void {
     this.songs = [];
     this.banks = [];
     this.vags = [];
+    this.tracks = [];
     this.sources = [];
   }
 }

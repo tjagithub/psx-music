@@ -18,6 +18,8 @@ export interface Track {
   /** Channel the track plays on now; defaults to its index. */
   ch?: number;
   step(out: TrackOut): void;
+  /** Ends notes still sounding where the unrolled song stops. */
+  release?(out: TrackOut): void;
 }
 
 interface Timed extends SeqEvent {
@@ -38,6 +40,7 @@ function run(t: Track, ch: number, until: number, sink: Timed[] | null): void {
     t.step(out);
     if (!sink && t.jumped) return;
   }
+  if (sink && !t.done) t.release?.(out);
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
@@ -79,5 +82,5 @@ export function flatten(make: () => Track[], resolution: number, tempo: number, 
     last = e.tick;
     return ev;
   });
-  return { resolution, tempo, beats: 4, events, byteLength, linear: true };
+  return { resolution, tempo, beats: 0, events, byteLength, linear: true };
 }

@@ -1,8 +1,12 @@
 import { ascii, hex } from '../formats/bytes';
 import { type IsoFile, listIso } from '../formats/iso9660';
+import { entryAt, type LvlEntry, parseLvlIndex } from '../formats/lvl';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
-import { blobSource, memorySource, openDisc } from './sources';
+import { chdTracks, type FoundTrack } from './cdda';
+import { bootSerial } from './system-cnf';
+import { findXa } from './xa-scan';
+import { blobSource, memorySource, openDisc, type Source } from './sources';
 
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
 const ext = (p: string): string => (p.match(/\.([^.\\/]*)$/)?.[1] ?? '').toUpperCase();
@@ -13,6 +17,35 @@ export interface FileScan extends ScanResult {
   note?: string;
   /** PSF tags (title, game, artist…) when the file is a rip. */
   tags?: Record<string, string>;
+  /** Red Book audio tracks of a disc. */
+  tracks?: FoundTrack[];
+  format?: 'bin' | 'iso' | 'chd';
+}
+
+/** FMV and XA streams: video and ADPCM sectors only, so the sweep skips them (a CHD would decode them). */
+const MEDIA = /\.(STR|XA)$/i;
+
+/** Reads zeros over `files` that are streamed media, without reading them. */
+function skipMedia(src: Source, files: IsoFile[]): Source {
+  const holes = files.filter((f) => MEDIA.test(f.path) && f.size >= 1 << 20).map((f) => [f.lba * 2048, f.lba * 2048 + Math.ceil(f.size / 2048) * 2048]);
+  if (!holes.length) return src;
+  return {
+    size: src.size,
+    async read(o, n) {
+      n = Math.max(0, Math.min(n, src.size - o));
+      const out = new Uint8Array(n);
+      const parts: [number, number][] = [];
+      let at = o;
+      for (const [a, b] of holes) {
+        if (b <= at || a >= o + n) continue;
+        if (a > at) parts.push([at, a]);
+        at = Math.max(at, b);
+      }
+      if (at < o + n) parts.push([at, o + n]);
+      await Promise.all(parts.map(async ([a, b]) => out.set(await src.read(a, b - a), a - o)));
+      return out;
+    },
+  };
 }
 
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
@@ -33,6 +66,15 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     }
     return null;
   };
+  const cnf = files.find((x) => /^SYSTEM\.CNF(;1)?$/i.test(x.path));
+  const boot = cnf ? bootSerial(new TextDecoder('latin1').decode(await src.read(cnf.lba * 2048, Math.min(cnf.size, 2048)))) : null;
+  const lvl = new Map<string, LvlEntry[]>();
+  const lvlFiles = files.filter((x) => ext(x.path) === 'LVL' && x.size >= 0x800);
+  const heads = await Promise.all(lvlFiles.map((fl) => src.read(fl.lba * 2048, Math.min(fl.size, 0x10000))));
+  for (let i = 0; i < lvlFiles.length; i++) {
+    const idx = parseLvlIndex(heads[i], lvlFiles[i].size);
+    if (idx) lvl.set(lvlFiles[i].path, idx);
+  }
   const ctx: ScanCtx = {
     origin: f.name,
     onProgress,
@@ -40,8 +82,10 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
       const fl = fileAt(off);
       if (!fl) return { name: f.name + '@' + hex(off), file: '', inner: off };
       const inner = off - fl.lba * 2048;
-      return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path };
+      const entry = entryAt(lvl.get(fl.path) ?? [], inner)?.name;
+      return { name: at(fl.path, inner), file: fl.path, inner, fileSize: inner ? undefined : fl.size, key: fl.path, entry };
     },
+    files: () => files.map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size })),
     siblings(place: Place) {
       const dir = place.file.replace(/[^/]*$/, '');
       return files.filter((x) => x.path.replace(/[^/]*$/, '') === dir).map((x) => ({ path: x.path, offset: x.lba * 2048, size: x.size }));
@@ -59,8 +103,10 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
       return { data: await src.read(vbf.lba * 2048, bodySize), name: vbf.path };
     },
   };
-  const r = await scanSource(src, ctx);
-  return { ...r, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
+  const r = await scanSource(skipMedia(src, files), ctx);
+  const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
+  const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa];
+  return { ...r, tracks, tags: boot ?? undefined, format: disc.format, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
 }
 
 async function scanPsf(f: File): Promise<FileScan | null> {

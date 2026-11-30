@@ -1,6 +1,7 @@
-import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent } from '../formats/seq';
+import { ADSR, BEND, CC, GLIDE, LFO, LFO_PAN, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, SLUR } from '../formats/seq';
 import type { Spu } from '../spu/spu';
 import type { Voice } from '../spu/voice';
+import { freshLfo, type Lfo, lfoEvent, lfoSongTick, lfoTick, panSwing, restartLfo, tremolo, vibrato } from './driver-lfo';
 import type { Bank, ReverbMode } from './types';
 
 export const CHANNELS = 32;
@@ -20,9 +21,16 @@ export interface Channel {
   /** Driver vibrato depth (CC1) and LFO step per 60 Hz tick (CC2; 16 in every SSsq channel entry). */
   mod: number;
   lfoRate: number;
+  /** Driver LFOs (AKAO): vibrato, tremolo, auto-pan. */
+  lfo: Lfo[];
+  /** The next note-off and note-on slur (SLUR event). */
+  slur: boolean;
 }
 
-const freshChannel = (): Channel => ({ program: 0, vol: 127, expr: 127, pan: 64, bend: 0, sustain: false, adsr: [-1, -1, -1, -1, -1], rev: null, mod: 0, lfoRate: 16 });
+const freshChannel = (): Channel => ({
+  program: 0, vol: 127, expr: 127, pan: 64, bend: 0, sustain: false, adsr: [-1, -1, -1, -1, -1], rev: null, mod: 0, lfoRate: 16,
+  lfo: [freshLfo(), freshLfo(), freshLfo()], slur: false,
+});
 
 /** Replaces ADSR register fields with the overrides that are set. */
 export function overrideAdsr(a1: number, a2: number, o: number[]): [number, number] {
@@ -34,6 +42,8 @@ export function overrideAdsr(a1: number, a2: number, o: number[]): [number, numb
   return [a1, a2];
 }
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+/** Pitch register for semitones above a tone's root (0x1000 plays the sample at its own rate). */
+const register = (semis: number): number => Math.round(0x1000 * 2 ** (semis / 12));
 
 /** libsnd-style MIDI interpretation: channels, programs, tone layering and voice allocation. */
 export class Sequencer {
@@ -57,6 +67,17 @@ export class Sequencer {
     switch (e.kind) {
       case NOTE_ON:
         if (!silent) this.noteOn(e.ch, e.a, e.b);
+        this.ch[e.ch].slur = false;
+        break;
+      case GLIDE:
+        this.glideTo(e.ch, e.a, e.b);
+        break;
+      case SLUR:
+        this.ch[e.ch].slur = true;
+        break;
+      case LFO:
+        lfoEvent(this.ch[e.ch].lfo[e.a >> 3], e.a & 7, e.b);
+        this.refresh(e.ch);
         break;
       case NOTE_OFF:
         this.noteOff(e.ch, e.a);
@@ -80,8 +101,10 @@ export class Sequencer {
 
   noteOn(c: number, note: number, vel: number, bank: Bank | null = this.bank): void {
     if (!bank) return;
+    if (this.ch[c].slur && this.slurTo(c, note, vel)) return;
     const prog = bank.programs[this.ch[c].program];
     if (!prog) return;
+    this.restartLfos(c);
     for (const t of prog.tones) {
       if (note < t.min || note > t.max) continue;
       const start = bank.vagOffsets[t.vag];
@@ -89,6 +112,7 @@ export class Sequencer {
       const v = this.alloc();
       const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
       v.keyOn(bank.vb, start, a1, a2);
+      if (t.loop !== undefined) v.repeat = t.loop;
       v.ch = c;
       v.note = note;
       v.vel = vel;
@@ -100,18 +124,58 @@ export class Sequencer {
       if (wave && this.ch[c].mod) this.startLfo(v, wave, this.ch[c]);
       v.keyed = true;
       v.sustained = false;
+      v.slurred = false;
       v.startedAt = ++this.clock;
+      v.glide = v.glideAcc = v.glideLeft = 0;
       this.apply(v);
     }
   }
 
   noteOff(c: number, note: number): void {
-    const sustain = this.ch[c].sustain;
+    const { sustain, slur } = this.ch[c];
     for (const v of this.spu.voices) {
       if (!v.on || !v.keyed || v.ch !== c || v.note !== note) continue;
-      if (sustain) v.sustained = true;
+      if (slur) v.slurred = true;
+      else if (sustain) v.sustained = true;
       else v.keyOff();
     }
+  }
+
+  /** Moves the voices the last note-off left sounding to the new note; false when a fresh key on is needed. */
+  private slurTo(c: number, note: number, vel: number): boolean {
+    this.ch[c].slur = false;
+    const held = this.spu.voices.filter((v) => v.on && v.keyed && v.ch === c && v.slurred);
+    for (const v of held) v.slurred = false;
+    if (!held.length || held.some((v) => !v.tone || note < v.tone.min || note > v.tone.max)) {
+      for (const v of held) v.keyOff();
+      return false;
+    }
+    this.restartLfos(c);
+    for (const v of held) {
+      v.note = note;
+      v.vel = vel;
+      v.glide = v.glideAcc = v.glideLeft = 0;
+      this.apply(v);
+    }
+    return true;
+  }
+
+  /** Slides the channel's held note from the pitch it has to its note + the keys so far, in 16.16 steps per song tick. */
+  private glideTo(c: number, key: number, len: number): void {
+    for (const v of this.spu.voices) {
+      if (!v.on || !v.keyed || v.ch !== c || !v.tone) continue;
+      const s = this.semis(v, v.tone);
+      const from = register(s) * 65536 + v.glideAcc;
+      v.glide += key;
+      v.glideStep = Math.trunc((register(s + v.glide) * 65536 - from) / len);
+      v.glideLeft = len;
+    }
+  }
+
+  private restartLfos(c: number): void {
+    const l = this.ch[c].lfo;
+    for (const x of l) restartLfo(x);
+    l[LFO_VIB].value = l[LFO_TREM].value = 0;
   }
 
   releaseChannel(c: number): void {
@@ -181,14 +245,19 @@ export class Sequencer {
     const c = this.ch[v.ch];
     const muted = v.ch < CHANNELS && (this.mute >>> v.ch) & 1;
     const lin = muted ? 0 : (v.vel / 127) * (t.vol / 127) * (p.mvol / 127) * (c.vol / 127) * (c.expr / 127) * v.bankGain;
-    const g = (this.linear ? lin : lin * lin) * this.gain;
-    const pan = clamp(c.pan + (t.pan - 64) + (p.mpan - 64), 0, 127);
+    const g = (this.linear ? lin : lin * lin) * this.gain * tremolo(c.lfo[LFO_TREM]);
+    const pan = clamp(c.pan + panSwing(c.lfo[LFO_PAN]) + (t.pan - 64) + (p.mpan - 64), 0, 127);
     v.volL = g * (pan <= 64 ? 1 : (127 - pan) / 63);
     v.volR = g * (pan >= 64 ? 1 : pan / 64);
-    const bend = c.bend >= 0 ? (c.bend / 8192) * t.pbmax : (c.bend / 8192) * t.pbmin;
-    const semis = v.note - t.center + t.shift / 128 + bend + v.lfoSemis;
-    v.pitch = clamp(Math.round(0x1000 * 2 ** (semis / 12)), 0, 0x3fff);
+    v.pitch = clamp(vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))) + Math.floor(v.glideAcc / 65536), 0, 0x3fff);
     v.reverb = this.reverbMode === 'all' || (this.reverbMode === 'tone' && (c.rev ?? (t.mode & 4) !== 0));
+  }
+
+  /** Semitones above the tone's root, bends included: the pitch before LFOs and slides. */
+  private semis(v: Voice, t: NonNullable<Voice['tone']>): number {
+    const c = this.ch[v.ch];
+    const bend = c.bend >= 0 ? (c.bend / 8192) * t.pbmax : (c.bend / 8192) * t.pbmin;
+    return v.note - t.center + t.shift / 128 + bend + v.lfoSemis;
   }
 
   private startLfo(v: Voice, wave: Uint8Array, c: Channel): void {
@@ -199,8 +268,12 @@ export class Sequencer {
     v.lfoSemis = 0;
   }
 
-  /** One 60 Hz driver LFO step: the phase wraps at 240 to half a step; the wave swings ±depth/2 around 0x80. */
+  /** One driver LFO tick (60 Hz, or the song's driverHz). SSS: the phase wraps at 240 to half a step; the wave swings ±depth/2 around 0x80. */
   lfoTick(): void {
+    for (let c = 0; c < CHANNELS; c++) {
+      const [a, b, d] = this.ch[c].lfo.map(lfoTick);
+      if (a || b || d) this.refresh(c);
+    }
     for (const v of this.spu.voices) {
       const w = v.lfoWave;
       if (!v.on || !w) continue;
@@ -210,6 +283,20 @@ export class Sequencer {
       const semis = ((Math.floor((w[v.lfoPhase >> 2] * d) / 255) - ((d + 1) >> 1)) >> 2) / 16;
       if (semis === v.lfoSemis) continue;
       v.lfoSemis = semis;
+      this.apply(v);
+    }
+  }
+
+  /** One song tick: driver LFO delays, depth slides and pitch slides. */
+  songTick(): void {
+    for (let c = 0; c < CHANNELS; c++) {
+      const [a, b, d] = this.ch[c].lfo.map(lfoSongTick);
+      if (a || b || d) this.refresh(c);
+    }
+    for (const v of this.spu.voices) {
+      if (!v.on || !v.glideLeft) continue;
+      v.glideLeft--;
+      v.glideAcc += v.glideStep;
       this.apply(v);
     }
   }

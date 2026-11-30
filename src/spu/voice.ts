@@ -29,6 +29,8 @@ export class Voice {
   vel = 0;
   keyed = false;
   sustained = false;
+  /** Note-off under a slur: still keyed, waiting for the next note's pitch. */
+  slurred = false;
   startedAt = 0;
   bankGain = 1;
   tone: Tone | null = null;
@@ -40,6 +42,11 @@ export class Voice {
   lfoRate = 0;
   lfoDepth = 0;
   lfoSemis = 0;
+  /** AKAO pitch slide the sequencer runs: semitones aimed for, 16.16 offset, step per song tick, ticks left. */
+  glide = 0;
+  glideAcc = 0;
+  glideStep = 0;
+  glideLeft = 0;
 
   constructor(readonly index: number) {}
 

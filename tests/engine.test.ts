@@ -41,6 +41,12 @@ describe('timeline', () => {
     expect(tl.notes[1].prog).toBe(1);
   });
 
+  test('tempo map and meter', () => {
+    const tl = buildTimeline({ ...looped, beats: 3 }, 2, 4);
+    expect(tl.tempoMap[0]).toEqual({ tick: 0, t: 0, spt: looped.tempo / 1e6 / looped.resolution });
+    expect(tl.meter).toMatchObject({ beat: looped.resolution, perBar: 3, offset: 0, guessed: false });
+  });
+
   test('infinite loop plays N passes then fades', () => {
     const tl = buildTimeline(looped, 2, 4);
     expect(tl.fadeAt).toBeCloseTo(1.0, 3);
@@ -83,6 +89,17 @@ describe('engine', () => {
     e.handle({ t: 'load', seq: looped, bank });
     e.handle({ t: 'seek', sec: 1.25 });
     expect(e.time).toBeCloseTo(1.25, 5);
+  });
+
+  test('a looped sample auditions once, then stops', () => {
+    const block = (flags: number) => [0, flags, ...new Array(14).fill(0x77)];
+    const e = new Engine();
+    e.handle({ t: 'vag', data: Uint8Array.from([...block(4), ...block(3)]), rate: 44100 });
+    const L = new Float32Array(2048);
+    e.render(L, new Float32Array(2048), 0, 2048);
+    expect(rms(L.subarray(0, 56))).toBeGreaterThan(0.01);
+    expect(rms(L.subarray(1024))).toBe(0);
+    expect(e.spu.voices.some((v) => v.on)).toBe(false);
   });
 
   test('audition plays a program note', () => {

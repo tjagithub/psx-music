@@ -10,12 +10,15 @@ interface Row {
   prog: HTMLElement;
   meter: HTMLElement;
   pan: HTMLElement;
+  bend: HTMLElement;
+  bendWheel: HTMLElement;
+  sus: HTMLElement;
   kb: HTMLCanvasElement;
   m: HTMLButtonElement;
   s: HTMLButtonElement;
 }
 
-/** Channel strips (16, or up to 32 for driver formats): program, mute/solo, level, pan and keys. */
+/** Channel strips (16, or up to 32 for driver formats): program, mute/solo, level, pan, pitch bend, sustain pedal and keys. */
 export class Channels {
   readonly el = h('div', { class: 'channels' });
   private rows: Row[] = [];
@@ -34,6 +37,9 @@ export class Channels {
         prog: h('span', { class: 'ch-prog' }, '—'),
         meter: h('i'),
         pan: h('i'),
+        bend: h('i'),
+        bendWheel: h('div', { class: 'bend', title: 'Pitch bend: centre' }),
+        sus: h('span', { class: 'sus', title: 'Sustain pedal' }),
         kb: h('canvas', { class: 'kb' }),
         m,
         s,
@@ -45,8 +51,11 @@ export class Channels {
         s,
         h('div', { class: 'meter', title: 'Level' }, row.meter),
         h('div', { class: 'pan', title: 'Pan' }, row.pan),
+        row.bendWheel,
+        row.sus,
         row.kb,
       );
+      row.bendWheel.append(row.bend);
       this.rows.push(row);
       this.el.append(row.el);
     }
@@ -94,6 +103,17 @@ export class Channels {
       r.meter.style.transform = 'scaleX(' + lv.toFixed(3) + ')';
       const pan = s ? s.channels[c * CH_STRIDE + 3] / 127 : 0.5;
       r.pan.style.left = (pan * 100).toFixed(1) + '%';
+      r.sus.classList.toggle('on', !!s && s.channels[c * CH_STRIDE + 5] === 1);
+      const bend = s ? s.channels[c * CH_STRIDE + 4] / 8192 : 0;
+      const bs = bend.toFixed(2);
+      if (r.bend.dataset.v !== bs) {
+        r.bend.dataset.v = bs;
+        // bar grows from the centre line: up for bend up, down for bend down
+        r.bend.style.top = (50 - Math.max(0, bend) * 50).toFixed(1) + '%';
+        r.bend.style.height = (Math.abs(bend) * 50).toFixed(1) + '%';
+        r.bendWheel.classList.toggle('on', bend !== 0);
+        r.bendWheel.title = 'Pitch bend: ' + (bend === 0 ? 'centre' : (bend > 0 ? '+' : '') + Math.round(bend * 100) + '% of range');
+      }
       this.drawKeys(r.kb, c, keys);
     });
   }

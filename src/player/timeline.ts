@@ -1,5 +1,6 @@
 import { END, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from '../formats/seq';
 import { SeqCursor } from './cursor';
+import { type Meter, meterOf } from './meter';
 
 export interface TNote {
   ch: number;
@@ -17,6 +18,10 @@ export interface Timeline {
   minNote: number;
   maxNote: number;
   channels: number;
+  /** Where each tempo starts: tick (counting on through loops), time, and seconds per tick. */
+  tempoMap: { tick: number; t: number; spt: number }[];
+  ticks: number;
+  meter: Meter;
 }
 
 const MAX_SEC = 3600;
@@ -32,6 +37,8 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
   let fadeAt = -1;
   let guard = 0;
   let chans = 0;
+  const tempoMap: Timeline['tempoMap'] = [{ tick: 0, t: 0, spt: seq.tempo / 1e6 / seq.resolution }];
+  let tick = 0;
   const close = (key: number) => {
     const n = open.get(key);
     if (n) {
@@ -40,6 +47,7 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     }
   };
   for (let e = cur.event; e && guard++ < 4_000_000; e = cur.event) {
+    tick += e.delta;
     t += (e.delta * tempo) / 1e6 / seq.resolution;
     if (fadeAt >= 0 && t >= fadeAt + fadeSec) {
       t = fadeAt + fadeSec;
@@ -55,7 +63,10 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
       chans |= 1 << e.ch;
     } else if (e.kind === NOTE_OFF) close(key);
     else if (e.kind === PROGRAM) progs[e.ch] = e.a;
-    else if (e.kind === TEMPO) tempo = e.a;
+    else if (e.kind === TEMPO && e.a !== tempo) {
+      tempo = e.a;
+      if (tempoMap.length < 20_000) tempoMap.push({ tick, t, spt: tempo / 1e6 / seq.resolution });
+    }
     const before = cur.passes;
     cur.next();
     if (cur.infinite && cur.passes > before && cur.passes >= loops && fadeAt < 0) fadeAt = t;
@@ -68,5 +79,5 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     if (n.note > maxNote) maxNote = n.note;
   }
   if (minNote > maxNote) [minNote, maxNote] = [48, 72];
-  return { notes, duration: t, fadeAt, minNote, maxNote, channels: chans };
+  return { notes, duration: t, fadeAt, minNote, maxNote, channels: chans, tempoMap, ticks: tick, meter: meterOf(seq) };
 }

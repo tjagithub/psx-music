@@ -1,5 +1,6 @@
 import { NOTE_ON, PROGRAM, type Sequence } from '../formats/seq';
 import type { Program } from '../formats/vab';
+import type { Role } from './role';
 
 /** Which notes each program plays in a sequence (programs default to 0 per channel). */
 export function noteUsage(seq: Sequence): Map<number, Set<number>> {
@@ -38,6 +39,7 @@ export interface Placed {
   offset: number;
   family: string;
   tag?: number;
+  role?: Role;
 }
 export interface SongCand extends Placed {
   seq: Sequence;
@@ -49,7 +51,12 @@ export interface BankCand extends Placed {
 
 const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
 const dir = (p: string): string => p.replace(/[^\\/]*$/, '');
+const top = (p: string): string => p.match(/^[^\\/]+(?=[\\/])/)?.[0] ?? '';
 const sameFile = (a: Placed, b: Placed): boolean => a.origin === b.origin && a.file === b.file;
+/** KDT1 songs also play on plain VABs (Silent Hill has no SD0n containers). */
+/** Voice and effect banks seldom play a song that is not named for them too. */
+const misuse = (s: Placed, b: Placed): number => (b.role === s.role ? 0 : b.role === 'voice' ? 80 : 0);
+export const fits = (s: Pick<Placed, 'family'>, b: Pick<Placed, 'family'>): boolean => b.family === s.family || (s.family === 'kdt' && b.family === 'sony');
 
 /** Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour that fits best. */
 function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<number>>[]): Map<number, number> {
@@ -61,7 +68,7 @@ function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<
   });
   for (const idx of groups.values()) {
     const s0 = songs[idx[0]];
-    const inFile = banks.map((_, j) => j).filter((j) => sameFile(banks[j], s0) && banks[j].family === s0.family);
+    const inFile = banks.map((_, j) => j).filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
     if (!inFile.length) continue;
     inFile.sort((a, b) => banks[a].offset - banks[b].offset);
     const near = (s: SongCand, dirn: number) =>
@@ -81,7 +88,7 @@ function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<
     if (!best) continue;
     for (const i of idx) {
       const j = near(songs[i], best);
-      if (j !== undefined && coverage(use[i], banks[j].programs) >= 0.5) picks.set(i, j);
+      if (j !== undefined && coverage(use[i], banks[j].programs) > 0) picks.set(i, j);
     }
   }
   return picks;
@@ -92,11 +99,14 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
   const use = songs.map((s) => noteUsage(s.seq));
   const layout = layoutPicks(songs, banks, use);
   return songs.map((s, i) => {
+    // Compilation discs keep each game in its own folder: stay inside it when it has a bank.
+    const home = top(s.file) && banks.some((b) => b.origin === s.origin && top(b.file) === top(s.file) && fits(s, b)) ? top(s.file) : '';
     let best = -1;
     let bestScore = -Infinity;
     banks.forEach((b, j) => {
-      if (b.family !== s.family) return;
-      let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40;
+      if (!fits(s, b)) return;
+      let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40 - misuse(s, b);
+      if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
       if (s.tag !== undefined && s.tag === b.tag) sc += 50;
       if (layout.get(i) === j) sc += 30;
       if (b.origin === s.origin) {

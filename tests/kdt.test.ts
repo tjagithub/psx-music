@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parseSdsq } from '../src/formats/kdt';
+import { kdtTitle, parseTitles } from '../src/scan/titles';
 import { CC, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO } from '../src/formats/seq';
 import { Library } from '../src/library/library';
 import { scanFile } from '../src/scan/files';
@@ -95,6 +96,15 @@ describe('Konami SDSQ + KDT1 (Vandal Hearts 2)', () => {
     expect(inLoop).toEqual([[52, 20]]);
   });
 
+  test('titles apply only when block id, size and part all match', () => {
+    const t = parseTitles('7\t53d8\t1\tWarfare on a Plain\n32\t61f0\t2\tTraveling on the Train #2?\n');
+    expect(t.get('7:21464:1')).toBe('Warfare on a Plain');
+    expect(t.get('32:25072:2')).toBe('Traveling on the Train #2?');
+    expect(kdtTitle(7, 0x53d8, 1)).toBe('Warfare on a Plain');
+    expect(kdtTitle(7, 0x53d8, 2)).toBeUndefined();
+    expect(kdtTitle(7, 0x1234, 1)).toBeUndefined();
+  });
+
   test('every KDT2 entry of a block is a song; 0xcb skips the next delta', () => {
     const short = [0, 60, 64, 8, 0xcb, 62, 64, 4, 0xca, 0, 0xff, 0];
     const list = parseSdsq(sdsq(37, [song, short]), 0);
@@ -130,5 +140,29 @@ describe('Konami SDSQ + KDT1 (Vandal Hearts 2)', () => {
     const lib = new Library();
     lib.add('SD_BULK.BIN', r.kind, r);
     expect(lib.songs.map((s) => s.short)).toEqual(['Song 16', 'Song 16 · Part 2', 'Sound effects 37 · SFX 1', 'Sound effects 37 · SFX 2']);
+  });
+});
+
+describe('bare KDT1 songs (Silent Hill)', () => {
+  test('a sector-aligned song plays on the plain VAB after it; the stale copy in its padding is skipped', async () => {
+    const track = [0, 0x87, 0, 0, 0xc9, 5, 0, 60, 100, 10, 60, 0, 0, 0xff, 0];
+    const k: number[] = [...ascii('KDT1')];
+    le(k, 16 + 2 + track.length);
+    le(k, 480);
+    le(k, 1);
+    le(k, track.length, 2);
+    k.push(...track);
+    const file = new Uint8Array(0x800 + 0x4000);
+    file.set(k);
+    file.set(k.slice(0, 24), (k.length + 3) & ~3);
+    file.set(k, 0x7f0 - 3);
+    file.set(makeVab({ 5: [{ vag: 1 }] }, [encodeAdpcm(sine(28 * 100, 50))]), 0x800);
+    const r = await scanFile(new File([file], 'SILENT'), [], () => {});
+    expect(r.banks.map((b) => b.family)).toEqual(['sony']);
+    expect(r.seqs.map((s) => [s.offset, s.family])).toEqual([[0, 'kdt']]);
+    expect(r.seqs[0].seq.events.filter((e) => e.kind === CC && e.a === 7).map((e) => e.b)).toEqual([110]);
+    const lib = new Library();
+    lib.add('SILENT', r.kind, r);
+    expect(lib.songs[0].bankId).toBe(lib.banks[0].id);
   });
 });

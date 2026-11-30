@@ -20,24 +20,47 @@ export class SampleView {
   private cur: SampleInfo | null = null;
   private pcm: Int16Array = new Int16Array(0);
   private loopStart = -1;
+  private playBtn = h('button', { class: 'btn play', onclick: () => (this.timer ? this.stop() : this.play()) }, '▶ Play sample');
+  private timer = 0;
   onPlay: (data: Uint8Array, rate: number) => void = () => {};
+  onStop: () => void = () => {};
   onExport: (pcm: Int16Array, rate: number, title: string) => void = () => {};
 
   constructor() {
-    const play = h('button', { class: 'btn', onclick: () => this.cur && this.onPlay(this.cur.data, this.cur.rate) }, '▶ Play sample');
     const exp = h(
       'button',
       { class: 'btn', onclick: () => this.cur && this.onExport(this.pcm, this.cur.rate, this.cur.title) },
       '⤓ WAV',
     );
     this.el.append(
-      h('div', { class: 'sample-head' }, this.titleEl, play, exp),
+      h('div', { class: 'sample-head' }, this.titleEl, this.playBtn, exp),
       this.wave,
       h('div', { class: 'sample-foot' }, this.info, this.env),
     );
   }
 
+  /** Plays the shown sample once; the button reads Stop until it ends. */
+  play(): void {
+    const s = this.cur;
+    if (!s || !this.pcm.length) return;
+    this.onPlay(s.data, s.rate);
+    this.setPlaying((this.pcm.length / s.rate) * 1000 + 100);
+  }
+
+  /** Stops the sample if it is playing. */
+  stop(): void {
+    if (this.timer) this.onStop();
+    this.setPlaying(0);
+  }
+
+  private setPlaying(ms: number): void {
+    clearTimeout(this.timer);
+    this.timer = ms > 0 ? window.setTimeout(() => this.setPlaying(0), ms) : 0;
+    this.playBtn.textContent = this.timer ? '■ Stop' : '▶ Play sample';
+  }
+
   show(s: SampleInfo | null): void {
+    this.stop();
     this.cur = s;
     if (!s) {
       this.pcm = new Int16Array(0);
