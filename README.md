@@ -16,6 +16,7 @@ The app scans for these formats:
 - **Final Fantasy Tactics** (Square): `smds` sequences and the `dwds`/`wds` sample set (`SOUND/WAVESET.WD` on the disc, or the `.psflib` next to the minipsf rips). Drop the psflib together with the minipsfs.
 - **Sony `SShd`/`SSsq`** (Ape Escape and other first-party titles): instrument banks and sequences inside archive entries such as `KKIIDDZZ.DAT`. No public spec exists. The layout was worked out from the game data: root notes and the fine tune (1/16 semitone) were checked against the samples' measured pitch, and each instrument's bend range (mostly 12 semitones, some 2) against the harmony of the other channels. Volumes scale linearly: Sony's usual square law would bury the low-velocity parts. Songs embedded in level data take the bank of the identical stand-alone song; minigame banks find their samples in a sibling `*SND.BIN` file.
 - **Parasite Eve 2** (Square): `hMPK` instrument banks, each followed by its song as a Standard MIDI File with driver extensions (subroutine calls and returns, note-offs without velocity), in `STAGE0.CDF`. Each song sets its own reverb. See [docs/square-pe2.md](docs/square-pe2.md).
+- **Final Fantasy VII** and **Parasite Eve** (Square AKAO, versions 1 and 2): FF7's songs are LZS-packed in its field, world and minigame files and play on the `SOUND/INSTR.ALL` bank; Parasite Eve's are in `PE.IMG`. Legato follows the drivers. See [docs/square-akao.md](docs/square-akao.md).
 - **Vandal Hearts 2** (Konami): `SDSQ` blocks of KDT1 sequences in `SD_BULK.BIN`, which play on the VABs in its `SD0n` containers. A block can hold several songs or sound effects. See [docs/konami-vh2.md](docs/konami-vh2.md).
 - **Silent Hill** (Konami): bare KDT1 songs in the `SILENT` archive, each sector-aligned and followed by its VAB. The sector padding after a song holds a stale copy of its start, which is skipped. Most songs set every channel volume to 0 because the game fades its layers in and out itself. Those songs play with all channels at 110, the level the other songs use.
 
@@ -47,7 +48,7 @@ Shortcuts: `Space` play/pause, `←`/`→` seek 5 s, `N`/`P` next/previous song.
 
 ## Limits
 
-- Other games with their own sound engines (Square's AKAO in Final Fantasy VII–IX and others, many Konami and Namco titles…) are not decoded yet. Neither are compressed archives.
+- Other games with their own sound engines (later AKAO versions as in Final Fantasy VIII–IX, many Konami and Namco titles…) are not decoded yet. Neither are compressed archives.
 - PSF files are scanned, not emulated. Rips whose driver isn't supported won't play.
 - A bank whose samples are stored somewhere else (low "fit", marked ⚠) will sound wrong. Pick another bank or load the file that holds the samples.
 - A `.bin` dropped without its `.cue` gets its CD audio split at silences, so track lengths are approximate (marked ≈).

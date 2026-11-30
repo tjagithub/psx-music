@@ -29,6 +29,8 @@ export class Voice {
   vel = 0;
   keyed = false;
   sustained = false;
+  /** Note-off under a slur: still keyed, waiting for the next note's pitch. */
+  slurred = false;
   startedAt = 0;
   bankGain = 1;
   tone: Tone | null = null;

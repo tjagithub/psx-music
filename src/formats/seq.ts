@@ -13,6 +13,8 @@ export const END = 8;
 export const NOP = 9;
 /** a = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
 export const ADSR = 10;
+/** The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a new key on. */
+export const SLUR = 12;
 
 /** kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop count. */
 export interface SeqEvent {

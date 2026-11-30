@@ -1,4 +1,4 @@
-import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent } from '../formats/seq';
+import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, SLUR } from '../formats/seq';
 import type { Spu } from '../spu/spu';
 import type { Voice } from '../spu/voice';
 import type { Bank, ReverbMode } from './types';
@@ -20,9 +20,13 @@ export interface Channel {
   /** Driver vibrato depth (CC1) and LFO step per 60 Hz tick (CC2; 16 in every SSsq channel entry). */
   mod: number;
   lfoRate: number;
+  /** The next note-off and note-on slur (SLUR event). */
+  slur: boolean;
 }
 
-const freshChannel = (): Channel => ({ program: 0, vol: 127, expr: 127, pan: 64, bend: 0, sustain: false, adsr: [-1, -1, -1, -1, -1], rev: null, mod: 0, lfoRate: 16 });
+const freshChannel = (): Channel => ({
+  program: 0, vol: 127, expr: 127, pan: 64, bend: 0, sustain: false, adsr: [-1, -1, -1, -1, -1], rev: null, mod: 0, lfoRate: 16, slur: false,
+});
 
 /** Replaces ADSR register fields with the overrides that are set. */
 export function overrideAdsr(a1: number, a2: number, o: number[]): [number, number] {
@@ -57,6 +61,10 @@ export class Sequencer {
     switch (e.kind) {
       case NOTE_ON:
         if (!silent) this.noteOn(e.ch, e.a, e.b);
+        this.ch[e.ch].slur = false;
+        break;
+      case SLUR:
+        this.ch[e.ch].slur = true;
         break;
       case NOTE_OFF:
         this.noteOff(e.ch, e.a);
@@ -80,6 +88,7 @@ export class Sequencer {
 
   noteOn(c: number, note: number, vel: number, bank: Bank | null = this.bank): void {
     if (!bank) return;
+    if (this.ch[c].slur && this.slurTo(c, note, vel)) return;
     const prog = bank.programs[this.ch[c].program];
     if (!prog) return;
     for (const t of prog.tones) {
@@ -101,18 +110,37 @@ export class Sequencer {
       if (wave && this.ch[c].mod) this.startLfo(v, wave, this.ch[c]);
       v.keyed = true;
       v.sustained = false;
+      v.slurred = false;
       v.startedAt = ++this.clock;
       this.apply(v);
     }
   }
 
   noteOff(c: number, note: number): void {
-    const sustain = this.ch[c].sustain;
+    const { sustain, slur } = this.ch[c];
     for (const v of this.spu.voices) {
       if (!v.on || !v.keyed || v.ch !== c || v.note !== note) continue;
-      if (sustain) v.sustained = true;
+      if (slur) v.slurred = true;
+      else if (sustain) v.sustained = true;
       else v.keyOff();
     }
+  }
+
+  /** Moves the voices the last note-off left sounding to the new note; false when a fresh key on is needed. */
+  private slurTo(c: number, note: number, vel: number): boolean {
+    this.ch[c].slur = false;
+    const held = this.spu.voices.filter((v) => v.on && v.keyed && v.ch === c && v.slurred);
+    for (const v of held) v.slurred = false;
+    if (!held.length || held.some((v) => !v.tone || note < v.tone.min || note > v.tone.max)) {
+      for (const v of held) v.keyOff();
+      return false;
+    }
+    for (const v of held) {
+      v.note = note;
+      v.vel = vel;
+      this.apply(v);
+    }
+    return true;
   }
 
   releaseChannel(c: number): void {

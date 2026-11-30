@@ -1,8 +1,9 @@
 // Square AKAO sound driver, PlayStation versions 1 (FF7) and 2 (Parasite Eve): one track's event interpreter.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
 import { ADSR_OPS, DELTA, DRUM_BASE, LEVEL, type Shared, SKIP, SPLIT_BASE, SUB_SKIP, V1_SKIP, V1_SUB } from './akao-ops';
+import { FX, fx, Legato } from './akao-fx';
 import { u16 } from './bytes';
-import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO } from './seq';
+import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO } from './seq';
 import type { Track, TrackOut } from './tracks';
 
 const s8 = (v: number): number => (v << 24) >> 24;
@@ -14,7 +15,7 @@ export class AkaoTrack implements Track {
   done = false;
   private octave = 4;
   private transpose = 0;
-  private hold = false;
+  private readonly lg = new Legato();
   private drum = false;
   private prog = 0;
   private layer = 0;
@@ -29,6 +30,7 @@ export class AkaoTrack implements Track {
   private tempo = 0;
   private note = -1;
   private offAt = 0;
+  private cutAt = 0;
   private readonly seen = new Map<number, number>();
 
   constructor(
@@ -43,7 +45,8 @@ export class AkaoTrack implements Track {
   }
 
   private flush(out: TrackOut): void {
-    if (this.note >= 0) out.emit(NOTE_OFF, this.note, 0, Math.min(0, this.offAt - this.tick));
+    const off = this.lg.whole ? this.offAt : this.cutAt;
+    if (this.note >= 0) out.emit(NOTE_OFF, this.note, 0, Math.min(0, off - this.tick));
     this.note = -1;
   }
 
@@ -81,21 +84,24 @@ export class AkaoTrack implements Track {
   }
 
   private noteOp(op: number, out: TrackOut): void {
-    let dt = this.oneTime >= 0 ? this.oneTime : 0;
+    const dt = this.fixed || Math.max(this.oneTime, 0) || DELTA[op % 11];
     this.oneTime = -1;
-    if (this.fixed) dt = this.fixed;
-    if (!dt) dt = DELTA[op % 11];
     this.lastDelta = dt;
-    const dur = this.hold ? dt : Math.max(dt - 2, 0);
     if (op < 0x84) {
+      if (this.note >= 0 && this.lg.slur) out.emit(SLUR, 0);
       this.flush(out);
       const k = Math.floor(op / 11);
       this.note = this.drum ? 24 + k : this.octave * 12 + k + this.transpose;
       out.emit(NOTE_ON, this.note, 127);
-      this.offAt = this.tick + dur;
-    } else if (op < 0x8f) {
-      if (this.note >= 0) this.offAt = this.tick + dur;
-    } else this.flush(out);
+    }
+    if (op < 0x8f) {
+      // A note or tie: the driver stops it 2 ticks short unless the next note joins it.
+      if (this.note >= 0) [this.offAt, this.cutAt] = [this.tick + dt, this.tick + Math.max(dt - 2, 0)];
+      this.lg.note();
+    } else {
+      this.lg.end();
+      this.flush(out);
+    }
     this.tick += dt;
   }
 
@@ -114,7 +120,8 @@ export class AkaoTrack implements Track {
     else if (op in LEVEL) {
       this.level[LEVEL[op]] = d[this.p++];
       out.emit(CC, LEVEL[op], this.level[LEVEL[op]]);
-    } else if (op in SKIP) this.p += SKIP[op];
+    } else if (FX.has(op)) this.p = fx(op, this.p, this.lg, this.sh.v1);
+    else if (op in SKIP) this.p += SKIP[op];
     else this.op(op, out);
   }
 
@@ -179,12 +186,6 @@ export class AkaoTrack implements Track {
           return;
         }
         this.p = this.begin[this.layer];
-        return;
-      case 0xcc:
-      case 0xcd:
-      case 0xd0:
-      case 0xd1:
-        this.hold = op === 0xcc || op === 0xd0;
         return;
       case 0xd8:
       case 0xd9:
