@@ -39,7 +39,7 @@ function setBytes(): Uint8Array<ArrayBuffer> {
   d.push(0, 15, 15, 127, 8, 5, 7, 7);
   le(d, 0x1000);
   while (d.length < 0x80) d.push(0);
-  const body = new Array(64).fill(0);
+  const body = Array.from({length: 64}, () => 0);
   body[0x31] = 3;
   return Uint8Array.from([...d, ...body]);
 }

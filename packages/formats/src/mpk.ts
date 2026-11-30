@@ -36,7 +36,7 @@ export function parseMpk(d: Uint8Array, o: number): MpkBlock | null {
   const tblEnd = tbl + 20 * tones;
   if (np === 0 || tblEnd > d.length || body === 0 || body > 0x80000) return null;
   const midiOff = (tblEnd - o + 2047) & ~2047;
-  const programs: (Program | null)[] = new Array(256).fill(null);
+  const programs: (Program | null)[] = Array.from({length: 256}, () => null);
   const addrs = new Map<number, number>();
   let t = tbl;
   let needs = 0;

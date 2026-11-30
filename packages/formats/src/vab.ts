@@ -98,7 +98,7 @@ function layout(
   vs: number,
   packed: boolean,
 ) {
-  const programs: (Program | null)[] = new Array(128).fill(null);
+  const programs: (Program | null)[] = Array.from({length: 128}, () => null);
   let block = 0;
   let score = 0;
   for (let i = 0; i < 128; i++) {

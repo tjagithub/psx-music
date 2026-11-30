@@ -14,7 +14,10 @@
     "preview": "vite preview",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
     "lint:deps": "depcruise src packages tests",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "demo": "bun scripts/make-demo.ts"
   },
   "dependencies": {

@@ -124,7 +124,7 @@ export function akaoBank(sets: AkaoSet[]): {
   vb: Uint8Array;
 } {
   const vb = new Uint8Array(sets.reduce((m, s) => Math.max(m, s.dest + s.samples.length), 0));
-  const arts: (AkaoArt | null)[] = new Array(256).fill(null);
+  const arts: (AkaoArt | null)[] = Array.from({length: 256}, () => null);
   for (const s of sets) {
     vb.set(s.samples, s.dest);
     // a set loaded later overwrites the samples of earlier articulations in its range

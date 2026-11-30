@@ -4,7 +4,7 @@ import type {Role} from "./role";
 
 /** Which notes each program plays in a sequence (programs default to 0 per channel). */
 export function noteUsage(seq: Sequence): Map<number, Set<number>> {
-  const progs = new Array(64).fill(0);
+  const progs = Array.from({length: 64}, () => 0);
   const use = new Map<number, Set<number>>();
   for (const e of seq.events) {
     if (e.kind === PROGRAM) progs[e.ch] = e.a;

@@ -45,7 +45,7 @@ const strip = (p: string): string => p.replace(/;\d+$/, "");
 function magicOf(d: Uint8Array): string {
   const s = ascii(d, 0, 4);
   if (s.length === 4 && /^[\x20-\x7e]{4}$/.test(s)) return JSON.stringify(s);
-  return [...d.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+  return Array.from(d.subarray(0, 4), (b) => b.toString(16).padStart(2, "0")).join(" ");
 }
 
 /** One image per disc folder: a CHD or ISO, else the data track a cue names, else the biggest BIN. */

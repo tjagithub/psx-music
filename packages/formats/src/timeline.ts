@@ -30,7 +30,7 @@ const MAX_SEC = 3600;
 export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Timeline {
   const cur = new SeqCursor(seq);
   const open = new Map<number, TNote>();
-  const progs = new Array(64).fill(0);
+  const progs = Array.from({length: 64}, () => 0);
   const notes: TNote[] = [];
   let t = 0;
   let tempo = seq.tempo;
@@ -71,7 +71,7 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     cur.next();
     if (cur.infinite && cur.passes > before && cur.passes >= loops && fadeAt < 0) fadeAt = t;
   }
-  for (const k of [...open.keys()]) close(k);
+  for (const k of open.keys()) close(k);
   let minNote = 127;
   let maxNote = 0;
   for (const n of notes) {

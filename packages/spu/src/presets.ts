@@ -6,7 +6,7 @@ export interface ReverbPreset {
 }
 
 export const REVERB_PRESETS: ReverbPreset[] = [
-  {name: "Off", size: 0x10, regs: new Array(32).fill(0)},
+  {name: "Off", size: 0x10, regs: Array.from({length: 32}, () => 0)},
   {
     name: "Room",
     size: 0x26c0,

@@ -140,11 +140,11 @@ export function align(songs: {top: number}[], sets: {top: number}[]): number[] {
   };
   const S = songs.length;
   const K = sets.length;
-  const dp = Array.from({length: S + 1}, () => new Array<number>(K + 1).fill(0));
+  const dp = Array.from({length: S + 1}, () => Array.from({length: K + 1}, () => 0));
   for (let s = S - 1; s >= 0; s--)
     for (let k = K - 1; k >= 0; k--)
       dp[s][k] = Math.max(dp[s + 1][k], dp[s][k + 1], score(s, k) + dp[s + 1][k + 1]);
-  const pick = new Array<number>(S).fill(-1);
+  const pick = Array.from({length: S}, () => -1);
   for (let s = 0, k = 0; s < S && k < K;) {
     if (score(s, k) > 0 && score(s, k) + dp[s + 1][k + 1] === dp[s][k]) pick[s++] = k++;
     else if (dp[s + 1][k] === dp[s][k]) s++;

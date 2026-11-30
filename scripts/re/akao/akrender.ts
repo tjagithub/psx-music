@@ -1,7 +1,7 @@
 import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {Engine} from "../../../src/player/engine";
-import {NOTE_ON, SLUR, LFO} from "@psx/formats/seq";
+import {SLUR, LFO} from "@psx/formats/seq";
 // Renders each AKAO song a few seconds; reports bad samples, slur and LFO counts, and voices left keyed after the end.
 const f = Bun.file(process.argv[2]) as unknown as File;
 Object.defineProperty(f, "name", {value: "disc.bin"});

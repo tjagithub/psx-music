@@ -34,7 +34,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
   const tbl = o + pt;
   const max = u16(d, tbl);
   if (max > 255 || pt + 2 + 2 * (max + 1) > hdr) return null;
-  const programs: (Program | null)[] = new Array(256).fill(null);
+  const programs: (Program | null)[] = Array.from({length: 256}, () => null);
   const addrs = new Map<number, number>();
   for (let p = 0; p <= max; p++) {
     const po = u16(d, tbl + 2 + 2 * p);

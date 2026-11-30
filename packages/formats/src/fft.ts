@@ -28,7 +28,7 @@ export function parseWds(d: Uint8Array, o: number): DriverBank | null {
     return null;
   for (let k = 0; k < 16; k++) if (d[o + hdr + k]) return null;
   const starts: number[] = [];
-  const programs: (Program | null)[] = new Array(Math.max(256, n)).fill(null);
+  const programs: (Program | null)[] = Array.from({length: Math.max(256, n)}, () => null);
   for (let i = 0; i < n; i++) {
     const e = o + 0x30 + i * 16;
     starts.push(sig === "wds " ? u32(d, e) * 8 : u32(d, e));

@@ -30,7 +30,6 @@ for (let n = 0; n < to * 44100; n += 128) {
     }
 }
 for (const [note, ps] of seen) {
-  const base = Math.round(0x1000 * 2 ** ((note - 60) / 12));
   const lo = Math.min(...ps),
     hi = Math.max(...ps),
     mid = ps.slice().sort((a, b) => a - b)[ps.length >> 1];

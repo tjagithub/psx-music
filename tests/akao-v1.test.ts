@@ -135,7 +135,7 @@ describe("AKAO version 1 (FF7)", () => {
       true,
       true,
       false,
-      ...new Array(250).fill(false),
+      ...Array.from({length: 250}, () => false),
     ]);
     expect(
       fitsOverlay(

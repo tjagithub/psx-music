@@ -33,7 +33,7 @@ const song = (file: string): SongCand => ({
   },
 });
 function bank(file: string, offset: number, role?: BankCand["role"]): BankCand {
-  const programs = new Array(128).fill(null);
+  const programs: any[] = Array.from({length: 128}, () => null);
   programs[0] = {index: 0, mvol: 127, prior: 0, mode: 0, mpan: 64, tones: [{min: 0, max: 127}]};
   return {origin: "a", file, offset, family: "sony", programs, fit: 1, role};
 }

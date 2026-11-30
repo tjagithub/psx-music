@@ -30,7 +30,7 @@ function song(file: string, offset: number): SongCand {
   };
 }
 function bank(file: string, offset: number, covers = true): BankCand {
-  const programs = new Array(128).fill(null);
+  const programs: any[] = Array.from({length: 128}, () => null);
   if (covers)
     programs[5] = {
       index: 5,

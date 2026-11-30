@@ -118,7 +118,7 @@ export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
   for (const [at, k] of sh.drums)
     if (at >= o && at < end) instruments[DRUM_BASE + k] = drumRegions(d, at, end, v1 ? 5 : 6);
   for (const rs of Object.values(instruments)) for (const r of rs) sh.arts.add(r.prog);
-  for (const a of [...sh.arts]) if (a >= SPLIT_BASE) sh.arts.delete(a);
+  for (const a of sh.arts) if (a >= SPLIT_BASE) sh.arts.delete(a);
   seq.instruments = instruments;
   seq.gain = 0.6;
   seq.driverHz = 4233600 / (v1 ? 0x43d1 : 0x44e8);

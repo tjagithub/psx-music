@@ -116,7 +116,7 @@ class W {
   }
   name(s: string, n = 20) {
     const b = [...s].map((c) => (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63)).slice(0, n - 1);
-    return this.u8(...b, ...new Array(n - b.length).fill(0));
+    return this.u8(...b, ...Array.from({length: n - b.length}, () => 0));
   }
   get bytes() {
     return new Uint8Array(this.a);
