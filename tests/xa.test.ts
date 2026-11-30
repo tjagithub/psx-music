@@ -19,6 +19,16 @@ function sector(fileNo: number, channel: number, coding: number, param: number, 
   return s;
 }
 
+/** An STR video sector: the first chunk of frame n. */
+function video(n: number): Uint8Array {
+  const s = new Uint8Array(RAW);
+  s.fill(0xff, 1, 11);
+  s[15] = 2;
+  s.set([1, 1, 0x48, 0], 16);
+  s.set([0x60, 0x01, 0x01, 0x80, 0, 0, 1, 0, n & 0xff, n >> 8, 0, 0], 24);
+  return s;
+}
+
 describe('XA-ADPCM', () => {
   test('decodes stereo 4-bit: even units go left, odd units right', () => {
     const dec = new XaDecoder(xaFormat(1));
@@ -77,5 +87,22 @@ describe('XA-ADPCM', () => {
     ]);
     const first = await readXa(t[0]);
     expect(first.length).toBe(200 * 2016 * 4);
+  });
+
+  test('splits movies packed in one file where the video frames count from 1 again', async () => {
+    const secs: Uint8Array[] = [];
+    for (const fill of [0x11, 0x22]) for (let i = 0; i < 200; i++) secs.push(video(i + 1), sector(1, 1, 1, 0, fill));
+    const img = new Uint8Array(secs.length * RAW);
+    for (const [i, s] of secs.entries()) img.set(s, i * RAW);
+    const raw = async (lba: number, n: number) => img.slice(lba * RAW, (lba + n) * RAW);
+    const blob = new File([img as BlobPart], 'disc.bin');
+    const t = await findXa(raw, [{ path: 'ZMOVIE.STR', lba: 0, size: secs.length * 2048 } as never], blob, 'disc.bin', false);
+    expect(t.map((x) => [x.name, x.sectors])).toEqual([
+      ['Channel 1 · 1', 200],
+      ['Channel 1 · 2', 200],
+    ]);
+    const pcm = await readXa(t[1]);
+    const s = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2);
+    expect([s.length, s[0], s[s.length - 1]]).toEqual([200 * 2016 * 2, 2 << 12, 2 << 12]);
   });
 });

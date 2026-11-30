@@ -6,7 +6,7 @@ A browser app that finds, plays and visualizes PlayStation (PS1) sequenced music
 
 - **Disc images**: raw `.bin`/`.img` (2352-byte sectors, Mode 1/2), `.iso` (2048-byte sectors) and MAME `.chd` (v5 CD images from `chdman createcd`: LZMA, Deflate and FLAC hunks, decoded on demand by worker threads; parent CHDs and zstd are not supported). The ISO9660 file system is read, so songs and banks show their real file names. Separate `.VH`/`.VB` files are paired automatically.
 - **CD audio**: Red Book tracks are listed under *CD audio* and play with a stereo waveform view. For `.bin` images, drop the `.cue` with them (single-file and one-file-per-track sheets both work); the audio streams straight from the image. CHD audio tracks are decoded by the worker threads. *Export* saves a track as WAV.
-- **XA audio**: XA-ADPCM streams (`.XA`, `.STR` movies and any file holding Form 2 audio sectors) are listed under *XA audio*, one entry per channel and stream, and decoded bit-exactly (checked against ffmpeg) at their own 37.8 or 18.9 kHz.
+- **XA audio**: XA-ADPCM streams (`.XA`, `.STR` movies and any file holding Form 2 audio sectors) are listed under *XA audio*, one entry per channel and stream (movies packed into one file, as in Metal Gear Solid's `ZMOVIE.STR`, get one each), and decoded bit-exactly (checked against ffmpeg) at their own 37.8 or 18.9 kHz.
 - **PSF / MiniPSF** rips: the program is decompressed and scanned for embedded SEQ/VAB data.
 - **Loose files**: `.seq`, `.sep`, `.vab`, `.vh` + `.vb`, `.vag`, or any raw dump. You can drop whole folders.
 

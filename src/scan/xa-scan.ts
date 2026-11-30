@@ -1,4 +1,5 @@
 import type { IsoFile } from '../formats/iso9660';
+import { u16, u32 } from '../formats/bytes';
 import { XaDecoder, xaFormat, xaSamples } from '../formats/xa';
 import { type FoundTrack, openChd } from './cdda';
 import { rawBin, rawChd, type RawReader } from './sources';
@@ -12,6 +13,8 @@ const MIN_SEC = 10;
 /** Mode 2 Form 2 with the audio flag: games also pad interleaves with audio-flagged Form 1 filler that decodes to clicks. */
 const isAudio = (d: Uint8Array, o: number): boolean => d[o + 15] === 2 && (d[o + 18] & 0x24) === 0x24;
 const baseName = (p: string): string => p.replace(/^.*\//, '');
+/** Video frame number in an STR sector holding a frame's first chunk (0x0160 header), else -1. */
+const strFrame = (d: Uint8Array, o: number): number => (u16(d, o + 24) === 0x160 && u16(d, o + 28) === 0 ? u32(d, o + 32) : -1);
 const seconds = (e: Open): number => (e.count * xaSamples(xaFormat(e.coding))) / xaFormat(e.coding).rate;
 
 interface Open {
@@ -52,6 +55,12 @@ class Streams {
     return { e, eof };
   }
 
+  /** Ends every open stream: what follows is another movie. */
+  cut(): void {
+    this.done.push(...this.open.values());
+    this.open.clear();
+  }
+
   all(): Open[] {
     return [...this.done, ...this.open.values()];
   }
@@ -60,10 +69,20 @@ class Streams {
 /** Every stream in n sectors from lba, read a chunk at a time. */
 async function walk(raw: RawReader, lba: number, n: number): Promise<Open[]> {
   const streams = new Streams();
+  let frame = 0;
   for (let s = 0; s < n; s += CHUNK) {
     // optilint-disable-next-line await-in-loop -- one chunk at a time keeps memory bounded
     const d = await raw(lba + s, Math.min(CHUNK, n - s));
-    for (let o = 0; o < d.length; o += RAW) if (isAudio(d, o)) streams.add(d, o, lba + s + o / RAW);
+    for (let o = 0; o < d.length; o += RAW) {
+      if (isAudio(d, o)) {
+        streams.add(d, o, lba + s + o / RAW);
+        continue;
+      }
+      // Movies packed in one file (Metal Gear Solid's ZMOVIE.STR) share a channel: frame 1 again starts the next.
+      const k = strFrame(d, o);
+      if (k === 1 && frame > 1) streams.cut();
+      if (k >= 0) frame = k;
+    }
   }
   return streams.all();
 }
