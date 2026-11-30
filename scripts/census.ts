@@ -59,16 +59,19 @@ async function findImages(arg: string): Promise<Image[]> {
   if (chd.length || iso.length)
     for (const p of [...chd, ...iso])
       out.push({path: p, name: p.replace(/^.*\//, ""), audioTracks: 0});
-  else if (cue.length) {
-    const text = await Bun.file(cue[0]).text();
+  else {
+    const text = cue.length ? await Bun.file(cue[0]).text() : "";
     const first = text.match(/FILE\s+"([^"]+)"/i)?.[1];
     const audio = (text.match(/TRACK\s+\d+\s+AUDIO/gi) ?? []).length;
-    if (first) out.push({path: join(arg, first), name: first, audioTracks: audio});
-  } else {
-    const bins = pick(/\.(bin|img)$/i);
-    const sizes = await Promise.all(bins.map(async (p) => (await stat(p)).size));
-    const i = sizes.indexOf(Math.max(...sizes));
-    if (i >= 0) out.push({path: bins[i], name: bins[i].replace(/^.*\//, ""), audioTracks: 0});
+    if (first && (await Bun.file(join(arg, first)).exists()))
+      out.push({path: join(arg, first), name: first, audioTracks: audio});
+    else {
+      // No cue, or one naming a file since renamed: take the biggest image.
+      const bins = pick(/\.(bin|img)$/i);
+      const sizes = await Promise.all(bins.map(async (p) => (await stat(p)).size));
+      const i = sizes.indexOf(Math.max(...sizes));
+      if (i >= 0) out.push({path: bins[i], name: bins[i].replace(/^.*\//, ""), audioTracks: audio});
+    }
   }
   for (const n of names) {
     const p = join(arg, n);
