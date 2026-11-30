@@ -1,4 +1,5 @@
 import { END, type Sequence, TEMPO } from '../formats/seq';
+import { oneShot } from '../spu/adpcm';
 import { RATE, Spu, VOICES } from '../spu/spu';
 import { SeqCursor } from './cursor';
 import { songBank } from './song-bank';
@@ -86,7 +87,7 @@ export class Engine {
     this.seqr.releaseChannel(AUDITION);
     if (!data) return;
     const v = this.seqr.alloc();
-    v.keyOn(data, 0, 0x000f, 0x1fca);
+    v.keyOn(oneShot(data), 0, 0x000f, 0x1fca);
     v.tone = null;
     v.ch = AUDITION;
     v.note = 60;

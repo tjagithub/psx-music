@@ -36,6 +36,13 @@ export function decodeBlock(src: Uint8Array, off: number, out: Int16Array, hist:
   return src[off + 1];
 }
 
+/** A copy of a sample that plays once to its end: its loop no longer repeats. */
+export function oneShot(d: Uint8Array): Uint8Array {
+  const out = d.slice();
+  for (let o = 1; o < out.length; o += 16) out[o] &= ~FLAG_REPEAT;
+  return out;
+}
+
 export interface DecodedSample {
   pcm: Int16Array;
   loopStart: number; // sample index, -1 when the sample does not loop

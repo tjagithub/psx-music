@@ -91,6 +91,17 @@ describe('engine', () => {
     expect(e.time).toBeCloseTo(1.25, 5);
   });
 
+  test('a looped sample auditions once, then stops', () => {
+    const block = (flags: number) => [0, flags, ...new Array(14).fill(0x77)];
+    const e = new Engine();
+    e.handle({ t: 'vag', data: Uint8Array.from([...block(4), ...block(3)]), rate: 44100 });
+    const L = new Float32Array(2048);
+    e.render(L, new Float32Array(2048), 0, 2048);
+    expect(rms(L.subarray(0, 56))).toBeGreaterThan(0.01);
+    expect(rms(L.subarray(1024))).toBe(0);
+    expect(e.spu.voices.some((v) => v.on)).toBe(false);
+  });
+
   test('audition plays a program note', () => {
     const e = new Engine();
     e.handle({ t: 'audition', bank });

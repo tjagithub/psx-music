@@ -207,6 +207,7 @@ inst.sample.onPlay = (data, rate) => {
   void player.ensure();
   player.send({ t: 'vag', data: data.slice(), rate });
 };
+inst.sample.onStop = () => player.send({ t: 'vag', data: null, rate: 0 });
 inst.sample.onExport = (pcm, rate, title) => download(encodeWav(pcmToFloat(pcm), null, rate), title + '.wav');
 
 // Layout
@@ -334,8 +335,7 @@ libView.onPick = (p) => {
     const v = lib.vag(p.id);
     if (v) {
       inst.showStandalone(v);
-      void player.ensure();
-      player.send({ t: 'vag', data: v.data.slice(), rate: v.rate });
+      inst.sample.play();
     }
   }
   libView.render();
