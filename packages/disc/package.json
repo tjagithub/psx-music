@@ -1,0 +1,11 @@
+{
+  "name": "@psx/disc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads PlayStation disc images, archives and compressed data.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

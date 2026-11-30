@@ -1,6 +1,6 @@
-import type {IsoFile} from "../formats/iso9660";
-import {u16, u32} from "../formats/bytes";
-import {XaDecoder, xaFormat, xaSamples} from "../formats/xa";
+import type {IsoFile} from "@psx/disc/iso9660";
+import {u16, u32} from "@psx/disc/bytes";
+import {XaDecoder, xaFormat, xaSamples} from "@psx/disc/xa";
 import {type FoundTrack, openChd} from "./cdda";
 import {rawBin, rawChd, type RawReader} from "./sources";
 

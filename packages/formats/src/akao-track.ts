@@ -13,7 +13,7 @@ import {
   V1_SUB,
 } from "./akao-ops";
 import {detuneBend, FX, fx, Glide, Legato} from "./akao-fx";
-import {u16} from "./bytes";
+import {u16} from "@psx/disc/bytes";
 import {ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO} from "./seq";
 import type {Track, TrackOut} from "./tracks";
 

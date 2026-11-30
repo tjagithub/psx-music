@@ -1,5 +1,5 @@
-import {NOTE_ON, PROGRAM, type Sequence} from "../formats/seq";
-import type {Program} from "../formats/vab";
+import {NOTE_ON, PROGRAM, type Sequence} from "@psx/formats/seq";
+import type {Program} from "@psx/formats/vab";
 import type {Role} from "./role";
 
 /** Which notes each program plays in a sequence (programs default to 0 per channel). */

@@ -4,6 +4,11 @@
   "workspaces": {
     "": {
       "name": "psx-music",
+      "dependencies": {
+        "@psx/disc": "workspace:*",
+        "@psx/formats": "workspace:*",
+        "@psx/spu": "workspace:*",
+      },
       "devDependencies": {
         "@swc/core": "^1.16.22",
         "@types/bun": "^1.4.5",
@@ -13,6 +18,24 @@
         "oxlint": "^1.95.0",
         "typescript": "^7.0.2",
         "vite": "^8.3.8",
+      },
+    },
+    "packages/disc": {
+      "name": "@psx/disc",
+      "version": "0.1.0",
+    },
+    "packages/formats": {
+      "name": "@psx/formats",
+      "version": "0.1.0",
+      "dependencies": {
+        "@psx/disc": "workspace:*",
+      },
+    },
+    "packages/spu": {
+      "name": "@psx/spu",
+      "version": "0.1.0",
+      "dependencies": {
+        "@psx/formats": "workspace:*",
       },
     },
   },
@@ -102,6 +125,12 @@
     "@oxlint/binding-win32-ia32-msvc": ["@oxlint/binding-win32-ia32-msvc@1.95.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-54MeQvLRXkJqF1nEFs7wb73SrnurZJQy9fVK4NdEwumNKVwyUUxpGHhvfDMIY2NqJZS7kz0pY9uVty5664Gt1Q=="],
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.95.0", "", { "os": "win32", "cpu": "x64" }, "sha512-I/Fn+Fed1qzb1k2uRjMe2VRtRN1+ZObyU+E76B6v/Ul3Z6JdeAW5zBHSe0n5d8a0ZyU4iorzVy0Rw9LYgo3MSQ=="],
+
+    "@psx/disc": ["@psx/disc@workspace:packages/disc"],
+
+    "@psx/formats": ["@psx/formats@workspace:packages/formats"],
+
+    "@psx/spu": ["@psx/spu@workspace:packages/spu"],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.19", "", { "os": "android", "cpu": "arm" }, "sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A=="],
 

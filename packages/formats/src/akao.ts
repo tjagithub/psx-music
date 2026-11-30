@@ -2,7 +2,7 @@
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
 import {DRUM_BASE, type Shared, SPLIT_BASE} from "./akao-ops";
 import {AkaoTrack} from "./akao-track";
-import {ascii, u16, u32} from "./bytes";
+import {ascii, u16, u32} from "@psx/disc/bytes";
 import type {Sequence, SongRegion} from "./seq";
 import {flatten} from "./tracks";
 

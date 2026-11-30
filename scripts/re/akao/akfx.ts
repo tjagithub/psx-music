@@ -1,6 +1,6 @@
 import {scanFile} from "../../../src/scan/files";
 import {Library} from "../../../src/library/library";
-import {LFO, NOTE_ON, SLUR, TEMPO} from "../../../src/formats/seq";
+import {LFO, NOTE_ON, SLUR, TEMPO} from "@psx/formats/seq";
 // Per song: notes that play under vibrato/tremolo/auto-pan, how wide, and when it first sounds.
 const f = Bun.file(process.argv[2]) as unknown as File;
 Object.defineProperty(f, "name", {value: "disc.bin"});

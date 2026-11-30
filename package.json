@@ -4,6 +4,9 @@
   "private": true,
   "description": "Visualize and play PlayStation (PSX) SEQ/VAB music from disc images, PSF rips or loose files.",
   "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,8 +14,13 @@
     "preview": "vite preview",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "lint:deps": "depcruise src",
+    "lint:deps": "depcruise src packages tests",
     "demo": "bun scripts/make-demo.ts"
+  },
+  "dependencies": {
+    "@psx/disc": "workspace:*",
+    "@psx/formats": "workspace:*",
+    "@psx/spu": "workspace:*"
   },
   "devDependencies": {
     "@swc/core": "^1.16.22",

@@ -1,4 +1,4 @@
-import {listIso} from "../../../src/formats/iso9660";
+import {listIso} from "@psx/disc/iso9660";
 import {openDisc} from "../../../src/scan/sources";
 import {findXa} from "../../../src/scan/xa-scan";
 // Lists a disc's files, what findXa finds, and a census of every Form 2 sector by file: bun xaprobe.ts DISC

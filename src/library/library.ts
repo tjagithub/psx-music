@@ -1,4 +1,4 @@
-import {hex} from "../formats/bytes";
+import {hex} from "@psx/disc/bytes";
 import {buildTimeline, type Timeline} from "../player/timeline";
 import type {Bank} from "../player/types";
 import type {FoundTrack} from "../scan/cdda";

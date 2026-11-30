@@ -1,9 +1,9 @@
-import {ascii} from "../formats/bytes";
-import {rebuildSector} from "../formats/cd-ecc";
-import {crc16} from "../formats/bits";
-import {decodeMap, Hunk, type HunkMap} from "../formats/chd-map";
-import {flacDecodeStereo} from "../formats/flac";
-import {lzmaDecode} from "../formats/lzma";
+import {ascii} from "@psx/disc/bytes";
+import {rebuildSector} from "@psx/disc/cd-ecc";
+import {crc16} from "@psx/disc/bits";
+import {decodeMap, Hunk, type HunkMap} from "@psx/disc/chd-map";
+import {flacDecodeStereo} from "@psx/disc/flac";
+import {lzmaDecode} from "@psx/disc/lzma";
 
 // MAME CHD v5 CD images: hunks decode on demand (cdlz, cdzl, cdfl and their plain forms).
 export const FRAME = 2448;

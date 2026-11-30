@@ -1,9 +1,9 @@
 import {describe, expect, test} from "bun:test";
-import {BEND, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, TEMPO} from "../src/formats/seq";
-import {parseSShd, parseSSsq} from "../src/formats/sss";
+import {BEND, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, TEMPO} from "@psx/formats/seq";
+import {parseSShd, parseSSsq} from "@psx/formats/sss";
 import {Library} from "../src/library/library";
 import {Sequencer} from "../src/player/sequencer";
-import {Spu} from "../src/spu/spu";
+import {Spu} from "@psx/spu/spu";
 import {scanFile} from "../src/scan/files";
 import {encodeAdpcm, sine} from "./fixtures";
 

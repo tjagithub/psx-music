@@ -1,4 +1,4 @@
-import {ascii, u16be, u24be, u32be} from "./bytes";
+import {ascii, u16be, u24be, u32be} from "@psx/disc/bytes";
 
 // Sony SEQ ("pQES" v1) and SEP (v0, several sequences): a MIDI-like single track stream.
 export const NOTE_ON = 0;

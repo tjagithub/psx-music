@@ -1,4 +1,4 @@
-import {rebuildSector} from "../src/formats/cd-ecc";
+import {rebuildSector} from "@psx/disc/cd-ecc";
 import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "./fixtures";
 
 export const CHD_FIXTURE = new URL("./data/tiny.chd", import.meta.url).pathname;

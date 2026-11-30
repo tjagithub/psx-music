@@ -1,7 +1,7 @@
-import {ascii, hex} from "../formats/bytes";
-import {type IsoFile, listIso} from "../formats/iso9660";
-import {entryAt, type LvlEntry, parseLvlIndex} from "../formats/lvl";
-import {unpackPsf} from "../formats/psf";
+import {ascii, hex} from "@psx/disc/bytes";
+import {type IsoFile, listIso} from "@psx/disc/iso9660";
+import {entryAt, type LvlEntry, parseLvlIndex} from "@psx/disc/lvl";
+import {unpackPsf} from "@psx/disc/psf";
 import {type Place, type ScanCtx, type ScanResult, scanSource} from "./scanner";
 import {chdTracks, type FoundTrack} from "./cdda";
 import {bootSerial} from "./system-cnf";

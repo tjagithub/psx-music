@@ -9,7 +9,7 @@ import {
   PROGRAM,
   type Sequence,
   TEMPO,
-} from "../formats/seq";
+} from "@psx/formats/seq";
 import {SeqCursor} from "../player/cursor";
 import type {Bank} from "../player/types";
 

@@ -1,6 +1,6 @@
-import {END, type Sequence, TEMPO} from "../formats/seq";
-import {oneShot} from "../spu/adpcm";
-import {RATE, Spu, VOICES} from "../spu/spu";
+import {END, type Sequence, TEMPO} from "@psx/formats/seq";
+import {oneShot} from "@psx/spu/adpcm";
+import {RATE, Spu, VOICES} from "@psx/spu/spu";
 import {SeqCursor} from "./cursor";
 import {songBank} from "./song-bank";
 import {AUDITION, Sequencer} from "./sequencer";

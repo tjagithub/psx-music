@@ -1,7 +1,7 @@
-import type {Sequence} from "../formats/seq";
+import type {Sequence} from "@psx/formats/seq";
 import {Engine} from "../player/engine";
 import type {Bank, Options} from "../player/types";
-import {RATE} from "../spu/spu";
+import {RATE} from "@psx/spu/spu";
 
 /** Renders a song offline with the same engine the live player uses. */
 export async function renderSong(

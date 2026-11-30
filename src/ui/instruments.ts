@@ -1,5 +1,5 @@
-import type {SongRegion} from "../formats/seq";
-import {sampleNo, type Tone} from "../formats/vab";
+import type {SongRegion} from "@psx/formats/seq";
+import {sampleNo, type Tone} from "@psx/formats/vab";
 import type {BankEntry, VagEntry} from "../library/library";
 import {bankProgram, usedPrograms} from "../player/song-bank";
 import {CH_STRIDE, type Snapshot, VOICE_STRIDE} from "../player/types";

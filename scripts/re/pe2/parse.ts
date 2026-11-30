@@ -1,5 +1,5 @@
 // Parses every hMPK block + MIDI in a file with the app's parser and prints a summary. Usage: bun parse.ts FILE
-import {parseMpk, parseMpkMidi} from "/Volumes/dock/projects/psx-music/src/formats/mpk";
+import {parseMpk, parseMpkMidi} from "@psx/formats/mpk";
 const d = new Uint8Array(await Bun.file(process.argv[2]).arrayBuffer());
 let bad = 0;
 for (let i = 0; i + 16 < d.length; i += 2048) {

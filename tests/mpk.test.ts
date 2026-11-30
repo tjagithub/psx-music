@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {parseMpk, parseMpkMidi} from "../src/formats/mpk";
-import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON} from "../src/formats/seq";
+import {parseMpk, parseMpkMidi} from "@psx/formats/mpk";
+import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {scanFile} from "../src/scan/files";
 import {encodeAdpcm, sine} from "./fixtures";

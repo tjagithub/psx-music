@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence} from "../src/formats/seq";
+import {NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence} from "@psx/formats/seq";
 import {meterOf} from "../src/player/meter";
 
 /**

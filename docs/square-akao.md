@@ -1,6 +1,6 @@
 # Square AKAO driver effects (FF7, Parasite Eve)
 
-The parser (`src/formats/akao*.ts`) is a port of VGMTrans. Its effect events (LFOs, pitch slides and legato) come from our own disassembly of `SCUS_941.63` (FF7, AKAO version 1) and `SLUS_006.62` (Parasite Eve, version 2). Both executables load at 0x80010000.
+The parser (`packages/formats/src/akao*.ts`) is a port of VGMTrans. Its effect events (LFOs, pitch slides and legato) come from our own disassembly of `SCUS_941.63` (FF7, AKAO version 1) and `SLUS_006.62` (Parasite Eve, version 2). Both executables load at 0x80010000.
 The two drivers share the code below. Version 2 moved the channel fields; the handlers are otherwise the same.
 
 |                                 | FF7        | Parasite Eve |

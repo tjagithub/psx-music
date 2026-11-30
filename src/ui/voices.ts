@@ -1,7 +1,7 @@
-import {sampleNo} from "../formats/vab";
+import {sampleNo} from "@psx/formats/vab";
 import {AUDITION, CHANNELS} from "../player/sequencer";
 import {type Snapshot, VOICE_STRIDE} from "../player/types";
-import {SCOPE} from "../spu/spu";
+import {SCOPE} from "@psx/spu/spu";
 import {chColor, fit, h, noteName} from "./dom";
 
 const COLS = 6;

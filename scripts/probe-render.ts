@@ -1,7 +1,7 @@
-import type {Sequence} from "../src/formats/seq";
+import type {Sequence} from "@psx/formats/seq";
 import {Engine} from "../src/player/engine";
 import type {Bank} from "../src/player/types";
-import {RATE} from "../src/spu/spu";
+import {RATE} from "@psx/spu/spu";
 
 /** Plays a song headless and reports how each voice ended. */
 export function renderStats(seq: Sequence, bank: Bank, sec = 60): void {

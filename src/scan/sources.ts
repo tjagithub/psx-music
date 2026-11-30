@@ -1,4 +1,4 @@
-import {ascii} from "../formats/bytes";
+import {ascii} from "@psx/disc/bytes";
 import {Chd, FRAME} from "./chd";
 
 /** Random-access bytes. Disc images expose their logical 2048-byte sector space. */

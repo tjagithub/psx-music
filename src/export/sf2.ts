@@ -1,8 +1,8 @@
-import {type Program, sampleNo, type Tone} from "../formats/vab";
+import {type Program, sampleNo, type Tone} from "@psx/formats/vab";
 import type {Bank} from "../player/types";
-import {decodeSample} from "../spu/adpcm";
-import {ATTACK, DECAY, Envelope, SUSTAIN} from "../spu/envelope";
-import {RATE} from "../spu/spu";
+import {decodeSample} from "@psx/spu/adpcm";
+import {ATTACK, DECAY, Envelope, SUSTAIN} from "@psx/spu/envelope";
+import {RATE} from "@psx/spu/spu";
 
 export interface Sf2Options {
   name?: string;

@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {parseSmds, parseWds} from "../src/formats/fft";
-import {LOOP_END, LOOP_START, NOTE_ON} from "../src/formats/seq";
+import {parseSmds, parseWds} from "@psx/formats/fft";
+import {LOOP_END, LOOP_START, NOTE_ON} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {overrideAdsr} from "../src/player/sequencer";
 import {scanFile} from "../src/scan/files";

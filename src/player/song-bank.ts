@@ -1,5 +1,5 @@
-import type {SongRegion} from "../formats/seq";
-import type {Tone} from "../formats/vab";
+import type {SongRegion} from "@psx/formats/seq";
+import type {Tone} from "@psx/formats/vab";
 import type {Bank} from "./types";
 
 /** The bank with a song's own instruments added: each region copies a bank program's first tone. */

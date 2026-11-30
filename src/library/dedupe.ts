@@ -1,4 +1,4 @@
-import type {SeqEvent} from "../formats/seq";
+import type {SeqEvent} from "@psx/formats/seq";
 
 const mix = (h: number, x: number): number => Math.imul(h ^ x, 0x1000193);
 

@@ -1,4 +1,4 @@
-import {decodeBlock} from "../../../src/spu/adpcm";
+import {decodeBlock} from "@psx/spu/adpcm";
 // Decodes the MGS stream clip starting at sector S of a file: bun voxdecode.ts BIN LBA SECTORS S OUTBASE
 const b = Bun.file(process.argv[2]),
   RAW = 2352,

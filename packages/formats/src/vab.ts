@@ -1,4 +1,4 @@
-import {s16, u16, u32} from "./bytes";
+import {s16, u16, u32} from "@psx/disc/bytes";
 
 // VAB = VH (header: programs, tone attributes, sample size table) + VB (concatenated SPU-ADPCM samples).
 /** A sample number as shown: slot 0 of every bank is empty, so the first sample is 0. */

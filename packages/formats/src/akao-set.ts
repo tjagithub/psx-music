@@ -1,6 +1,6 @@
 // Square AKAO sample sets, PlayStation versions 1 (FF7) and 2 (Parasite Eve), and the bank they make once loaded.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
-import {ascii, u16, u32} from "./bytes";
+import {ascii, u16, u32} from "@psx/disc/bytes";
 import {adsrRegs, makeTone, type Program, sampleSpans} from "./vab";
 
 const SPU_RAM = 0x80000;

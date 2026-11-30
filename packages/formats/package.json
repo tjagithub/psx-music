@@ -1,0 +1,14 @@
+{
+  "name": "@psx/formats",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Parses PlayStation music driver formats: sequences, banks and samples.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@psx/disc": "workspace:*"
+  }
+}

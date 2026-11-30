@@ -1,5 +1,5 @@
-import type {Sequence} from "../formats/seq";
-import type {Program} from "../formats/vab";
+import type {Sequence} from "@psx/formats/seq";
+import type {Program} from "@psx/formats/vab";
 
 export interface Found {
   /** Where it was found: "path@0x…" (shown as a tooltip; the library builds display labels). */

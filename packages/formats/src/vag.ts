@@ -1,4 +1,4 @@
-import {ascii, u32be} from "./bytes";
+import {ascii, u32be} from "@psx/disc/bytes";
 
 /** Standalone "VAGp" sample: 48-byte big-endian header followed by SPU-ADPCM data. */
 export interface VagFile {

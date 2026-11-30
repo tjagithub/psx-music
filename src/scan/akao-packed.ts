@@ -1,8 +1,8 @@
 // FF7 keeps its songs LZS-packed inside field, world and mini-game files, and one sample set in SOUND/INSTR.ALL and INSTR.DAT.
 // SOUND/INSTR2.ALL and INSTR2.DAT replace the instruments from its load address on (a choir) for the songs that need it.
-import {parseInstrSet} from "../formats/akao-set";
-import {hex, u32} from "../formats/bytes";
-import {isLzs, unLzs} from "../formats/lzs";
+import {parseInstrSet} from "@psx/formats/akao-set";
+import {hex, u32} from "@psx/disc/bytes";
+import {isLzs, unLzs} from "@psx/disc/lzs";
 import {addAkaoGlobal, addAkaoSong} from "./akao-scan";
 import type {ScanCtx, ScanResult} from "./types";
 import type {Source} from "./sources";

@@ -1,5 +1,5 @@
 // For hMPK melodic tones: decodes the sample, estimates its pitch at 44.1 kHz, and compares it with tone bytes 4/5. Usage: bun tune.ts FILE [BANKS]
-import {decodeBlock} from "/Volumes/dock/projects/psx-music/src/spu/adpcm";
+import {decodeBlock} from "@psx/spu/adpcm";
 const d = new Uint8Array(await Bun.file(process.argv[2]).arrayBuffer());
 const u32 = (p: number) => (d[p] | (d[p + 1] << 8) | (d[p + 2] << 16) | (d[p + 3] << 24)) >>> 0;
 const u16 = (p: number) => d[p] | (d[p + 1] << 8);

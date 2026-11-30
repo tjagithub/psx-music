@@ -1,8 +1,8 @@
 import {describe, expect, test} from "bun:test";
 import {renderSong} from "../src/export/render";
 import {crc32, ZipWriter} from "../src/export/zip";
-import {END, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, type Sequence} from "../src/formats/seq";
-import {makeTone} from "../src/formats/vab";
+import {END, NOTE_OFF, NOTE_ON, PROGRAM, type SeqEvent, type Sequence} from "@psx/formats/seq";
+import {makeTone} from "@psx/formats/vab";
 import type {Bank} from "../src/player/types";
 import {encodeAdpcm, sine} from "./fixtures";
 

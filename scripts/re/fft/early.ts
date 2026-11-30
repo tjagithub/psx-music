@@ -1,8 +1,8 @@
 // Prints the first bytes of given tracks and decodes program 0 of the WAVESET bank to check its shape. Usage: bun early.ts IMAGE
 import {openDisc} from "/Volumes/dock/projects/psx-music/src/scan/sources";
-import {listIso} from "/Volumes/dock/projects/psx-music/src/formats/iso9660";
-import {parseWds} from "/Volumes/dock/projects/psx-music/src/formats/fft";
-import {decodeSample} from "/Volumes/dock/projects/psx-music/src/spu/adpcm";
+import {listIso} from "@psx/disc/iso9660";
+import {parseWds} from "@psx/formats/fft";
+import {decodeSample} from "@psx/spu/adpcm";
 const disc = (await openDisc(Bun.file(process.argv[2])))!;
 const files = await listIso((o: number, n: number) => disc.src.read(o, n));
 const rd = async (name: string) => {

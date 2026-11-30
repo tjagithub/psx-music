@@ -1,4 +1,4 @@
-import {RATE} from "../spu/spu";
+import {RATE} from "@psx/spu/spu";
 import {resample} from "./resample";
 
 export type Bits = 16 | 24 | 32;

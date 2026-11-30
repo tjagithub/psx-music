@@ -12,9 +12,9 @@ import {
   PROGRAM,
   type SeqEvent,
   SLUR,
-} from "../formats/seq";
-import type {Spu} from "../spu/spu";
-import type {Voice} from "../spu/voice";
+} from "@psx/formats/seq";
+import type {Spu} from "@psx/spu/spu";
+import type {Voice} from "@psx/spu/voice";
 import {
   freshLfo,
   type Lfo,

@@ -1,9 +1,9 @@
 import {describe, expect, test} from "bun:test";
-import {decodeBlock, decodeSample, FLAG_END} from "../src/spu/adpcm";
-import {ATTACK, DECAY, Envelope, OFF, RELEASE, SUSTAIN} from "../src/spu/envelope";
-import {GAUSS} from "../src/spu/gauss";
-import {Reverb} from "../src/spu/reverb";
-import {Voice} from "../src/spu/voice";
+import {decodeBlock, decodeSample, FLAG_END} from "@psx/spu/adpcm";
+import {ATTACK, DECAY, Envelope, OFF, RELEASE, SUSTAIN} from "@psx/spu/envelope";
+import {GAUSS} from "@psx/spu/gauss";
+import {Reverb} from "@psx/spu/reverb";
+import {Voice} from "@psx/spu/voice";
 import {encodeAdpcm, sine} from "./fixtures";
 
 describe("adpcm", () => {

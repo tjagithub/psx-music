@@ -1,4 +1,4 @@
-import {LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_RATE, LFO_SLIDE} from "../formats/seq";
+import {LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_RATE, LFO_SLIDE} from "@psx/formats/seq";
 
 // Square AKAO driver LFOs (vibrato, tremolo, auto-pan), from our analysis of the FF7 and Parasite Eve drivers.
 // The wave steps every `rate` driver ticks; the delay and depth slides count song ticks.

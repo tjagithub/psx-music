@@ -1,6 +1,6 @@
 // Square's Parasite Eve 2 music: "hMPK" banks, each followed by its song as a Standard MIDI File
 // with driver extensions. Worked out from the game data; no public reference.
-import {u16, u32} from "./bytes";
+import {u16, u32} from "@psx/disc/bytes";
 import type {DriverBank} from "./fft";
 import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
 import {flatten, type Track, type TrackOut} from "./tracks";

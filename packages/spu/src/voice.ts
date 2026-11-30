@@ -1,4 +1,4 @@
-import type {Program, Tone} from "../formats/vab";
+import type {Program, Tone} from "@psx/formats/vab";
 import {decodeBlock, FLAG_END, FLAG_REPEAT, FLAG_START} from "./adpcm";
 import {Envelope, OFF, RELEASE} from "./envelope";
 import {GAUSS} from "./gauss";

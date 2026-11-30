@@ -1,6 +1,6 @@
 // Konami (KCET) "SDSQ" sound blocks with KDT1 sequences, as in Vandal Hearts 2. Event rules follow
 // VGMTrans KonamiPS1Seq (zlib) and the game's driver (SLES_024.69, track reader at 0x800ebe60).
-import {u16, u32} from "./bytes";
+import {u16, u32} from "@psx/disc/bytes";
 import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
 import {flatten, type Track, type TrackOut} from "./tracks";
 

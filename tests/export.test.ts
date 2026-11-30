@@ -10,8 +10,8 @@ import {
   PROGRAM,
   type SeqEvent,
   type Sequence,
-} from "../src/formats/seq";
-import {makeTone} from "../src/formats/vab";
+} from "@psx/formats/seq";
+import {makeTone} from "@psx/formats/vab";
 import type {Bank} from "../src/player/types";
 import {encodeAdpcm, sine} from "./fixtures";
 

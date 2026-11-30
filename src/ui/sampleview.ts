@@ -1,5 +1,5 @@
-import {decodeSample} from "../spu/adpcm";
-import {Envelope, OFF, SUSTAIN} from "../spu/envelope";
+import {decodeSample} from "@psx/spu/adpcm";
+import {Envelope, OFF, SUSTAIN} from "@psx/spu/envelope";
 import {fit, fmtBytes, h} from "./dom";
 
 export interface SampleInfo {

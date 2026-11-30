@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {parseAkaoSeq} from "../src/formats/akao";
-import {akaoBank, parseAkaoSet} from "../src/formats/akao-set";
-import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "../src/formats/seq";
+import {parseAkaoSeq} from "@psx/formats/akao";
+import {akaoBank, parseAkaoSet} from "@psx/formats/akao-set";
+import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {playedKeys, songBank, usedPrograms} from "../src/player/song-bank";
 import {align} from "../src/scan/akao-scan";

@@ -1,4 +1,4 @@
-import {END, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "../formats/seq";
+import {END, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
 import {SeqCursor} from "./cursor";
 import {type Meter, meterOf} from "./meter";
 

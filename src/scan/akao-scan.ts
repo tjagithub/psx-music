@@ -1,7 +1,7 @@
-import {parseAkaoSeq} from "../formats/akao";
-import {type AkaoSet, akaoBank, parseAkaoSet} from "../formats/akao-set";
-import {u16, u32} from "../formats/bytes";
-import {NOTE_ON, PROGRAM, type Sequence} from "../formats/seq";
+import {parseAkaoSeq} from "@psx/formats/akao";
+import {type AkaoSet, akaoBank, parseAkaoSet} from "@psx/formats/akao-set";
+import {u16, u32} from "@psx/disc/bytes";
+import {NOTE_ON, PROGRAM, type Sequence} from "@psx/formats/seq";
 import type {FoundSeq, Place, ScanCtx, ScanResult} from "./types";
 import type {Source} from "./sources";
 

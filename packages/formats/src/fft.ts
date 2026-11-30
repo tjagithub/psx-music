@@ -1,6 +1,6 @@
 // Final Fantasy Tactics sound driver: "smds" sequences and "wds"/"dwds" sample sets.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/FFT.
-import {ascii, u16, u32} from "./bytes";
+import {ascii, u16, u32} from "@psx/disc/bytes";
 import {ADSR, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
 import {flatten, type Track, type TrackOut} from "./tracks";
 import {adsrRegs, makeTone, type Program, sampleSpans} from "./vab";

@@ -1,5 +1,5 @@
-import type {Sequence} from "../formats/seq";
-import type {Program} from "../formats/vab";
+import type {Sequence} from "@psx/formats/seq";
+import type {Program} from "@psx/formats/vab";
 
 /** A sound bank ready for playback: programs plus the VB sample memory. */
 export interface Bank {

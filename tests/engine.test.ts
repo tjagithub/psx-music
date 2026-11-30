@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {parseSeq} from "../src/formats/seq";
-import {parseVh} from "../src/formats/vab";
+import {parseSeq} from "@psx/formats/seq";
+import {parseVh} from "@psx/formats/vab";
 import {renderSong} from "../src/export/render";
 import {Engine} from "../src/player/engine";
 import {buildTimeline} from "../src/player/timeline";

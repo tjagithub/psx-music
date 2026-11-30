@@ -1,15 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {
-  END,
-  LOOP_END,
-  LOOP_START,
-  NOP,
-  NOTE_OFF,
-  NOTE_ON,
-  parseSeq,
-  TEMPO,
-} from "../src/formats/seq";
-import {parseVh} from "../src/formats/vab";
+import {END, LOOP_END, LOOP_START, NOP, NOTE_OFF, NOTE_ON, parseSeq, TEMPO} from "@psx/formats/seq";
+import {parseVh} from "@psx/formats/vab";
 import {seqToMidi} from "../src/export/midi";
 import {encodeAdpcm, makeSeq, makeVab, sine} from "./fixtures";
 

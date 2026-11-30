@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {parseSdsq} from "../src/formats/kdt";
+import {parseSdsq} from "@psx/formats/kdt";
 import {kdtTitle, parseTitles} from "../src/scan/titles";
-import {CC, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "../src/formats/seq";
+import {CC, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {scanFile} from "../src/scan/files";
 import {encodeAdpcm, makeVab, sine} from "./fixtures";

@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {entryAt, parseLvlIndex} from "../src/formats/lvl";
+import {entryAt, parseLvlIndex} from "@psx/disc/lvl";
 import {type BankCand, pairAll, type SongCand} from "../src/library/pairing";
 import {roleOf} from "../src/library/role";
 

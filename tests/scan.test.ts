@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {listIso} from "../src/formats/iso9660";
+import {listIso} from "@psx/disc/iso9660";
 import {type BankCand, pairAll, type SongCand} from "../src/library/pairing";
 import {scanFile} from "../src/scan/files";
 import {openDisc} from "../src/scan/sources";

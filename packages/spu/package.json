@@ -1,0 +1,14 @@
+{
+  "name": "@psx/spu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Emulates the PlayStation sound chip: ADPCM voices, envelopes and reverb.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@psx/formats": "workspace:*"
+  }
+}

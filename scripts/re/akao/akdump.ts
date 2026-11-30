@@ -1,6 +1,6 @@
 import {scanFile} from "../../../src/scan/files";
 import {Library} from "../../../src/library/library";
-import {LFO, NOTE_ON, PROGRAM, TEMPO} from "../../../src/formats/seq";
+import {LFO, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 // Dumps a song's LFO events with times and channels: bun akdump.ts DISC LABEL-REGEX [maxSec]
 const f = Bun.file(process.argv[2]) as unknown as File;
 Object.defineProperty(f, "name", {value: "disc.bin"});

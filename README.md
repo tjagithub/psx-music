@@ -67,11 +67,12 @@ bun run demo       # writes demo.bin, a tiny synthetic disc to try the app with
 bun scripts/probe.ts FILE... [--render N]   # lists what a scan finds and the pairing; renders song N headless
 ```
 
-The code is laid out as:
+The code is laid out as Bun workspaces. Each package only imports the ones listed above it, and `bun run lint:deps` enforces that:
 
-- `src/formats` — VAB, SEQ/SEP, VAG, PSF, ISO9660 and FFT parsers; `tracks.ts` merges per-track driver streams into one sequence
+- `packages/disc` (`@psx/disc`) — byte helpers, ISO9660, CHD (LZMA, FLAC, CD ECC), PSF, LZS, Oddworld LVL, CD-ROM XA
+- `packages/formats` (`@psx/formats`) — SEQ/SEP, VAB, VAG and driver formats (FFT, AKAO, KDT1, hMPK, SShd); `tracks.ts` merges per-track driver streams into one sequence
+- `packages/spu` (`@psx/spu`) — ADPCM, envelope, voice, reverb, mixer
 - `src/library` — naming and song ↔ bank pairing
-- `src/spu` — ADPCM, envelope, voice, reverb, mixer
 - `src/player` — sequencer, transport engine (pure TS, runs in the AudioWorklet and in tests), timeline
 - `src/scan` — disc/file scanning (Web Worker)
 - `src/ui` — canvas visualizers and panels

@@ -1,6 +1,6 @@
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
 import {fits} from "../library/pairing";
-import {REVERB_PRESETS} from "../spu/presets";
+import {REVERB_PRESETS} from "@psx/spu/presets";
 import {fmtTime, h} from "./dom";
 import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";

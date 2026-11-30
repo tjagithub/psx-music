@@ -1,4 +1,4 @@
-import type {Sequence} from "../formats/seq";
+import type {Sequence} from "@psx/formats/seq";
 import type {Bank, Options} from "../player/types";
 import {renderSong} from "./render";
 import {encodeRender, type ExportFormat, type WavInfo} from "./wav";

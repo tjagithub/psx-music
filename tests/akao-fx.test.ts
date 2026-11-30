@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {parseAkaoSeq} from "../src/formats/akao";
-import {parseVh} from "../src/formats/vab";
+import {parseAkaoSeq} from "@psx/formats/akao";
+import {parseVh} from "@psx/formats/vab";
 import {
   END,
   GLIDE,
@@ -19,7 +19,7 @@ import {
   type SeqEvent,
   type Sequence,
   SLUR,
-} from "../src/formats/seq";
+} from "@psx/formats/seq";
 import {freshLfo, lfoEvent, panSwing, tremolo, WAVES} from "../src/player/driver-lfo";
 import {Engine} from "../src/player/engine";
 import type {Bank} from "../src/player/types";

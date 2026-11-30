@@ -1,6 +1,6 @@
 // Sony first-party sound driver used by Ape Escape and others: "SShd" instrument banks
 // and "SSsq" MIDI-like sequences. Worked out from the game data; no public reference.
-import {u16, u32} from "./bytes";
+import {u16, u32} from "@psx/disc/bytes";
 import type {DriverBank} from "./fft";
 import {
   BEND,

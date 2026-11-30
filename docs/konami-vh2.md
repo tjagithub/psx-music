@@ -1,6 +1,6 @@
 # Konami KCET sound (Vandal Hearts 2)
 
-Vandal Hearts 2 keeps its music and sound effects in `SD_BULK.BIN`. This page records the layout and the driver rules the parser (`src/formats/kdt.ts`) follows. The event rules start from VGMTrans `KonamiPS1Seq` (zlib). The details below come from the game's driver in `SLES_024.69`.
+Vandal Hearts 2 keeps its music and sound effects in `SD_BULK.BIN`. This page records the layout and the driver rules the parser (`packages/formats/src/kdt.ts`) follows. The event rules start from VGMTrans `KonamiPS1Seq` (zlib). The details below come from the game's driver in `SLES_024.69`.
 
 ## Files
 

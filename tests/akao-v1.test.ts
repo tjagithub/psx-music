@@ -1,16 +1,8 @@
 import {describe, expect, test} from "bun:test";
-import {parseAkaoSeq} from "../src/formats/akao";
-import {akaoBank, parseInstrSet} from "../src/formats/akao-set";
-import {isLzs, unLzs} from "../src/formats/lzs";
-import {
-  ADSR,
-  LOOP_END,
-  LOOP_START,
-  NOTE_ON,
-  PROGRAM,
-  type Sequence,
-  TEMPO,
-} from "../src/formats/seq";
+import {parseAkaoSeq} from "@psx/formats/akao";
+import {akaoBank, parseInstrSet} from "@psx/formats/akao-set";
+import {isLzs, unLzs} from "@psx/disc/lzs";
+import {ADSR, LOOP_END, LOOP_START, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
 import {scanPackedAkao} from "../src/scan/akao-packed";
 import {finishAkao, fitsOverlay} from "../src/scan/akao-scan";
 import type {ScanResult} from "../src/scan/scanner";
