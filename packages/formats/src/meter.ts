@@ -1,4 +1,4 @@
-import {NOTE_ON, type Sequence, TEMPO} from "@psx/formats/seq";
+import {NOTE_ON, type Sequence, TEMPO} from "./seq";
 
 /** Bars for the ruler, in ticks: beat length, beats per bar, and the tick of a downbeat. */
 export interface Meter {

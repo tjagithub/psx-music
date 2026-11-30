@@ -1,6 +1,6 @@
 // Export every CD audio track of an image to 16-bit stereo WAV: OUTDIR/Track NN.wav. Usage: bun scripts/samples/cdda-export.ts IMAGE OUTDIR
-import {openDisc} from "../../src/scan/sources";
-import {chdTracks, readPcm} from "../../src/scan/cdda";
+import {openDisc} from "@psx/scan/sources";
+import {chdTracks, readPcm} from "@psx/scan/cdda";
 
 const [p, outDir] = process.argv.slice(2);
 const f = new File([Bun.file(p)], p.split("/").pop()!);

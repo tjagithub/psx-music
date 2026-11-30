@@ -1,5 +1,5 @@
 // Scans the PE2 image with the app, lists songs and their banks, and renders a few seconds of some songs for peak levels. Usage: bun lib.ts IMAGE [SONG...]
-import {scanFile} from "/Volumes/dock/projects/psx-music/src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "/Volumes/dock/projects/psx-music/src/library/library";
 import {Engine} from "/Volumes/dock/projects/psx-music/src/player/engine";
 const r = await scanFile(new File([Bun.file(process.argv[2])], "pe2.bin"), [], () => {});

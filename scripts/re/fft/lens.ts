@@ -1,5 +1,5 @@
 // Per-track loop start and loop length of an FFT song under different opcode argument counts. Usage: bun lens.ts IMAGE SMD OP=N...
-import {openDisc} from "/Volumes/dock/projects/psx-music/src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {listIso} from "@psx/disc/iso9660";
 import {ARGS, FftTrack} from "./fftcopy";
 const disc = (await openDisc(Bun.file(process.argv[2])))!;

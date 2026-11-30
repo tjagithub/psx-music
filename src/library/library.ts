@@ -1,8 +1,8 @@
 import {hex} from "@psx/disc/bytes";
-import {buildTimeline, type Timeline} from "../player/timeline";
+import {buildTimeline, type Timeline} from "@psx/formats/timeline";
 import type {Bank} from "../player/types";
-import type {FoundTrack} from "../scan/cdda";
-import type {Found, FoundBank, FoundSeq, FoundVag, ScanResult} from "../scan/scanner";
+import type {FoundTrack} from "@psx/scan/cdda";
+import type {Found, FoundBank, FoundSeq, FoundVag, ScanResult} from "@psx/scan/scanner";
 import {bankHash, mergeDuplicates, seqHash} from "./dedupe";
 import {pairAll} from "./pairing";
 import {type Role, roleOf} from "./role";

@@ -1,4 +1,4 @@
-import {scanFile} from "../../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {LFO, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 // Dumps a song's LFO events with times and channels: bun akdump.ts DISC LABEL-REGEX [maxSec]

@@ -6,7 +6,7 @@ Worked out from the PAL discs (`SLES_013.70` on disc 1) with the scripts in `scr
 
 - Sector 0 is a table: a u32 count (4 on each disc), then a u32 id and a u32 sector offset in the file for each movie.
 - A movie starts with a 0x0160/0x0001 header sector (the last movie of disc 2 has none), then STR video frames (0x0160/0x8001) with an XA sector every 8 sectors.
-- All movies use file 1, channel 1, and no sector has the end-of-file flag. The scan ends a stream where the video frames count from 1 again (`src/scan/xa-scan.ts`).
+- All movies use file 1, channel 1, and no sector has the end-of-file flag. The scan ends a stream where the video frames count from 1 again (`packages/scan/src/xa-scan.ts`).
 
 ## Voice and cutscene audio: `MGS/VOX.DAT` and `MGS/DEMO.DAT`
 

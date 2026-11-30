@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {scanFile} from "../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {encodeAdpcm, makeSeq, makeVab, sine} from "./fixtures";
 
 const vags = [

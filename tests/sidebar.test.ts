@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import type {BankEntry, SongEntry, SourceEntry, TrackEntry} from "../src/library/library";
-import {bootSerial} from "../src/scan/system-cnf";
+import {bootSerial} from "@psx/scan/system-cnf";
 import {buildTree, songsIn} from "../src/ui/library-tree";
 
 let id = 1;

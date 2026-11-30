@@ -1,8 +1,8 @@
 import {describe, expect, test} from "bun:test";
 import {listIso} from "@psx/disc/iso9660";
 import {type BankCand, pairAll, type SongCand} from "../src/library/pairing";
-import {scanFile} from "../src/scan/files";
-import {openDisc} from "../src/scan/sources";
+import {scanFile} from "@psx/scan/files";
+import {openDisc} from "@psx/scan/sources";
 import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "./fixtures";
 
 const sample = encodeAdpcm(sine(28 * 200, 56), true);

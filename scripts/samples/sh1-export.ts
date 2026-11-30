@@ -1,8 +1,8 @@
 // Export Silent Hill 1's SND/*.VAB samples as WAV named like Nisto's list (A2_00000 = VAB sample 1), nominal 44.1 kHz.
 // Usage: bun scripts/samples/sh1-export.ts IMAGE OUTDIR
 import {listIso} from "@psx/disc/iso9660";
-import {scanFile} from "../../src/scan/files";
-import {openDisc} from "../../src/scan/sources";
+import {scanFile} from "@psx/scan/files";
+import {openDisc} from "@psx/scan/sources";
 import {decodeSample} from "@psx/spu/adpcm";
 
 interface Entry {

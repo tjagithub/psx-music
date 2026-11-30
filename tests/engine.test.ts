@@ -3,7 +3,7 @@ import {parseSeq} from "@psx/formats/seq";
 import {parseVh} from "@psx/formats/vab";
 import {renderSong} from "../src/export/render";
 import {Engine} from "../src/player/engine";
-import {buildTimeline} from "../src/player/timeline";
+import {buildTimeline} from "@psx/formats/timeline";
 import type {Bank} from "../src/player/types";
 import {encodeAdpcm, makeSeq, makeVab, sine} from "./fixtures";
 

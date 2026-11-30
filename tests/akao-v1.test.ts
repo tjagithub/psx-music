@@ -3,10 +3,10 @@ import {parseAkaoSeq} from "@psx/formats/akao";
 import {akaoBank, parseInstrSet} from "@psx/formats/akao-set";
 import {isLzs, unLzs} from "@psx/disc/lzs";
 import {ADSR, LOOP_END, LOOP_START, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
-import {scanPackedAkao} from "../src/scan/akao-packed";
-import {finishAkao, fitsOverlay} from "../src/scan/akao-scan";
-import type {ScanResult} from "../src/scan/scanner";
-import {memorySource} from "../src/scan/sources";
+import {scanPackedAkao} from "@psx/scan/akao-packed";
+import {finishAkao, fitsOverlay} from "@psx/scan/akao-scan";
+import type {ScanResult} from "@psx/scan/scanner";
+import {memorySource} from "@psx/scan/sources";
 
 function le(d: number[], v: number, n = 4): void {
   for (let i = 0; i < n; i++) d.push((v >>> (8 * i)) & 0xff);

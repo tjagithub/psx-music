@@ -1,8 +1,8 @@
 import {describe, expect, test} from "bun:test";
-import {Chd, useHunkPool} from "../src/scan/chd";
-import {hunkPool} from "../src/scan/chd-pool";
-import {scanFile} from "../src/scan/files";
-import {openDisc} from "../src/scan/sources";
+import {Chd, useHunkPool} from "@psx/scan/chd";
+import {hunkPool} from "@psx/scan/chd-pool";
+import {scanFile} from "@psx/scan/files";
+import {openDisc} from "@psx/scan/sources";
 import {CHD_FIXTURE, chdTracks} from "./chd-fixture";
 
 // If chdTracks() changes, rebuild the fixture: bun scripts/make-chd-fixture.ts DIR

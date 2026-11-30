@@ -1,0 +1,15 @@
+{
+  "name": "@psx/scan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds PlayStation music in disc images, PSF rips and loose files.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@psx/disc": "workspace:*",
+    "@psx/formats": "workspace:*"
+  }
+}

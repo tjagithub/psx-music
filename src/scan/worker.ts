@@ -1,11 +1,11 @@
-import {cueTracks, type FoundTrack, readPcm} from "./cdda";
-import {guessTracks} from "./cd-guess";
-import {readXa} from "./xa-scan";
-import {useHunkPool} from "./chd";
-import {hunkPool} from "./chd-pool";
+import {cueTracks, type FoundTrack, readPcm} from "@psx/scan/cdda";
+import {guessTracks} from "@psx/scan/cd-guess";
+import {readXa} from "@psx/scan/xa-scan";
+import {useHunkPool} from "@psx/scan/chd";
+import {hunkPool} from "@psx/scan/chd-pool";
 import ChdWorker from "./chd-worker.ts?worker";
-import {scanFile} from "./files";
-import type {FoundBank, FoundSeq, FoundVag} from "./scanner";
+import {scanFile} from "@psx/scan/files";
+import type {FoundBank, FoundSeq, FoundVag} from "@psx/scan/scanner";
 
 export type ScanRequest = {t: "scan"; files: File[]} | {t: "pcm"; id: number; track: FoundTrack};
 export type ScanReply =

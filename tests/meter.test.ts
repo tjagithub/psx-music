@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence} from "@psx/formats/seq";
-import {meterOf} from "../src/player/meter";
+import {meterOf} from "@psx/formats/meter";
 
 /**
  * A song with a bass note on every bar's first beat and a melody note on every beat; lead = ticks

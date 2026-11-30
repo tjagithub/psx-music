@@ -1,4 +1,4 @@
-import {openDisc} from "../../../src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {u32} from "@psx/disc/bytes";
 // Dumps named files from the disc's directory records. Usage: bun extract.ts BIN OUTDIR NAME...
 const disc = await openDisc(Bun.file(process.argv[2]));

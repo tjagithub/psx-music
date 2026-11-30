@@ -1,5 +1,5 @@
 // Akai S1000/S3000 CD-ROM reader: partitions -> volumes -> files, and S1000 sample headers.
-import type {Source} from "../../src/scan/sources";
+import type {Source} from "@psx/scan/sources";
 
 export const BLOCK = 8192;
 const CH = "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ#+-.";

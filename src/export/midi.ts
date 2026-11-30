@@ -10,7 +10,7 @@ import {
   type Sequence,
   TEMPO,
 } from "@psx/formats/seq";
-import {SeqCursor} from "../player/cursor";
+import {SeqCursor} from "@psx/formats/cursor";
 import type {Bank} from "../player/types";
 
 export interface MidiOptions {

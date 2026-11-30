@@ -1,5 +1,5 @@
-import type {Meter} from "../player/meter";
-import type {Timeline} from "../player/timeline";
+import type {Meter} from "@psx/formats/meter";
+import type {Timeline} from "@psx/formats/timeline";
 import {chColor, fit, h, isBlack, noteName} from "./dom";
 
 const GUTTER = 34;

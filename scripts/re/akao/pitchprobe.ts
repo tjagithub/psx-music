@@ -1,4 +1,4 @@
-import {scanFile} from "../../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {Engine} from "../../../src/player/engine";
 // Samples the SPU pitch of a channel's voices while a song renders: bun pitchprobe.ts DISC LABEL CH FROM TO

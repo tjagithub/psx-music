@@ -1,4 +1,4 @@
-import {scanFile} from "../../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {Engine} from "../../../src/player/engine";
 import {NOTE_ON, SLUR, LFO} from "@psx/formats/seq";

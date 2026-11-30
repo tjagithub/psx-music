@@ -1,4 +1,4 @@
-import {LOOP_END, LOOP_START, type SeqEvent, type Sequence} from "@psx/formats/seq";
+import {LOOP_END, LOOP_START, type SeqEvent, type Sequence} from "./seq";
 
 /** Walks a sequence's events, following libsnd loop markers. */
 export class SeqCursor {

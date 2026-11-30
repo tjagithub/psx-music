@@ -1,5 +1,5 @@
 // Plays a song headless and counts voices that ran vibrato. Usage: bun vib.ts FILE SONG
-import {scanFile} from "../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../src/library/library";
 import {Engine} from "../../src/player/engine";
 const f = new File([Bun.file(process.argv[2])], "x.bin");

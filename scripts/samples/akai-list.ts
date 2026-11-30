@@ -1,5 +1,5 @@
 // List an Akai CD's partitions, volumes and file types. Usage: bun scripts/samples/akai-list.ts IMAGE
-import {openDisc} from "../../src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {files, partitions} from "./akai";
 const p = process.argv[2];
 const disc = await openDisc(new File([Bun.file(p)], p.split("/").pop()!));

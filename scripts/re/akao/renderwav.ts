@@ -1,4 +1,4 @@
-import {scanFile} from "../../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {Engine} from "../../../src/player/engine";
 // Renders FROM..TO seconds of a song to a 16-bit WAV: bun renderwav.ts DISC LABEL FROM TO OUT

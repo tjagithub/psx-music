@@ -7,6 +7,7 @@
       "dependencies": {
         "@psx/disc": "workspace:*",
         "@psx/formats": "workspace:*",
+        "@psx/scan": "workspace:*",
         "@psx/spu": "workspace:*",
       },
       "devDependencies": {
@@ -29,6 +30,14 @@
       "version": "0.1.0",
       "dependencies": {
         "@psx/disc": "workspace:*",
+      },
+    },
+    "packages/scan": {
+      "name": "@psx/scan",
+      "version": "0.1.0",
+      "dependencies": {
+        "@psx/disc": "workspace:*",
+        "@psx/formats": "workspace:*",
       },
     },
     "packages/spu": {
@@ -129,6 +138,8 @@
     "@psx/disc": ["@psx/disc@workspace:packages/disc"],
 
     "@psx/formats": ["@psx/formats@workspace:packages/formats"],
+
+    "@psx/scan": ["@psx/scan@workspace:packages/scan"],
 
     "@psx/spu": ["@psx/spu@workspace:packages/spu"],
 

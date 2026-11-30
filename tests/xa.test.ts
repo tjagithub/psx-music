@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {XaDecoder, xaFormat, xaSamples} from "@psx/disc/xa";
-import {findXa, readXa} from "../src/scan/xa-scan";
+import {findXa, readXa} from "@psx/scan/xa-scan";
 
 const RAW = 2352;
 

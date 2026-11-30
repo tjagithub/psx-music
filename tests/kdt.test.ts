@@ -1,9 +1,9 @@
 import {describe, expect, test} from "bun:test";
 import {parseSdsq} from "@psx/formats/kdt";
-import {kdtTitle, parseTitles} from "../src/scan/titles";
+import {kdtTitle, parseTitles} from "@psx/scan/titles";
 import {CC, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
-import {scanFile} from "../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {encodeAdpcm, makeVab, sine} from "./fixtures";
 
 function le(d: number[], v: number, n = 4): void {

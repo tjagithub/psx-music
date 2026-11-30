@@ -1,6 +1,6 @@
 import {listIso} from "@psx/disc/iso9660";
-import {openDisc} from "../../../src/scan/sources";
-import {findXa} from "../../../src/scan/xa-scan";
+import {openDisc} from "@psx/scan/sources";
+import {findXa} from "@psx/scan/xa-scan";
 // Lists a disc's files, what findXa finds, and a census of every Form 2 sector by file: bun xaprobe.ts DISC
 const b = Bun.file(process.argv[2]);
 const disc = (await openDisc(b))!;

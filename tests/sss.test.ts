@@ -4,7 +4,7 @@ import {parseSShd, parseSSsq} from "@psx/formats/sss";
 import {Library} from "../src/library/library";
 import {Sequencer} from "../src/player/sequencer";
 import {Spu} from "@psx/spu/spu";
-import {scanFile} from "../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {encodeAdpcm, sine} from "./fixtures";
 
 const s1 = encodeAdpcm(sine(28 * 200, 56));

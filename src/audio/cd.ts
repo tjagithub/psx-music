@@ -1,4 +1,4 @@
-import {CD_RATE} from "../scan/cdda";
+import {CD_RATE} from "@psx/scan/cdda";
 
 /** A 44-byte WAV header for 16-bit stereo PCM. */
 export function wavHeader(bytes: number, rate = CD_RATE): Uint8Array {

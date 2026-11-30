@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {cueTracks, parseCue, readPcm, SECTOR} from "../src/scan/cdda";
-import {guessTracks} from "../src/scan/cd-guess";
-import {scanFile} from "../src/scan/files";
+import {cueTracks, parseCue, readPcm, SECTOR} from "@psx/scan/cdda";
+import {guessTracks} from "@psx/scan/cd-guess";
+import {scanFile} from "@psx/scan/files";
 import {chdTracks as chdFixture} from "./chd-fixture";
 
 const sized = (name: string, sectors: number, fill = 0) =>

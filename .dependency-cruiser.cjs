@@ -21,6 +21,12 @@ module.exports = {
       to: {path: "^(src|packages)/", pathNot: "^packages/(spu|formats|disc)/"},
     },
     {
+      name: "scan-on-packages-only",
+      severity: "error",
+      from: {path: "^packages/scan/"},
+      to: {path: "^(src|packages)/", pathNot: "^packages/(scan|formats|disc)/"},
+    },
+    {
       name: "packages-by-name",
       comment: "Reach another package as @psx/<name>/…, never by a relative path.",
       severity: "error",

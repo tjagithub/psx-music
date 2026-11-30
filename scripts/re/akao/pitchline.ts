@@ -1,4 +1,4 @@
-import {scanFile} from "../../../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
 import {Engine} from "../../../src/player/engine";
 // Pitch of a channel's newest keyed voice every STEP s: bun pitchline.ts DISC LABEL CH FROM TO STEP

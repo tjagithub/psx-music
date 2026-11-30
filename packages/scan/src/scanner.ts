@@ -8,7 +8,7 @@ import {parseSShd, parseSSsq} from "@psx/formats/sss";
 import {CC, END, parseSeq, type Sequence} from "@psx/formats/seq";
 import {parseVagHeader} from "@psx/formats/vag";
 import {parseVh, vbFit, vhSize} from "@psx/formats/vab";
-import {buildTimeline} from "../player/timeline";
+import {buildTimeline} from "@psx/formats/timeline";
 import type {Source} from "./sources";
 import {kdtTitle} from "./titles";
 import {endFit, VbIndex} from "./vb-search";

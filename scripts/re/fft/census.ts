@@ -1,5 +1,5 @@
 // Census of FFT smds songs: percussion mode use, drum tables, notes before any program, bank selects. Usage: bun census.ts IMAGE
-import {openDisc} from "/Volumes/dock/projects/psx-music/src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {listIso} from "@psx/disc/iso9660";
 const disc = (await openDisc(Bun.file(process.argv[2])))!;
 const files = await listIso((o: number, n: number) => disc.src.read(o, n));

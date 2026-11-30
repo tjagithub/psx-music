@@ -1,6 +1,6 @@
 import {CdPlayer, wavBlob} from "../audio/cd";
 import type {TrackEntry} from "../library/library";
-import {SECTOR} from "../scan/cdda";
+import {SECTOR} from "@psx/scan/cdda";
 import type {ScanReply} from "../scan/worker";
 import {Waveform} from "./waveform";
 

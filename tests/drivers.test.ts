@@ -3,7 +3,7 @@ import {parseSmds, parseWds} from "@psx/formats/fft";
 import {LOOP_END, LOOP_START, NOTE_ON} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {overrideAdsr} from "../src/player/sequencer";
-import {scanFile} from "../src/scan/files";
+import {scanFile} from "@psx/scan/files";
 import {encodeAdpcm, makeVab, sine} from "./fixtures";
 
 const file = (d: Uint8Array, name: string) => new File([d as BlobPart], name);

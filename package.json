@@ -20,6 +20,7 @@
   "dependencies": {
     "@psx/disc": "workspace:*",
     "@psx/formats": "workspace:*",
+    "@psx/scan": "workspace:*",
     "@psx/spu": "workspace:*"
   },
   "devDependencies": {

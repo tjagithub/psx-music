@@ -1,15 +1,5 @@
-import {decodeHunk} from "./chd";
-
-export interface HunkJob {
-  id: number;
-  codec: string;
-  src: Uint8Array;
-}
-export interface HunkBatch {
-  size: number;
-  jobs: HunkJob[];
-}
-export type HunkReply = {id: number; data?: Uint8Array; error?: string};
+import {decodeHunk} from "@psx/scan/chd";
+import type {HunkBatch, HunkReply} from "@psx/scan/chd-pool";
 
 const post = (m: HunkReply[], t: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(m, t);

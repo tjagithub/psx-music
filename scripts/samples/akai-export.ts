@@ -1,5 +1,5 @@
 // Export every sample on an Akai S1000 CD to 16-bit mono WAV: OUTDIR/<part>-<volume>/<name>.wav. Usage: bun scripts/samples/akai-export.ts IMAGE OUTDIR
-import {openDisc} from "../../src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {files, partitions, readFile} from "./akai";
 
 const HEADER = 150;

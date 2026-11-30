@@ -1,5 +1,5 @@
 // Prints the first bytes of given tracks and decodes program 0 of the WAVESET bank to check its shape. Usage: bun early.ts IMAGE
-import {openDisc} from "/Volumes/dock/projects/psx-music/src/scan/sources";
+import {openDisc} from "@psx/scan/sources";
 import {listIso} from "@psx/disc/iso9660";
 import {parseWds} from "@psx/formats/fft";
 import {decodeSample} from "@psx/spu/adpcm";

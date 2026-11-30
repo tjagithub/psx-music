@@ -1,5 +1,15 @@
 import type {HunkPool} from "./chd";
-import type {HunkBatch, HunkJob, HunkReply} from "./chd-worker";
+
+export interface HunkJob {
+  id: number;
+  codec: string;
+  src: Uint8Array;
+}
+export interface HunkBatch {
+  size: number;
+  jobs: HunkJob[];
+}
+export type HunkReply = {id: number; data?: Uint8Array; error?: string};
 
 interface Slot {
   w: Worker;
