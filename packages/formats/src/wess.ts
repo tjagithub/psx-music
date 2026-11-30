@@ -37,6 +37,7 @@ interface TrackInfo {
   patch: number;
   vol: number;
   pan: number;
+  reverb: number;
   ppq: number;
   bpm: number;
   labels: number[];
@@ -68,6 +69,7 @@ class WessTrack implements Track {
       out.emit(PROGRAM, this.t.patch);
       out.emit(CC, 7, this.t.vol);
       out.emit(CC, 10, this.t.pan);
+      out.emit(CC, 91, this.t.reverb ? 127 : 0);
     }
     if (!this.noDelta) {
       let v = 0;
@@ -92,7 +94,8 @@ class WessTrack implements Track {
     else if (op === VOL) out.emit(CC, 7, d[a]);
     else if (op === PAN) out.emit(CC, 10, d[a]);
     else if (op === PEDAL) out.emit(CC, 64, d[a]);
-    else if (op === REVERB) out.emit(CC, 91, d[a]);
+    // The driver switches a voice's reverb on for any nonzero level (PsyDoom psxcmd.cpp).
+    else if (op === REVERB) out.emit(CC, 91, d[a] ? 127 : 0);
     else if (op === CHORUS) out.emit(CC, 93, d[a]);
     else if (op === JUMP) this.jump(u16(d, a));
     else if (op === END) this.done = true;
@@ -132,6 +135,7 @@ function parseSeq(
       patch: u16(d, p + 6),
       vol: d[p + 10],
       pan: d[p + 11],
+      reverb: d[p + 5],
       ppq: u16(d, p + 14),
       bpm: u16(d, p + 16),
       labels: Array.from({length: labels}, (_, k) => u32(d, p + 24 + k * 4)),
@@ -162,11 +166,12 @@ export function parseWmd(d: Uint8Array, o = 0): WessModule | null {
     const tones = [];
     for (let k = first; k < first + count && k < n(12); k++) {
       const m = mOff + k * 16;
-      // priority, reverb flag, volume, pan, root key, fine tune, key range, bend range, sample, ADSR
+      // priority, reverb (unused: tracks set it), volume, pan, root key, fine tune, key range, bend
+      // range, sample, ADSR
       tones.push(
         makeTone({
           prior: d[m],
-          mode: d[m + 1] & 0x80 ? 4 : 0,
+          mode: 0,
           vol: d[m + 2],
           pan: d[m + 3],
           center: d[m + 4],

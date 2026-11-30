@@ -9,8 +9,8 @@ function le(d: number[], v: number, n = 4): void {
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
 
 /** One track: 24-byte header (patch 0, volume 100, 192 ppq, 120 BPM), labels, then events. */
-function track(labels: number[], data: number[]): number[] {
-  const t = [1, 24, 0x80, 0, 1, 0x28];
+function track(labels: number[], data: number[], reverb = 0x28): number[] {
+  const t = [1, 24, 0x80, 0, 1, reverb];
   le(t, 0, 2);
   le(t, 0, 2);
   t.push(100, 64, 0, 0);
@@ -27,7 +27,7 @@ const song = track(
   [1],
   [0, 0x23, 0, 0x11, 60, 100, 0, 0x09, 0x00, 0x10, 0xa4, 0x00, 0x12, 60, 0, 0x20, 0, 0, 0, 0x22],
 );
-const sfx = track([], [0, 0x11, 64, 127, 0x10, 0x12, 64, 0, 0x22]);
+const sfx = track([], [0, 0x11, 64, 127, 0x10, 0x12, 64, 0, 0x22], 0);
 
 function wmd(): Uint8Array<ArrayBuffer> {
   const d = [...ascii("SPSX")];
@@ -64,7 +64,7 @@ describe("Williams WESS (.WMD + .LCD)", () => {
     expect(m.sampleSizes).toEqual([32]);
     expect(m.programs[0]!.tones[0]).toMatchObject({
       center: 60,
-      mode: 4,
+      mode: 0,
       vol: 100,
       vag: 1,
       pbmax: 2,
@@ -85,6 +85,8 @@ describe("Williams WESS (.WMD + .LCD)", () => {
     expect(at(LOOP_START).t).toBe(0);
     expect(at(LOOP_END).t).toBe(4608);
     expect(60e6 / s.seq.tempo).toBe(120);
+    const rev = (q: typeof s) => q.seq.events.find((e) => e.kind === CC && e.a === 91)?.b;
+    expect([rev(s), rev(fx)]).toEqual([127, 0]);
   });
 
   test("an .LCD only fits the module whose sample sizes it matches", () => {

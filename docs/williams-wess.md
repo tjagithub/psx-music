@@ -8,25 +8,25 @@ from the Essential PlayStation demo discs #2 (MK3), #3 (PSX Doom) and #7 (Robotr
 
 All values little-endian.
 
-| Offset | Size | Field |
-|---|---|---|
-| 0x00 | 4 | "SPSX" |
-| 0x04 | 4 | version, 1 |
-| 0x08 | 2 | sequence count |
-| 0x0a | 1 | patch groups, 1 (the SPU driver) |
-| 0x0b | 5 | work-area counts (0x1a 0x19 2 2 2 in all three games) |
-| 0x10 | 4 | group load flags (15) |
-| 0x14 | 2 | driver id 1, voice limit 24 |
-| 0x18 | 2+2 | patch count, patch size (4) |
-| 0x1c | 2+2 | key-map count, key-map size (16) |
-| 0x20 | 2+2 | sample count, sample-entry size (12) |
-| 0x24 | 2+2 | drum-map count, drum-map size |
-| 0x28 | 4 | extra data size |
+| Offset | Size | Field                                                 |
+| ------ | ---- | ----------------------------------------------------- |
+| 0x00   | 4    | "SPSX"                                                |
+| 0x04   | 4    | version, 1                                            |
+| 0x08   | 2    | sequence count                                        |
+| 0x0a   | 1    | patch groups, 1 (the SPU driver)                      |
+| 0x0b   | 5    | work-area counts (0x1a 0x19 2 2 2 in all three games) |
+| 0x10   | 4    | group load flags (15)                                 |
+| 0x14   | 2    | driver id 1, voice limit 24                           |
+| 0x18   | 2+2  | patch count, patch size (4)                           |
+| 0x1c   | 2+2  | key-map count, key-map size (16)                      |
+| 0x20   | 2+2  | sample count, sample-entry size (12)                  |
+| 0x24   | 2+2  | drum-map count, drum-map size                         |
+| 0x28   | 4    | extra data size                                       |
 
 Then the tables in that order, then the sequences.
 
 - **Patch** (4): u8 key-map count, u8 (0 in Doom, 0x70 in Robotron), u16 first key map.
-- **Key map** (16): priority, reverb (0x80 = on), volume, pan, root key, fine tune, key min, key max,
+- **Key map** (16): priority, reverb (ignored by the driver: the track sets it), volume, pan, root key, fine tune, key min, key max,
   bend range down, bend range up, u16 sample id, u16 ADSR1, u16 ADSR2.
 - **Sample** (12): u32 SPU address, u32 size in bytes, u32 0.
 
@@ -34,33 +34,33 @@ Then the tables in that order, then the sequences.
 
 u16 track count, u16 (unused?), then per track a 24-byte header:
 
-| Offset | Field |
-|---|---|
-| 0 | voices type, voice limit, priority, lock channel, patch type, (0x28) |
-| 6 | u16 initial patch |
-| 8 | u16 initial pitch |
-| 10 | volume, pan, reverb, mute group |
-| 14 | u16 ticks per quarter (192 in Doom) |
-| 16 | u16 tempo in BPM |
-| 18 | u16 label count |
-| 20 | u32 data size |
+| Offset | Field                                                                              |
+| ------ | ---------------------------------------------------------------------------------- |
+| 0      | driver id, voice limit, priority, lock channel, sound class, reverb (nonzero = on) |
+| 6      | u16 initial patch                                                                  |
+| 8      | u16 initial pitch                                                                  |
+| 10     | volume, pan, location-stack size, mute groups                                      |
+| 14     | u16 ticks per quarter (192 in Doom)                                                |
+| 16     | u16 tempo in BPM                                                                   |
+| 18     | u16 label count                                                                    |
+| 20     | u32 data size                                                                      |
 
 Then u32 labels (byte offsets into the track data), then the data: a MIDI varlen delta, an opcode, its
 arguments. A label points at an opcode, so after a jump the next event has no delta. Argument
 lengths (opcode: bytes) were confirmed by every track of the three games parsing to its exact size:
 
-| Op | Args | Meaning (as used) |
-|---|---|---|
-| 0x07 | 2 | patch change (u16) |
-| 0x09 | 2 | pitch bend, s16 −8192..8191 over the key map's bend range |
-| 0x0c | 1 | volume |
-| 0x0d | 1 | pan |
-| 0x0e | 1 | sustain pedal |
-| 0x11 | 2 | note on: key, velocity |
-| 0x12 | 1 | note off: key |
-| 0x20 | 2 | jump to label (u16): every Doom music track loops to a 0x23 at its start |
-| 0x22 | 0 | track end |
-| 0x23 | 0 | no-op (loop target) |
+| Op   | Args | Meaning (as used)                                                        |
+| ---- | ---- | ------------------------------------------------------------------------ |
+| 0x07 | 2    | patch change (u16)                                                       |
+| 0x09 | 2    | pitch bend, s16 −8192..8191 over the key map's bend range                |
+| 0x0c | 1    | volume                                                                   |
+| 0x0d | 1    | pan                                                                      |
+| 0x0e | 1    | sustain pedal                                                            |
+| 0x11 | 2    | note on: key, velocity                                                   |
+| 0x12 | 1    | note off: key                                                            |
+| 0x20 | 2    | jump to label (u16): every Doom music track loops to a 0x23 at its start |
+| 0x22 | 0    | track end                                                                |
+| 0x23 | 0    | no-op (loop target)                                                      |
 
 Lengths of the opcodes no game uses (0x08, 0x0a, 0x0b, 0x0f–0x10, 0x13–0x1f, 0x21) are guesses.
 
