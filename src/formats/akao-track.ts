@@ -87,7 +87,7 @@ export class AkaoTrack implements Track {
     if (!dt) dt = DELTA[op % 11];
     this.lastDelta = dt;
     const dur = this.hold ? dt : Math.max(dt - 2, 0);
-    if (op < 0x83) {
+    if (op < 0x84) {
       this.flush(out);
       const k = Math.floor(op / 11);
       this.note = this.drum ? 24 + k : this.octave * 12 + k + this.transpose;
