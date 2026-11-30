@@ -1,4 +1,4 @@
-import type { Program, Tone } from '../formats/vab';
+import { type Program, sampleNo, type Tone } from '../formats/vab';
 import type { Bank } from '../player/types';
 import { decodeSample } from '../spu/adpcm';
 import { ATTACK, DECAY, Envelope, SUSTAIN } from '../spu/envelope';
@@ -112,7 +112,7 @@ export function bankToSf2(bank: Bank, o: Sf2Options = {}): Uint8Array {
     if (s.pcm.length < 2) return null;
     const { data, ls, le } = layoutSample(s.pcm, s.loopStart);
     const rec = { id: samples.size, start: pos, end: pos + data.length, loop: s.loopStart };
-    shdr.name('Sample ' + vag).u32(rec.start).u32(rec.end).u32(rec.start + ls).u32(rec.start + le).u32(RATE).u8(60, 0).u16(0).u16(1);
+    shdr.name('Sample ' + sampleNo(vag)).u32(rec.start).u32(rec.end).u32(rec.start + ls).u32(rec.start + le).u32(RATE).u8(60, 0).u16(0).u16(1);
     pcm.push(data, new Int16Array(46));
     pos += data.length + 46;
     samples.set(vag, rec);

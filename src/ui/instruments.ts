@@ -1,4 +1,5 @@
 import type { SongRegion } from '../formats/seq';
+import { sampleNo, type Tone } from '../formats/vab';
 import type { BankEntry, VagEntry } from '../library/library';
 import { bankProgram, usedPrograms } from '../player/song-bank';
 import { CH_STRIDE, type Snapshot, VOICE_STRIDE } from '../player/types';
@@ -70,7 +71,7 @@ export class Instruments {
     this.mark();
     this.vagChips.replaceChildren(
       h('span', { class: 'lbl' }, 'Samples'),
-      ...hd.vagSizes.flatMap((sz, i) => (sz ? [h('button', { class: 'chip', title: fmtBytes(sz), onclick: () => this.showVag(i) }, i)] : [])),
+      ...hd.vagSizes.flatMap((sz, i) => (sz ? [h('button', { class: 'chip', title: fmtBytes(sz), onclick: () => this.showVag(i) }, sampleNo(i))] : [])),
     );
     this.setProgram(hd.programs.findIndex(Boolean));
   }
@@ -121,12 +122,12 @@ export class Instruments {
         { onclick: () => this.showTone(k) },
         h('td', {}, k),
         h('td', {}, noteName(t.min) + '–' + noteName(t.max)),
-        h('td', {}, noteName(t.center)),
+        rootCell(t, this.tuning(i, t).oct),
         h('td', {}, t.shift),
-        h('td', { title: 'Middle 90% of the keys songs play this tone at' }, playedRange(this.keysOf(t))),
+        h('td', { title: 'Middle 90% of the keys songs play this tone at' }, playedRange(this.keysOf(i, t))),
         h('td', {}, t.vol),
         h('td', {}, t.pan),
-        h('td', {}, t.vag),
+        h('td', {}, sampleNo(t.vag)),
         h('td', {}, fmtBytes(hd.vagSizes[t.vag] ?? 0)),
         h('td', { class: 'mono' }, t.adsr1.toString(16).padStart(4, '0') + ' ' + t.adsr2.toString(16).padStart(4, '0')),
         h('td', {}, t.mode & 4 ? '✓' : ''),
@@ -140,8 +141,16 @@ export class Instruments {
     this.showTone(0);
   }
 
-  private keysOf(t: { min: number; max: number }): number[] {
-    return (this.played.get(this.prog) ?? []).filter((n) => n >= t.min && n <= t.max);
+  private keysOf(prog: number, t: { min: number; max: number }): number[] {
+    return (this.played.get(prog) ?? []).filter((n) => n >= t.min && n <= t.max);
+  }
+
+  /** The bank root plays a sample at 44.1 kHz; songs that play it octaves lower mean a sample stored at a lower rate. */
+  private tuning(prog: number, t: Tone): Tuning {
+    const root = t.center - t.shift / 128;
+    const keys = this.keysOf(prog, t);
+    const oct = keys.length ? Math.max(-4, Math.min(2, Math.round((median(keys) - root) / 12))) : 0;
+    return { root, oct, rate: Math.round(44100 * 2 ** oct), keys };
   }
 
   private slice(vag: number): Uint8Array | null {
@@ -157,19 +166,24 @@ export class Instruments {
     [...this.tones.querySelectorAll('tbody tr')].forEach((r, i) => r.classList.toggle('sel', i === k));
     const data = this.slice(t.vag);
     if (!data) return;
-    // the PlayStation plays the sample at 44.1 kHz on its root; songs often play it octaves lower (samples stored at reduced rates)
-    const root = t.center - t.shift / 128;
-    const keys = this.keysOf(t);
-    const oct = keys.length ? Math.max(-4, Math.min(2, Math.round((median(keys) - root) / 12))) : 0;
-    const rate = Math.round(44100 * 2 ** oct);
-    let detail = 'Plays at 44100 Hz on ' + keyName(root);
-    if (keys.length) detail += ' · songs play it around ' + noteName(Math.round(median(keys))) + (oct ? ', so it plays here at ' + rate + ' Hz' : '');
-    this.sample.show({ title: 'Program ' + this.prog + ' · tone ' + k + ' · sample ' + t.vag, data, rate, adsr: [t.adsr1, t.adsr2], detail });
+    const tu = this.tuning(this.prog, t);
+    this.sample.show({ title: 'Program ' + this.prog + ' · tone ' + k + ' · sample ' + sampleNo(t.vag), data, rate: tu.rate, adsr: [t.adsr1, t.adsr2], detail: tuningNote(tu) });
   }
 
   private showVag(vag: number): void {
     const data = this.slice(vag);
-    if (data) this.sample.show({ title: (this.bank?.label ?? '') + ' · sample ' + vag, data, rate: 44100 });
+    if (!data) return;
+    // tuned like the tone songs play it through most
+    let best: { prog: number; k: number; tu: Tuning } | undefined;
+    for (const [prog, p] of (this.bank?.programs ?? []).entries()) {
+      for (const [k, t] of (p?.tones ?? []).entries()) {
+        if (t.vag !== vag) continue;
+        const tu = this.tuning(prog, t);
+        if (!best || tu.keys.length > best.tu.keys.length) best = { prog, k, tu };
+      }
+    }
+    const detail = best ? 'Used by P' + best.prog + ' tone ' + best.k + ' · ' + tuningNote(best.tu) : 'No program uses this sample';
+    this.sample.show({ title: (this.bank?.label ?? '') + ' · sample ' + sampleNo(vag), data, rate: best?.tu.rate ?? 44100, detail });
   }
 
   showStandalone(v: VagEntry): void {
@@ -207,6 +221,26 @@ export class Instruments {
 }
 
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[a.length >> 1];
+
+interface Tuning {
+  root: number;
+  oct: number;
+  rate: number;
+  keys: number[];
+}
+
+function tuningNote({ root, oct, rate, keys }: Tuning): string {
+  const played = keys.length ? ' · songs play it around ' + noteName(Math.round(median(keys))) : '';
+  if (!oct) return 'Root ' + keyName(root) + ' at 44100 Hz' + played;
+  return 'Root ' + keyName(root + 12 * oct) + ' at ' + rate + ' Hz' + played + ' · the bank root ' + keyName(root) + ' plays it at 44100 Hz';
+}
+
+/** The root where songs play the tone; marked when that is octaves from the bank's root. */
+function rootCell(t: Tone, oct: number): HTMLElement {
+  if (!oct) return h('td', {}, noteName(t.center));
+  const title = 'Bank root ' + noteName(t.center) + ' plays the sample at 44.1 kHz; songs play it ' + Math.abs(oct) + (Math.abs(oct) > 1 ? ' octaves ' : ' octave ') + (oct < 0 ? 'lower' : 'higher');
+  return h('td', { class: 'moved', title }, noteName(t.center + 12 * oct));
+}
 
 /** A fractional key as the nearest note and cents, e.g. G4 +6¢. */
 function keyName(k: number): string {

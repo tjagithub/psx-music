@@ -89,6 +89,7 @@ export class Engine {
     const v = this.seqr.alloc();
     v.keyOn(oneShot(data), 0, 0x000f, 0x1fca);
     v.tone = null;
+    v.vag = 0;
     v.ch = AUDITION;
     v.note = 60;
     v.keyed = true;

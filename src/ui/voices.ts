@@ -1,3 +1,4 @@
+import { sampleNo } from '../formats/vab';
 import { AUDITION, CHANNELS } from '../player/sequencer';
 import { type Snapshot, VOICE_STRIDE } from '../player/types';
 import { SCOPE } from '../spu/spu';
@@ -67,7 +68,7 @@ export class VoiceScopes {
       let label = 'V' + String(k + 1).padStart(2, '0');
       if (s && phase) {
         label += chn === AUDITION ? ' audition' : ' ch' + (chn + 1);
-        label += ' ' + noteName(s.voices[o + 2]) + ' ' + PHASES[phase] + ' s' + s.voices[o + 6];
+        label += ' ' + noteName(s.voices[o + 2]) + ' ' + PHASES[phase] + (s.voices[o + 6] > 0 ? ' s' + sampleNo(s.voices[o + 6]) : '');
       }
       ctx.fillText(label, x0 + 6, y0 + 13);
     }
