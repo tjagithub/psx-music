@@ -1,3 +1,4 @@
+import type {Taps} from "../audio/player";
 import {fit, h} from "./dom";
 
 /** Scroll speed in CSS pixels per second: a wide window shows about 20 s. */
@@ -17,13 +18,6 @@ const TICKS: [number, string][] = [
   [20000, "20k"],
 ];
 const STORE = "psx-music.spec-stereo";
-
-/** Analysers on the audio output: both channels mixed, and each on its own. */
-export interface Taps {
-  mix: AnalyserNode;
-  left: AnalyserNode;
-  right: AnalyserNode;
-}
 
 /** One picture: an analyser's spectrum over time, newest at the right. */
 class Lane {

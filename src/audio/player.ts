@@ -1,6 +1,12 @@
 import type {Msg, Snapshot} from "../player/types";
-import type {Taps} from "../ui/spectrogram";
 import workletUrl from "./worklet.ts?worker&url";
+
+/** Analysers on the audio output: both channels mixed, and each on its own. */
+export interface Taps {
+  mix: AnalyserNode;
+  left: AnalyserNode;
+  right: AnalyserNode;
+}
 
 /** Main-thread handle to the AudioWorklet engine. Starts lazily on the first user gesture. */
 export class Player {

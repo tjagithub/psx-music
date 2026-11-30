@@ -7,80 +7,14 @@ import {parseMpk, parseMpkMidi} from "../formats/mpk";
 import {parseSShd, parseSSsq} from "../formats/sss";
 import {CC, END, parseSeq, type Sequence} from "../formats/seq";
 import {parseVagHeader} from "../formats/vag";
-import {type Program, parseVh, vbFit, vhSize} from "../formats/vab";
+import {parseVh, vbFit, vhSize} from "../formats/vab";
 import {buildTimeline} from "../player/timeline";
 import type {Source} from "./sources";
 import {kdtTitle} from "./titles";
 import {endFit, VbIndex} from "./vb-search";
 
-export interface Found {
-  /** Where it was found: "path@0x…" (shown as a tooltip; the library builds display labels). */
-  name: string;
-  origin: string;
-  offset: number;
-  /** Container file inside the origin (ISO path, PSF or loose file name); '' when unknown. */
-  file: string;
-  inner: number;
-  format: string;
-  /** Songs only pair with banks of the same family (sony, fft…). */
-  family: string;
-  /** Name of the archive entry it sits in, when the container has a name table. */
-  entry?: string;
-}
-export interface FoundBank extends Found {
-  programs: (Program | null)[];
-  vagOffsets: number[];
-  vagSizes: number[];
-  mvol: number;
-  vb: Uint8Array;
-  vbFrom: string;
-  /** How well the sample table matches the VB data (1 = every sample ends on an end flag). */
-  fit: number;
-  /** Driver bank number that sequences refer to. */
-  tag?: number;
-  lfo?: Uint8Array[];
-}
-export interface FoundSeq extends Found {
-  seq: Sequence;
-  title?: string;
-  tag?: number;
-  /**
-   * One of several songs in a set: the set's heading ("Song 16", "Sound effects 37") and this
-   * entry's name.
-   */
-  part?: {set: string; name: string};
-}
-export interface FoundVag extends Found {
-  rate: number;
-  data: Uint8Array;
-}
-export interface ScanResult {
-  banks: FoundBank[];
-  seqs: FoundSeq[];
-  vags: FoundVag[];
-}
-
-export interface Place {
-  name: string;
-  file: string;
-  inner: number;
-  /** Set when the hit is at the start of a file whose size is given. */
-  fileSize?: number;
-  key?: string;
-  entry?: string;
-}
-
-export interface ScanCtx {
-  origin: string;
-  place(offset: number): Place;
-  /** Finds a separately stored VB body for a header-only VH file. */
-  findVb?(place: Place, bodySize: number): Promise<{data: Uint8Array; name: string} | null>;
-  /** Other files in the same directory, as offsets into the source. */
-  siblings?(place: Place): {path: string; offset: number; size: number}[];
-  /** Every file of a disc, as offsets into the source. */
-  files?(): {path: string; offset: number; size: number}[];
-  onProgress?(frac: number): void;
-}
+export type {Found, FoundBank, FoundSeq, FoundVag, Place, ScanCtx, ScanResult} from "./types";
+import type {Found, FoundBank, FoundSeq, Place, ScanCtx, ScanResult} from "./types";
 
 const CHUNK = 8 << 20;
 const MAX_HITS = 20000;

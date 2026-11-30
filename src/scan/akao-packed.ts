@@ -4,7 +4,7 @@ import {parseInstrSet} from "../formats/akao-set";
 import {hex, u32} from "../formats/bytes";
 import {isLzs, unLzs} from "../formats/lzs";
 import {addAkaoGlobal, addAkaoSong} from "./akao-scan";
-import type {ScanCtx, ScanResult} from "./scanner";
+import type {ScanCtx, ScanResult} from "./types";
 import type {Source} from "./sources";
 
 const MAX_PACKED = 4 << 20;
