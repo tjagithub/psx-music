@@ -3,8 +3,8 @@ import {parseAkaoSeq} from "@psx/formats/akao";
 import {akaoBank, parseInstrSet} from "@psx/formats/akao-set";
 import {isLzs, unLzs} from "@psx/disc/lzs";
 import {ADSR, LOOP_END, LOOP_START, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
-import {scanPackedAkao} from "@psx/scan/akao-packed";
-import {finishAkao, fitsOverlay} from "@psx/scan/akao-scan";
+import {scanPackedAkao} from "@psx/scan/finders/akao-packed";
+import {finishAkao, fitsOverlay} from "@psx/scan/finders/akao-scan";
 import type {ScanResult} from "@psx/scan/scanner";
 import {memorySource} from "@psx/scan/sources";
 

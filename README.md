@@ -74,7 +74,7 @@ The code is laid out as Bun workspaces. Each package only imports the ones liste
 - `packages/spu` (`@psx/spu`) — ADPCM, envelope, voice, reverb, mixer
 - `src/library` — naming and song ↔ bank pairing
 - `src/player` — sequencer, transport engine (pure TS, runs in the AudioWorklet and in tests)
-- `packages/scan` (`@psx/scan`) — finds music in disc images, PSF rips and loose files; `src/scan` holds its Web Worker glue
+- `packages/scan` (`@psx/scan`) — finds music in disc images, PSF rips and loose files. One sweep reads the disc for signatures and hands each hit to the finder for its format family (`src/finders/`: sony, fft, sss, mpk, konami, akao); `src/scan` holds the Web Worker glue
 - `src/ui` — canvas visualizers and panels
 
 ## Credits

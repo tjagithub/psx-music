@@ -4,7 +4,7 @@ import {akaoBank, parseAkaoSet} from "@psx/formats/akao-set";
 import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
 import {playedKeys, songBank, usedPrograms} from "../src/player/song-bank";
-import {align} from "@psx/scan/akao-scan";
+import {align} from "@psx/scan/finders/akao-scan";
 import {scanFile} from "@psx/scan/files";
 
 function le(d: number[], v: number, n = 4): void {

@@ -4,8 +4,8 @@ import {parseInstrSet} from "@psx/formats/akao-set";
 import {hex, u32} from "@psx/disc/bytes";
 import {isLzs, unLzs} from "@psx/disc/lzs";
 import {addAkaoGlobal, addAkaoSong} from "./akao-scan";
-import type {ScanCtx, ScanResult} from "./types";
-import type {Source} from "./sources";
+import type {ScanCtx, ScanResult} from "../types";
+import type {Source} from "../sources";
 
 const MAX_PACKED = 4 << 20;
 const MEDIA = /\.(STR|XA)$/i;
