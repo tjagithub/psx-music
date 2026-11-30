@@ -64,5 +64,7 @@ export interface ScanCtx {
   siblings?(place: Place): {path: string; offset: number; size: number}[];
   /** Every file of a disc, as offsets into the source. */
   files?(): {path: string; offset: number; size: number}[];
+  /** Other dropped files whose names match, when the source is a loose file. */
+  loose?(name: RegExp): Promise<{path: string; data: Uint8Array}[]>;
   onProgress?(frac: number): void;
 }

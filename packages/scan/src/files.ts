@@ -182,6 +182,12 @@ export async function scanFile(
       if (!vbf || vbf.size < bodySize) return null;
       return {data: new Uint8Array(await vbf.slice(0, bodySize).arrayBuffer()), name: vbf.name};
     },
+    loose: (name) =>
+      Promise.all(
+        all
+          .filter((x) => x !== f && name.test(x.name))
+          .map(async (x) => ({path: x.name, data: new Uint8Array(await x.arrayBuffer())})),
+      ),
   };
   const r = await scanSource(blobSource(f), ctx);
   return {...r, kind: ext(f.name) ? ext(f.name) + " file" : "file"};
