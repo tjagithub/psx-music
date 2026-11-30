@@ -13,8 +13,15 @@ export const END = 8;
 export const NOP = 9;
 /** a = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
 export const ADSR = 10;
+/** Driver LFO (AKAO): a = LFO_VIB/TREM/PAN · 8 + LFO_* field, b = value; see player/driver-lfo. */
+export const LFO = 11;
 /** The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a new key on. */
 export const SLUR = 12;
+export const LFO_VIB = 0;
+export const LFO_TREM = 1;
+export const LFO_PAN = 2;
+/** LFO fields: off, on (b = wave), rate (driver ticks a step), delay (song ticks), depth (raw), depth slide (len · 0x10000 + depth). */
+export const [LFO_OFF, LFO_ON, LFO_RATE, LFO_DELAY, LFO_DEPTH, LFO_SLIDE] = [0, 1, 2, 3, 4, 5];
 
 /** kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop count. */
 export interface SeqEvent {
@@ -41,6 +48,8 @@ export interface Sequence {
   reverb?: { type: number; depth: number };
   /** Instruments the song defines itself from the bank's programs, by program number. */
   instruments?: Record<number, SongRegion[]>;
+  /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
+  driverHz?: number;
 }
 
 /** A key range of a song-defined instrument: a copy of a bank program's first tone. */

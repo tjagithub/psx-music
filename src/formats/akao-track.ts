@@ -120,7 +120,7 @@ export class AkaoTrack implements Track {
     else if (op in LEVEL) {
       this.level[LEVEL[op]] = d[this.p++];
       out.emit(CC, LEVEL[op], this.level[LEVEL[op]]);
-    } else if (FX.has(op)) this.p = fx(op, this.p, this.lg, this.sh.v1);
+    } else if (FX.has(op)) this.p = fx(op, d, this.p, out, this.lg, this.sh.v1);
     else if (op in SKIP) this.p += SKIP[op];
     else this.op(op, out);
   }

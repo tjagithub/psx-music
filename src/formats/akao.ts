@@ -77,6 +77,7 @@ export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
   for (const a of [...sh.arts]) if (a >= SPLIT_BASE) sh.arts.delete(a);
   seq.instruments = instruments;
   seq.gain = 0.6;
+  seq.driverHz = 4233600 / (v1 ? 0x43d1 : 0x44e8);
   seq.reverb = { type: u16(d, o + 8), depth: sh.depth >= 0 ? Math.min(0x7fff, sh.depth) : 0x4000 };
   return { id: u16(d, o + 4), version: v1 ? 1 : 2, seq, arts: sh.arts, unknown: [...sh.unknown] };
 }

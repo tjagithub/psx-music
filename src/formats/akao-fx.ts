@@ -1,5 +1,8 @@
+import { LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE } from './seq';
+import type { TrackOut } from './tracks';
+
 // Square AKAO effect events, from our analysis of the FF7 and Parasite Eve sound drivers:
-// legato (slurred notes).
+// vibrato, tremolo and auto-pan LFOs, and legato (slurred notes).
 
 /** The driver's legato state. CC slurs the notes after the next one; CD, D1, CB, DB or a rest end it at the note before. */
 export class Legato {
@@ -29,10 +32,13 @@ export class Legato {
 }
 
 /** Opcodes fx() handles. */
-export const FX = new Set([0xcb, 0xcc, 0xcd, 0xd0, 0xd1, 0xda, 0xdb]);
+export const FX = new Set([0xb4, 0xb5, 0xb6, 0xb8, 0xb9, 0xba, 0xbc, 0xbd, 0xbe, 0xcb, 0xcc, 0xcd, 0xd0, 0xd1, 0xda, 0xdb, 0xdd, 0xde, 0xdf]);
 
-/** Runs one legato event and returns the read position after its arguments. */
-export function fx(op: number, p: number, lg: Legato, v1: boolean): number {
+/** Runs one effect event and returns the read position after its arguments. */
+export function fx(op: number, d: Uint8Array, p: number, out: TrackOut, lg: Legato, v1: boolean): number {
+  const ev = (t: number, field: number, b: number): void => out.emit(LFO, t * 8 + field, b);
+  // Auto-pan depths are stored one bit lower than vibrato and tremolo depths.
+  const shift = (t: number): number => (t === LFO_PAN ? 7 : 8);
   switch (op) {
     case 0xcc:
       lg.start(false);
@@ -44,8 +50,36 @@ export function fx(op: number, p: number, lg: Legato, v1: boolean): number {
       // Portamento turns legato on; the glide itself isn't played (no FF7 or PE1 song uses it).
       lg.start(false);
       return p + 1;
+    case 0xcb:
+      for (let t = 0; t < 3; t++) ev(t, LFO_OFF, 0);
+      lg.end();
+      return p;
+    case 0xcd:
+    case 0xd1:
+    case 0xdb:
+      lg.end();
+      return p;
+    case 0xdd:
+    case 0xde:
+    case 0xdf: {
+      const t = op - 0xdd;
+      ev(t, LFO_SLIDE, (d[p] || 256) * 0x10000 + (d[p + 1] << shift(t)));
+      return p + 2;
+    }
   }
-  // CB, CD, D1 and DB end it.
-  lg.end();
+  // B4-B6 vibrato, B8-BA tremolo, BC-BE auto-pan: on, depth, off.
+  const t = (op - 0xb4) >> 2;
+  const kind = (op - 0xb4) & 3;
+  if (kind === 2) {
+    ev(t, LFO_OFF, 0);
+    return p;
+  }
+  if (kind === 1) {
+    ev(t, LFO_DEPTH, d[p] << shift(t));
+    return p + 1;
+  }
+  if (t !== LFO_PAN) ev(t, LFO_DELAY, d[p++]);
+  ev(t, LFO_RATE, d[p++] || 256);
+  ev(t, LFO_ON, d[p++]);
   return p;
 }

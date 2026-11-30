@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { parseAkaoSeq } from '../src/formats/akao';
 import { parseVh } from '../src/formats/vab';
-import { END, NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence, SLUR } from '../src/formats/seq';
+import { END, LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_PAN, LFO_RATE, LFO_SLIDE, LFO_TREM, LFO_VIB, NOTE_OFF, NOTE_ON, type SeqEvent, type Sequence, SLUR } from '../src/formats/seq';
+import { freshLfo, lfoEvent, panSwing, tremolo, WAVES } from '../src/player/driver-lfo';
 import { Engine } from '../src/player/engine';
 import type { Bank } from '../src/player/types';
 import { encodeAdpcm, makeVab, sine } from './fixtures';
@@ -43,6 +44,40 @@ describe('AKAO events', () => {
     const seq = song([0xa5, 4, 0x83, 0xa0]);
     expect(ticks(seq, [NOTE_ON]).map(([, , a]) => a)).toEqual([59]);
   });
+
+  test('vibrato, tremolo and auto-pan events', () => {
+    const seq = song([0xb4, 96, 1, 6, 0xb5, 10, 0xb8, 0, 0, 5, 0xb9, 120, 0xbc, 12, 1, 0xbd, 10, 0xdd, 36, 0, C, 0xb6, 0xa0]);
+    const at = (t: number, f: number): number => t * 8 + f;
+    expect(ticks(seq, [LFO]).map(([t, , a, b]) => [t, a, b])).toEqual([
+      [0, at(LFO_VIB, LFO_DELAY), 96], [0, at(LFO_VIB, LFO_RATE), 1], [0, at(LFO_VIB, LFO_ON), 6], [0, at(LFO_VIB, LFO_DEPTH), 10 << 8],
+      [0, at(LFO_TREM, LFO_DELAY), 0], [0, at(LFO_TREM, LFO_RATE), 256], [0, at(LFO_TREM, LFO_ON), 5], [0, at(LFO_TREM, LFO_DEPTH), 120 << 8],
+      [0, at(LFO_PAN, LFO_RATE), 12], [0, at(LFO_PAN, LFO_ON), 1], [0, at(LFO_PAN, LFO_DEPTH), 10 << 7],
+      [0, at(LFO_VIB, LFO_SLIDE), 36 * 0x10000], [24, at(LFO_VIB, LFO_OFF), 0],
+    ]);
+  });
+
+  test('waves: fade-in cycles, loop points, and the 39-point sine', () => {
+    expect([...WAVES[0].pts]).toEqual([8191, -8191, 16383, -16383, 24575, -24575, 32767, -32767]);
+    expect(WAVES[0].loop).toBe(6);
+    expect([...WAVES[3].pts]).toEqual([32767, 0]);
+    expect([...WAVES[9].pts]).toEqual([0, 8191, 16383, 24575, 32767, 24575, 16383, 8191, 0, -8191, -16383, -24575, -32767, -24575, -16383, -8191]);
+    expect(WAVES[7].pts.length).toBe(39);
+    expect(WAVES[7].pts[9]).toBe(32767);
+    // Values the FF7 driver's table holds: a rough sine.
+    for (const [k, v] of [[1, 5123], [3, 19252], [20, -5072], [29, -32768]]) expect(Math.abs(WAVES[7].pts[k] - v)).toBeLessThan(64);
+    expect([WAVES[6].pts.length, WAVES[6].loop, WAVES[6].pts[9]]).toEqual([156, 117, 8191]);
+    expect([WAVES[11].pts.length, WAVES[11].pts[5]]).toEqual([20, 32767]);
+  });
+
+  test('tremolo and auto-pan scale with depth', () => {
+    const l = freshLfo();
+    lfoEvent(l, LFO_ON, 1);
+    lfoEvent(l, LFO_DEPTH, 64 << 8);
+    l.value = -32767;
+    expect(tremolo(l)).toBeCloseTo(0.5, 3);
+    lfoEvent(l, LFO_DEPTH, 20 << 7);
+    expect(panSwing(l)).toBe(-10);
+  });
 });
 
 const vab = makeVab({ 0: [{ vag: 1 }] }, [encodeAdpcm(sine(28 * 64, 56), true)]);
@@ -52,7 +87,7 @@ const ev = (delta: number, kind: number, a = 0, b = 0): SeqEvent => ({ delta, ki
 
 /** Plays events at 120 bpm, 48 ticks a quarter (one tick = 1/96 s); returns the engine after each 64 samples. */
 function play(events: SeqEvent[], samples: number, look: (e: Engine, at: number) => void): void {
-  const seq: Sequence = { resolution: 48, tempo: 500000, beats: 0, events, byteLength: 0, linear: true };
+  const seq: Sequence = { resolution: 48, tempo: 500000, beats: 0, events, byteLength: 0, linear: true, driverHz: 240 };
   const e = new Engine();
   e.handle({ t: 'load', seq, bank });
   e.handle({ t: 'play' });
@@ -64,7 +99,30 @@ function play(events: SeqEvent[], samples: number, look: (e: Engine, at: number)
   }
 }
 
+const vib = (delay: number): SeqEvent[] => [
+  ev(0, LFO, LFO_VIB * 8 + LFO_RATE, 1), ev(0, LFO, LFO_VIB * 8 + LFO_DELAY, delay), ev(0, LFO, LFO_VIB * 8 + LFO_ON, 1),
+  ev(0, LFO, LFO_VIB * 8 + LFO_DEPTH, 127 << 8), ev(0, NOTE_ON, 60, 127), ev(96, NOTE_OFF, 60), ev(0, END),
+];
+
 describe('AKAO effects in the sequencer', () => {
+  test('square vibrato swings the pitch register: rises double', () => {
+    const seen: number[] = [];
+    play(vib(0), 8192, (e) => seen.push(e.spu.voices.find((v) => v.on)?.pitch ?? 0));
+    const base = seen[0];
+    const amp = Math.floor((127 * Math.floor((base * 15) / 256)) / 128);
+    const up = Math.floor((amp * 32767) / 65536);
+    const down = Math.floor((amp * -32767) / 65536);
+    expect([...new Set(seen)].sort()).toEqual([base, base + 2 * up, base + down].sort());
+  });
+
+  test('the delay counts song ticks from the note', () => {
+    const pitches: [number, number][] = [];
+    play(vib(24), 44100 * 0.5, (e, at) => pitches.push([at / 44100, e.spu.voices.find((v) => v.on)?.pitch ?? 0]));
+    const base = pitches[0][1];
+    expect(pitches.filter(([t]) => t < 0.24).every(([, p]) => p === base)).toBe(true);
+    expect(pitches.some(([t, p]) => t > 0.26 && p !== base)).toBe(true);
+  });
+
   test('a slur moves the sounding voice to the new note without a key on', () => {
     const events = [ev(0, NOTE_ON, 60, 127), ev(24, SLUR), ev(0, NOTE_OFF, 60), ev(0, NOTE_ON, 62, 127), ev(24, NOTE_OFF, 62), ev(0, END)];
     let first: unknown = null;
