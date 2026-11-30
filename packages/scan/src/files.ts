@@ -6,6 +6,7 @@ import {type Place, type ScanCtx, type ScanResult, scanSource} from "./scanner";
 import {chdTracks, type FoundTrack} from "./cdda";
 import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
+import {findMgsVoice} from "./mgs-voice";
 import {blobSource, memorySource, openDisc, type Source} from "./sources";
 
 const base = (p: string): string =>
@@ -131,7 +132,10 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
   };
   const r = await scanSource(skipMedia(src, files), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
-  const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa];
+  const voice = disc.raw
+    ? await findMgsVoice(disc.raw, files, f, f.name, !!disc.chd, xa.length + 1)
+    : [];
+  const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa, ...voice];
   return {
     ...r,
     tracks,

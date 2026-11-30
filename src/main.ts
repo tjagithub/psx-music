@@ -344,9 +344,13 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
   } else if (m.t === "done" && --pending <= 0) {
     pending = 0;
     const n = lib.songs.length;
-    const cd = lib.tracks.filter((t) => !t.xa).length;
-    const xa = lib.tracks.length - cd;
-    const cdNote = (cd ? ", " + cd + " CD tracks" : "") + (xa ? ", " + xa + " XA streams" : "");
+    const cd = lib.tracks.filter((t) => !t.xa && !t.vox).length;
+    const xa = lib.tracks.filter((t) => t.xa).length;
+    const vox = lib.tracks.length - cd - xa;
+    const cdNote =
+      (cd ? ", " + cd + " CD tracks" : "")
+      + (xa ? ", " + xa + " XA streams" : "")
+      + (vox ? ", " + vox + " voice clips" : "");
     setStatus(
       n || lib.banks.length || cdNote
         ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote

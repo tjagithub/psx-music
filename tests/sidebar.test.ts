@@ -8,7 +8,7 @@ const src = (
   name: string,
   kind = "BIN disc image, 9 files",
   tags?: Record<string, string>,
-): SourceEntry => ({name, kind, tags, counts: [0, 0, 0], tracks: 0, xa: 0});
+): SourceEntry => ({name, kind, tags, counts: [0, 0, 0], tracks: 0, xa: 0, voice: 0});
 const song = (origin: string, file: string, sec = 60, bankId = 1) =>
   ({
     id: id++,

@@ -1,6 +1,8 @@
 import {cueTracks, type FoundTrack, readPcm} from "@psx/scan/cdda";
 import {guessTracks} from "@psx/scan/cd-guess";
 import {readXa} from "@psx/scan/xa-scan";
+import {readVox} from "@psx/scan/mgs-voice";
+import {decodeMgs} from "./mgs-decode";
 import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
 import ChdWorker from "./chd-worker.ts?worker";
@@ -63,8 +65,8 @@ async function scan(files: File[]): Promise<void> {
         ...r.banks.map((b) => b.vb.buffer),
         ...r.vags.map((v) => v.data.buffer),
       ] as ArrayBuffer[];
-      const xa = (r.tracks ?? []).filter((t) => t.xa);
-      const cdda = (r.tracks ?? []).filter((t) => !t.xa);
+      const xa = (r.tracks ?? []).filter((t) => t.xa || t.vox);
+      const cdda = (r.tracks ?? []).filter((t) => !t.xa && !t.vox);
       const red = cd.length
         ? cd
         : cdda.length || r.format !== "bin"
@@ -104,7 +106,11 @@ self.onmessage = async (e: MessageEvent<ScanRequest>) => {
   const m = e.data;
   if (m.t === "scan") return scan(m.files);
   try {
-    const pcm = m.track.xa ? await readXa(m.track) : await readPcm(m.track);
+    const pcm = m.track.vox
+      ? await readVox(m.track).then((v) => decodeMgs(v.channels, v.parts))
+      : m.track.xa
+        ? await readXa(m.track)
+        : await readPcm(m.track);
     post({t: "pcm", id: m.id, pcm}, [pcm.buffer as ArrayBuffer]);
   } catch (err) {
     post({t: "pcm", id: m.id, error: String(err)});

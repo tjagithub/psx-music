@@ -45,7 +45,7 @@ export class CdDeck {
    * True when the track's bytes are already PCM in a raw image, so they can stream without
    * decoding.
    */
-  private direct = (t: TrackEntry): boolean => !t.chd && !t.xa;
+  private direct = (t: TrackEntry): boolean => !t.chd && !t.xa && !t.vox;
 
   /** 16-bit LE stereo PCM: read straight from a raw image, or decoded by the scan worker (CHD, XA). */
   pcm(t: TrackEntry): Promise<Uint8Array> {
@@ -55,11 +55,11 @@ export class CdDeck {
         .arrayBuffer()
         .then((b) => new Uint8Array(b));
     const id = ++this.nextId;
-    const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, estimated} = t;
+    const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, estimated} = t;
     this.worker.postMessage({
       t: "pcm",
       id,
-      track: {origin, name, number, sectors, blob, at, chd, rate, duration, xa, estimated},
+      track: {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, estimated},
     });
     return new Promise((ok, fail) => this.waits.set(id, {ok, fail}));
   }
@@ -85,7 +85,7 @@ export class CdDeck {
       if (my !== this.loads) return;
       if (!this.direct(t))
         await this.audio.load(wavBlob(new Blob([pcm as BlobPart]), t.rate), autoplay, at);
-      if (t.xa) {
+      if (t.xa || t.vox) {
         t.duration = pcm.length / 4 / t.rate;
         t.estimated = undefined;
         this.host.takeOver(t);

@@ -136,7 +136,7 @@ export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; sh
   }
   for (const t of lib.tracks) {
     if (!o.match(t)) continue;
-    if (t.xa) place(shelf(t), t.folder ?? "", {kind: "track", e: t}).streams++;
+    if (t.xa || t.vox) place(shelf(t), t.folder ?? "", {kind: "track", e: t}).streams++;
     else shelf(t).cd.push(t);
   }
   const side = (list: "banks" | "vags", e: BankEntry | VagEntry, leaf: Leaf) => {

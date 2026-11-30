@@ -170,6 +170,7 @@ export class LibraryView {
                 plural(s.counts[2], "sample"),
                 plural(s.tracks, "CD track"),
                 plural(s.xa, "XA stream"),
+                plural(s.voice, "voice clip"),
               ].join(", ")),
       )
       .join("\n");
@@ -260,7 +261,7 @@ export class LibraryView {
    * a closed fold.
    */
   private rows(key: string, list: Leaf[], common: number): HTMLElement[] {
-    const part = (l: Leaf) => (l.kind === "song" ? l.e.part : undefined);
+    const part = (l: Leaf) => (l.kind === "song" || l.kind === "track" ? l.e.part : undefined);
     const out: HTMLElement[] = [];
     for (let i = 0; i < list.length;) {
       const p = part(list[i]);
@@ -280,10 +281,38 @@ export class LibraryView {
             key + "/" + p.set,
             "set",
             [p.set, count(set.length)],
-            () => set.map((x) => this.leaf(x, common, x.e as SongEntry)),
+            () =>
+              set.some((x) => x.kind === "track" && x.e.part?.call)
+                ? this.calls(key + "/" + p.set, set, common)
+                : set.map((x) => this.leaf(x, common, x.e as SongEntry)),
             this.holds(set),
           ),
         );
+      i = j;
+    }
+    return out;
+  }
+
+  /** Clips of one codec frequency, folded per call (runs of the same call). */
+  private calls(key: string, list: Leaf[], common: number): HTMLElement[] {
+    const call = (l: Leaf) => (l.kind === "track" ? l.e.part?.call : undefined);
+    const out: HTMLElement[] = [];
+    for (let i = 0; i < list.length;) {
+      const c = call(list[i]);
+      let j = i + 1;
+      while (c && j < list.length && call(list[j]) === c) j++;
+      const run = list.slice(i, j);
+      out.push(
+        c && run.length > 1
+          ? this.fold(
+              key + "/" + c,
+              "set",
+              [c, count(run.length)],
+              () => run.map((x) => this.leaf(x, common)),
+              this.holds(run),
+            )
+          : this.leaf(list[i], common),
+      );
       i = j;
     }
     return out;
@@ -336,22 +365,32 @@ export class LibraryView {
 
   private trackRow(t: TrackEntry, label: boolean): HTMLElement {
     const x = t.xa;
-    const what = x
-      ? "XA-ADPCM in "
-        + x.path
-        + ", channel "
-        + x.channel
-        + " (file "
-        + x.fileNo
-        + "), "
+    const v = t.vox;
+    const what = v
+      ? "MGS voice clip in "
+        + v.path
+        + ", "
+        + (v.channels === 2 ? "stereo" : "mono")
+        + ", "
         + t.rate / 1000
         + " kHz"
-      : "Red Book audio, "
-        + t.sectors
-        + " sectors"
-        + (t.guessed
-          ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
-          : "");
+        + (t.subtitle ? "\n" + t.subtitle : "")
+      : x
+        ? "XA-ADPCM in "
+          + x.path
+          + ", channel "
+          + x.channel
+          + " (file "
+          + x.fileNo
+          + "), "
+          + t.rate / 1000
+          + " kHz"
+        : "Red Book audio, "
+          + t.sectors
+          + " sectors"
+          + (t.guessed
+            ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
+            : "");
     const time = (t.guessed || t.estimated ? "≈ " : "") + fmtTime(t.duration);
     return this.item(
       {kind: "track", id: t.id},
@@ -359,7 +398,7 @@ export class LibraryView {
       time,
       t.label + "\n" + what,
       undefined,
-      x ? "XA" : undefined,
+      x ? "XA" : v ? "VOX" : undefined,
     );
   }
 

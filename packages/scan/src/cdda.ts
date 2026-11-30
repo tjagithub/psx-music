@@ -22,6 +22,11 @@ export interface FoundTrack {
   /** File it is listed under (none = the disc). */
   folder?: string;
   xa?: XaStream;
+  /** Metal Gear Solid voice or cutscene clip (chunked SPU-ADPCM). */
+  vox?: VoxStream;
+  /** Codec call it belongs to and its own name; subtitle: every line it speaks. */
+  part?: {set: string; name: string; call?: string};
+  subtitle?: string;
   /** Length guessed from the start of the file; the decode gives the real one. */
   estimated?: boolean;
 }
@@ -38,6 +43,14 @@ export interface XaStream {
   from: number;
   to: number;
   coding: number;
+}
+
+/** A clip of a Metal Gear Solid chunk stream file, sectors end exclusive. */
+export interface VoxStream {
+  path: string;
+  from: number;
+  to: number;
+  channels: number;
 }
 
 /** Duration in seconds of Red Book sectors. */

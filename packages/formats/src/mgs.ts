@@ -1,0 +1,145 @@
+// Metal Gear Solid stream clips (VOX.DAT voices, DEMO.DAT cutscenes) and codec call scripts
+// (RADIO.DAT). Layouts: docs/konami-mgs.md.
+import {u16, u16be, u32, u32be} from "@psx/disc/bytes";
+
+export interface MgsClipHead {
+  /** SPU-ADPCM bytes in the clip, both channels. */
+  audioBytes: number;
+  rate: number;
+  channels: number;
+  /** Subtitle lines from the clip's own subtitle chunk, in order. */
+  lines: string[];
+}
+
+export interface RadioCall {
+  /** Codec frequency times 100 (14085 is 140.85). */
+  freq: number;
+  /** VOX.DAT sector offsets of the voice clips, in script order, each once. */
+  clips: number[];
+  /** Clips of the first-call block (the intro, played until the contact is saved). */
+  intro: number[];
+}
+
+const size24 = (d: Uint8Array, p: number): number => d[p + 1] | (d[p + 2] << 8) | (d[p + 3] << 16);
+
+/**
+ * A two-byte character: 81/C1 hiragana, 82/C2 katakana, C0 ASCII, D0 marks (PUNCT); kanji (font
+ * slots) show as 〓.
+ */
+function wide(c: number, n: number): string {
+  if (c === 0x80) return n === 0x7c ? " " : "";
+  if (c === 0x81 || c === 0xc1) return String.fromCharCode(0x3040 + n);
+  if (c === 0x82 || c === 0xc2) return String.fromCharCode(0x30a0 + n);
+  if (c === 0xc0) return String.fromCharCode(n);
+  if (c === 0xd0 && PUNCT[n]) return PUNCT[n];
+  return "〓";
+}
+
+/** D0 nn marks seen in the text; 17 (〜, a held sound) is matched by ear from one clip. */
+const PUNCT: Record<number, string> = {2: "、", 6: "ー", 0x17: "〜"};
+
+/** Subtitle text: CR and 0x80 0x7C break a line; bytes from 0x80 lead a two-byte character. */
+export function subtitleText(d: Uint8Array, from: number, to: number): string {
+  let s = "";
+  for (let i = from; i < to && d[i]; i++) {
+    if (d[i] >= 0x80) {
+      s += wide(d[i], d[i + 1]);
+      i++;
+    } else s += d[i] < 0x20 ? " " : String.fromCharCode(d[i]);
+  }
+  return s.replace(/\s+/g, " ").trim();
+}
+
+/** Lines of a type 3 chunk at p: entries of [next][start][duration][0] then the text; next 0 ends. */
+function subtitleLines(d: Uint8Array, p: number, size: number): string[] {
+  const end = p + size;
+  const lines: string[] = [];
+  for (let e = p + 4 + u16(d, p + 14); e + 16 < end;) {
+    const n = u32(d, e);
+    if (n && (n < 17 || n & 3 || e + n > end)) break;
+    const t = subtitleText(d, e + 16, n ? e + n : end);
+    if (t) lines.push(t);
+    if (!n) break;
+    e += n;
+  }
+  return lines;
+}
+
+/** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
+export function parseClipHead(d: Uint8Array): MgsClipHead | null {
+  if (d.length < 32 || d[0] !== 0x10 || size24(d, 0) !== 8) return null;
+  let head: MgsClipHead | null = null;
+  for (let p = 0; p + 4 <= d.length;) {
+    const t = d[p];
+    const size = size24(d, p);
+    if (size < 4 || t === 1 || t === 0xf0 || p + size > d.length) break;
+    if (t === 2 && size === 0x14) {
+      const pitch = u16be(d, p + 10);
+      const channels = d[p + 12];
+      if (!pitch || channels < 1 || channels > 2) return null;
+      head = {
+        audioBytes: u32be(d, p + 4),
+        rate: Math.round((44100 * pitch) / 4096),
+        channels,
+        lines: [],
+      };
+    } else if (t === 3 && head) head.lines.push(...subtitleLines(d, p, size));
+    p += size;
+  }
+  return head;
+}
+
+/** Seconds of audio a clip header announces. */
+export const clipSeconds = (h: MgsClipHead): number =>
+  ((h.audioBytes / h.channels / 16) * 28) / h.rate;
+
+interface Saved {
+  at: number;
+  freq: number;
+  name: string;
+}
+
+/** Contacts a script range saves to the codec memory: [0xFF][4][length][freq u16][name, NUL]. */
+export function savedIn(d: Uint8Array, from: number, to: number): Saved[] {
+  const out: Saved[] = [];
+  for (let q = from; q + 7 < to; q++) {
+    const len = u16be(d, q + 2);
+    if (d[q] !== 0xff || d[q + 1] !== 4 || len < 5 || len > 24) continue;
+    const name = subtitleText(d, q + 6, q + 2 + len);
+    if (/^[A-Z][A-Z .]+$/.test(name)) out.push({at: q, freq: u16be(d, q + 4), name});
+  }
+  return out;
+}
+
+/** Codec calls: [freq u16][4][0x80][length u16], then commands [0xFF][type][length u16]. */
+// Type 2 plays the VOX.DAT clip at the u32 after its length.
+export function parseRadio(d: Uint8Array): RadioCall[] {
+  const calls: RadioCall[] = [];
+  for (let p = 0; p + 12 < d.length;) {
+    const freq = u16be(d, p);
+    if (freq < 14000 || freq > 14299 || d[p + 8] !== 0x80 || d[p + 11] !== 0xff) {
+      p++;
+      continue;
+    }
+    const end = Math.min(d.length, p + 9 + u16be(d, p + 9));
+    const clips = new Set<number>();
+    for (let q = p + 9; q + 8 <= end; q++)
+      if (d[q] === 0xff && d[q + 1] === 2) clips.add(u32be(d, q + 4));
+    const intro = new Set<number>();
+    for (let q = p + 11; q + 4 <= end;) {
+      if (d[q] !== 0xff) {
+        q++;
+        continue;
+      }
+      const to = Math.min(end, q + 2 + u16be(d, q + 2));
+      const save = d[q + 1] === 0x10 ? savedIn(d, q, to).find((s) => s.freq === freq) : undefined;
+      if (save)
+        for (let r = q; r + 8 <= save.at; r++)
+          if (d[r] === 0xff && d[r + 1] === 2) intro.add(u32be(d, r + 4));
+      q = to;
+    }
+    calls.push({freq, clips: [...clips], intro: [...intro]});
+    p = end;
+  }
+  return calls;
+}

@@ -49,6 +49,7 @@ export interface SourceEntry {
   counts: [number, number, number];
   tracks: number;
   xa: number;
+  voice: number;
 }
 
 export function toBank(b: FoundBank): Bank {
@@ -175,6 +176,8 @@ export class Library {
       short: t.name,
       label:
         (t.folder ? baseName(t.folder) : baseName(t.origin))
+        + (t.part && t.part.set !== "In-game voice" ? " · " + t.part.set.replace(/ — .*/, "") : "")
+        + (t.part?.call && t.part.call !== "misc" ? " · " + t.part.call.replace(/ — .*/, "") : "")
         + (t.name === baseName(t.folder ?? "") ? "" : " · " + t.name),
       group: t.folder ?? "",
       shelf: t.origin,
@@ -186,8 +189,9 @@ export class Library {
       error,
       tags,
       counts: [sm.kept.length, bm.kept.length, r.vags.length],
-      tracks: tracks.filter((t) => !t.xa).length,
+      tracks: tracks.filter((t) => !t.xa && !t.vox).length,
       xa: tracks.filter((t) => t.xa).length,
+      voice: tracks.filter((t) => t.vox).length,
     });
   }
 

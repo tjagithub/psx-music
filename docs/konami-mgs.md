@@ -18,7 +18,7 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 | 10   | 8       | Marker; its u32 names the chunks after it: 1 audio, 3 subtitles, 5 animation                                     |
 | 02   | 20      | Audio header: total audio bytes (u32 BE), 0x3FFF (u16 BE, volume?), SPU pitch (u16 BE), channels (u8), 1 (u8)    |
 | 04   | 8       | Unknown (u32 1), before the subtitles                                                                            |
-| 03   | varies  | Subtitles with timing (not decoded)                                                                              |
+| 03   | varies  | Subtitles (below)                                                                                                |
 | 05   | 416–580 | `DEMO.DAT` only: one per animation frame, numbered; about 5.5 per audio chunk                                    |
 | 01   | 8196    | 8192 bytes of SPU-ADPCM (the last chunk of a clip is shorter). Stereo clips put 4096 bytes left, then 4096 right |
 | F0   | 4       | End of the clip                                                                                                  |
@@ -28,7 +28,33 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 - Disc 1: `DEMO.DAT` has 79 clips (1.4 hours): 76 stereo and 3 mono, all at 33075 Hz.
 - Checks: at 22050 Hz the first call has a median voice pitch of 118 Hz. At 33075 Hz the first cutscene's audio chunks keep time with 25 animation frames a second (PAL). Both were confirmed by ear.
 
+### Subtitles (chunk 03)
+
+After the chunk header: u32 0, u32 0x7FFFFFFF, u16 0x10, then a u16 offset (from after the header) to the subtitle entries. Lip-sync data fills the space before them.
+Each entry is [next u32][start u32][duration u32][0 u32] and NUL-terminated text, padded to 4 bytes. Next is the entry's size, or 0 on the last.
+In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, D0 02 "、", D0 06 "ー", D0 17 "〜" (by ear: Snake's held "スネーク〜", its only use).
+90 nn and 9C nn are font slots (kanji, button icons) and show as 〓. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
+
+## Codec calls: `MGS/RADIO.DAT`
+
+Call scripts with their own copy of the subtitles. The scan finds a call by its header: frequency (u16 BE, 14085 = 140.85), 4 bytes, 0x80, the length of the rest (u16 BE).
+The rest is commands: [0xFF][type][length u16 BE], the length counting from itself. Type 2 plays a voice clip: the u32 BE after its length is the clip's sector offset in `VOX.DAT`.
+Types 1 (a subtitle line), 3 (a face animation) and others nest inside type 2 or stand alone. Type 0x10 is an if block.
+Type 4 saves a contact to the codec memory: [freq u16][name, NUL], e.g. 14152 "NASTASHA". The scan names frequencies from these.
+Calls to a new contact open with an if block that plays the intro, then saves the contact. Every call repeats it; the scan lists the clips before the save once, as "first call".
+A frequency that saves no contact takes the name of the contact whose intro it plays (142.52 plays Nastasha's).
+Failing that, it takes the name of the frequency it shares the most clips with, hop by hop: disc 2's 140.12 shares six with Otacon, and 140.11 shares one with 140.12.
+
+- Disc 1: 217 calls, 2708 voice commands; every one lands on a clip start. 764 clips belong to calls; the other 343 are in-game speech (guards, Meryl) and the opening Q&A.
+- Calls voiced on the other disc point every line at offset 0, a blank 1 s clip: 29 calls on disc 1, 70 on disc 2. The scan leaves them out.
+- The two discs' `RADIO.DAT` files differ only in those offsets. Disc 2: 147 calls with audio, 1975 clip entries, and 40 cutscenes in `DEMO.DAT`.
+
+## In the player (`packages/scan/src/mgs-voice.ts`)
+
+Every clip is listed, however short. `VOX.DAT` folds by frequency (named from the saved contacts), then by call ("3 — <first line>"), then "In-game voice".
+Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
+Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
+
 ## Not done
 
-- The player does not list these clips yet. Open question: keep the XA list's 10 s minimum for the calls (about 350 of 1107)?
-- The subtitle layout, disc 2's counts and the NTSC releases were not checked.
+- The NTSC releases were not checked.

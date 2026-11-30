@@ -270,22 +270,31 @@ export class Transport {
     this.title.textContent = t.label;
     this.title.title = t.origin;
     const x = t.xa;
+    const v = t.vox;
     this.sub.textContent = (
-      x
+      v
         ? [
             t.origin,
-            "XA-ADPCM",
-            t.rate / 1000 + " kHz " + ((x.coding & 3) === 1 ? "stereo" : "mono"),
-            x.path,
-            "channel " + x.channel,
+            "MGS voice",
+            t.rate / 1000 + " kHz " + (v.channels === 2 ? "stereo" : "mono"),
+            v.path,
+            ...(t.subtitle ? [t.subtitle] : []),
           ]
-        : [
-            t.origin,
-            "CD audio",
-            "44.1 kHz 16-bit stereo",
-            t.chd ? "from CHD" : "streamed from the image",
-            ...(t.guessed ? ["split at silences (no .cue)"] : []),
-          ]
+        : x
+          ? [
+              t.origin,
+              "XA-ADPCM",
+              t.rate / 1000 + " kHz " + ((x.coding & 3) === 1 ? "stereo" : "mono"),
+              x.path,
+              "channel " + x.channel,
+            ]
+          : [
+              t.origin,
+              "CD audio",
+              "44.1 kHz 16-bit stereo",
+              t.chd ? "from CHD" : "streamed from the image",
+              ...(t.guessed ? ["split at silences (no .cue)"] : []),
+            ]
     ).join(" · ");
     this.seekEl.max = String(Math.max(1, t.duration));
     this.bankSel.replaceChildren(h("option", {value: -1}, "— CD audio —"));
