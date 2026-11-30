@@ -4,6 +4,7 @@ import { entryAt, type LvlEntry, parseLvlIndex } from '../formats/lvl';
 import { unpackPsf } from '../formats/psf';
 import { type Place, type ScanCtx, type ScanResult, scanSource } from './scanner';
 import { chdTracks, type FoundTrack } from './cdda';
+import { bootSerial } from './system-cnf';
 import { findXa } from './xa-scan';
 import { blobSource, memorySource, openDisc, type Source } from './sources';
 
@@ -65,6 +66,8 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     }
     return null;
   };
+  const cnf = files.find((x) => /^SYSTEM\.CNF(;1)?$/i.test(x.path));
+  const boot = cnf ? bootSerial(new TextDecoder('latin1').decode(await src.read(cnf.lba * 2048, Math.min(cnf.size, 2048)))) : null;
   const lvl = new Map<string, LvlEntry[]>();
   const lvlFiles = files.filter((x) => ext(x.path) === 'LVL' && x.size >= 0x800);
   const heads = await Promise.all(lvlFiles.map((fl) => src.read(fl.lba * 2048, Math.min(fl.size, 0x10000))));
@@ -103,7 +106,7 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
   const r = await scanSource(skipMedia(src, files), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
   const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa];
-  return { ...r, tracks, format: disc.format, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
+  return { ...r, tracks, tags: boot ?? undefined, format: disc.format, kind: disc.format.toUpperCase() + ' disc image, ' + files.length + ' files' };
 }
 
 async function scanPsf(f: File): Promise<FileScan | null> {

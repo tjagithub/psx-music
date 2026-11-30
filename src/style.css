@@ -27,17 +27,22 @@ select, input[type="number"], input[type="search"] { background: var(--panel2); 
 input[type="range"] { accent-color: var(--acc); }
 
 .library { overflow: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 8px; }
-.lib-filter { width: 100%; margin-bottom: 8px; }
-.library details.top { margin-bottom: 10px; }
-.library details.top > summary { cursor: pointer; color: var(--dim); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; padding: 4px 2px; }
-.library details.org > summary, .library details.grp > summary { cursor: pointer; font-size: 12px; padding: 3px 4px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library details.org > summary { font-weight: 600; }
-.library details.grp { margin-left: 8px; }
+.lib-filter { width: 100%; margin-bottom: 4px; }
+.lib-short { display: flex; align-items: center; gap: 6px; margin: 0 2px 8px; color: var(--dim); font-size: 11.5px; cursor: pointer; }
+.library details.disc { margin-bottom: 12px; }
+.library details.disc > summary { cursor: pointer; padding: 4px 2px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.library .disc-sub { display: block; margin-left: 14px; color: var(--dim); font-weight: 400; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.library details.dir, .library details.file, .library details.sec { margin-left: 8px; }
 .library details.set { margin-left: 6px; }
-.library details.set > summary { cursor: pointer; font-size: 12px; padding: 3px 4px; color: var(--fg); }
+.library details.dir > summary, .library details.file > summary, .library details.set > summary { cursor: pointer; font-size: 12px; padding: 3px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.library details.file > summary { color: #b8c4d6; }
+.library details.sec > summary { cursor: pointer; padding: 4px; color: var(--dim); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.06em; }
 .lib-parts { margin-left: 14px; border-left: 1px solid var(--line); }
-.library details.grp > summary { color: #b8c4d6; font-family: ui-monospace, monospace; font-size: 11.5px; }
-.library .count { float: right; background: var(--panel2); border-radius: 8px; padding: 0 6px; }
+.library .count, .library .lib-sum { float: right; color: var(--dim); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.library .count { background: var(--panel2); border-radius: 8px; padding: 0 6px; }
+.lib-kind { font-style: normal; font-size: 9.5px; letter-spacing: 0.04em; color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; margin-right: 6px; }
+.lib-err { color: #ff8787; font-size: 12px; padding: 2px 6px; overflow-wrap: anywhere; }
+.lib-none { color: var(--dim); font-size: 12px; padding: 2px 6px 2px 16px; }
 .lib-item { display: flex; flex-direction: column; width: 100%; text-align: left; background: none; border: 0; border-radius: 5px; padding: 3px 6px; cursor: pointer; }
 .lib-item:hover { background: var(--panel2); }
 .lib-item.sel { background: #1d2a44; }
@@ -48,9 +53,6 @@ input[type="range"] { accent-color: var(--acc); }
 .lib-bank.none { color: #ff8787; }
 .lib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-meta { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; }
-.src { display: flex; flex-direction: column; padding: 3px 6px; font-size: 12px; }
-.src span { color: var(--dim); }
-.src.err span { color: #ff8787; }
 
 main { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
 .transport { padding: 10px 14px 6px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }

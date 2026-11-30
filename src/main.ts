@@ -82,9 +82,11 @@ const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? '
 function step(dir: number): void {
   const tr = deck.track;
   if (tr) return void deck.load(lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length], true);
-  if (!lib.songs.length) return;
-  const i = song ? lib.songs.indexOf(song) : -1;
-  const next = lib.songs[(i + dir + lib.songs.length) % lib.songs.length];
+  // Prev and next follow the sidebar, so they skip what it hides.
+  const list = libView.visibleSongs();
+  if (!list.length) return;
+  const i = song ? list.indexOf(song) : -1;
+  const next = list[(i + dir + list.length) % list.length];
   void loadSong(next, true);
 }
 
