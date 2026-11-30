@@ -10,4 +10,6 @@ export default defineConfig({
     style: "allow",
     suspicious: "warn",
   },
+  // tsc already reports undefined names, and it knows the Bun, Node and DOM globals.
+  rules: {"no-undef": "off"},
 });
