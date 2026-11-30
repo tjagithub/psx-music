@@ -45,7 +45,7 @@ export class BitReader {
       this.pos += z + 1;
       return q + z;
     }
-    throw new Error('bitstream ended inside a unary code');
+    throw new Error("bitstream ended inside a unary code");
   }
 
   align(): void {

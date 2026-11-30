@@ -1,10 +1,21 @@
 // Square AKAO sound driver, PlayStation versions 1 (FF7) and 2 (Parasite Eve): one track's event interpreter.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/Akao.
-import { ADSR_OPS, DELTA, DRUM_BASE, LEVEL, type Shared, SKIP, SPLIT_BASE, SUB_SKIP, V1_SKIP, V1_SUB } from './akao-ops';
-import { detuneBend, FX, fx, Glide, Legato } from './akao-fx';
-import { u16 } from './bytes';
-import { ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO } from './seq';
-import type { Track, TrackOut } from './tracks';
+import {
+  ADSR_OPS,
+  DELTA,
+  DRUM_BASE,
+  LEVEL,
+  type Shared,
+  SKIP,
+  SPLIT_BASE,
+  SUB_SKIP,
+  V1_SKIP,
+  V1_SUB,
+} from "./akao-ops";
+import {detuneBend, FX, fx, Glide, Legato} from "./akao-fx";
+import {u16} from "./bytes";
+import {ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO} from "./seq";
+import type {Track, TrackOut} from "./tracks";
 
 const s8 = (v: number): number => (v << 24) >> 24;
 
@@ -27,7 +38,7 @@ export class AkaoTrack implements Track {
   private oneTime = -1;
   private fixed = 0;
   private tuning = 0;
-  private readonly level: Record<number, number> = { 7: 127, 10: 64, 11: 127 };
+  private readonly level: Record<number, number> = {7: 127, 10: 64, 11: 127};
   private tempo = 0;
   private note = -1;
   private offAt = 0;
@@ -59,7 +70,13 @@ export class AkaoTrack implements Track {
   private slide(out: TrackOut, ctrl: number, to: number, len: number): void {
     const from = this.level[ctrl];
     const steps = Math.min(len, 32);
-    for (let k = 1; k <= steps; k++) out.emit(CC, ctrl, Math.round(from + ((to - from) * k) / steps), Math.round((len * k) / steps));
+    for (let k = 1; k <= steps; k++)
+      out.emit(
+        CC,
+        ctrl,
+        Math.round(from + ((to - from) * k) / steps),
+        Math.round((len * k) / steps),
+      );
     this.level[ctrl] = to;
   }
 
@@ -92,7 +109,8 @@ export class AkaoTrack implements Track {
     }
     if (op < 0x8f) {
       // A note or tie: the driver stops it 2 ticks short unless the next note joins it.
-      if (this.note >= 0) [this.offAt, this.cutAt] = [this.tick + dt, this.tick + Math.max(dt - 2, 0)];
+      if (this.note >= 0)
+        [this.offAt, this.cutAt] = [this.tick + dt, this.tick + Math.max(dt - 2, 0)];
       this.lg.note();
       this.gl.fire(out, this.note >= 0);
     } else {
@@ -186,7 +204,10 @@ export class AkaoTrack implements Track {
         return;
       case 0xd8:
       case 0xd9:
-        this.tuning = Math.max(-128, Math.min(127, (op === 0xd9 ? this.tuning : 0) + s8(d[this.p++])));
+        this.tuning = Math.max(
+          -128,
+          Math.min(127, (op === 0xd9 ? this.tuning : 0) + s8(d[this.p++])),
+        );
         out.emit(BEND, detuneBend(this.tuning));
         return;
       case 0xdc:
@@ -242,7 +263,13 @@ export class AkaoTrack implements Track {
         const to = u16(d, this.p);
         this.p += 2;
         const steps = Math.min(len, 32);
-        for (let k = 1; k <= steps; k++) out.emit(TEMPO, this.tempoUs(this.tempo + ((to - this.tempo) * k) / steps), 0, Math.round((len * k) / steps));
+        for (let k = 1; k <= steps; k++)
+          out.emit(
+            TEMPO,
+            this.tempoUs(this.tempo + ((to - this.tempo) * k) / steps),
+            0,
+            Math.round((len * k) / steps),
+          );
         if (!len) out.emit(TEMPO, this.tempoUs(to));
         this.tempo = to;
         return;
@@ -288,7 +315,7 @@ export class AkaoTrack implements Track {
         out.emit(PROGRAM, this.prog);
         return;
       default:
-        this.sh.unknown.add('fc' + op.toString(16));
+        this.sh.unknown.add("fc" + op.toString(16));
         this.stop(out);
         return;
     }

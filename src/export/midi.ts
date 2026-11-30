@@ -1,6 +1,17 @@
-import { BEND, CC, END, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from '../formats/seq';
-import { SeqCursor } from '../player/cursor';
-import type { Bank } from '../player/types';
+import {
+  BEND,
+  CC,
+  END,
+  LOOP_END,
+  LOOP_START,
+  NOTE_OFF,
+  NOTE_ON,
+  PROGRAM,
+  type Sequence,
+  TEMPO,
+} from "../formats/seq";
+import {SeqCursor} from "../player/cursor";
+import type {Bank} from "../player/types";
 
 export interface MidiOptions {
   title?: string;
@@ -12,9 +23,12 @@ export interface MidiOptions {
   bank?: Bank | null;
 }
 
-type Ev = { tick: number; n: number; bytes: number[] };
+type Ev = {tick: number; n: number; bytes: number[]};
 const MAX_SEC = 3600;
-/** Controllers the driver formats use for NRPN/RPN data; dropped so they cannot clash with the bend-range RPN. */
+/**
+ * Controllers the driver formats use for NRPN/RPN data; dropped so they cannot clash with the
+ * bend-range RPN.
+ */
 const PARAM_CCS = new Set([6, 38, 98, 99, 100, 101]);
 
 function vlq(n: number): number[] {
@@ -24,13 +38,17 @@ function vlq(n: number): number[] {
 }
 const meta = (type: number, data: number[]): number[] => [0xff, type, ...vlq(data.length), ...data];
 const text = (s: string): number[] => [...new TextEncoder().encode(s)];
-const tempoMeta = (us: number): number[] => meta(0x51, [(us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff]);
+const tempoMeta = (us: number): number[] =>
+  meta(0x51, [(us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff]);
 
 /** Linear driver volumes (amplitude ∝ value) to General MIDI's square law (amplitude ∝ value²). */
-const toGm = (v: number, linear: boolean): number => (linear ? Math.round(127 * Math.sqrt(Math.max(0, Math.min(127, v)) / 127)) : v);
+const toGm = (v: number, linear: boolean): number =>
+  linear ? Math.round(127 * Math.sqrt(Math.max(0, Math.min(127, v)) / 127)) : v;
 
-/** Standard MIDI File (format 1): a tempo track, then one track per channel. Endless loops play "loops"
- *  times like the player; the first pass gets loopStart/loopEnd markers. */
+/**
+ * Standard MIDI File (format 1): a tempo track, then one track per channel. Endless loops play
+ * "loops" times like the player; the first pass gets loopStart/loopEnd markers.
+ */
 export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
   const loops = Math.max(1, o.loops ?? 1);
   const fadeSec = Math.max(0, o.fadeSec ?? 0);
@@ -40,7 +58,7 @@ export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
   const put = (key: number, tick: number, bytes: number[]) => {
     let t = tracks.get(key);
     if (!t) tracks.set(key, (t = []));
-    t.push({ tick, n: n++, bytes });
+    t.push({tick, n: n++, bytes});
   };
   put(-1, 0, tempoMeta(seq.tempo));
   if (o.title) put(-1, 0, meta(0x03, text(o.title)));
@@ -56,7 +74,11 @@ export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
   let nextStep = 0;
   let marks = 0;
   const fade = () => (fadeAt < 0 || fadeSec <= 0 ? 1 : Math.max(0, 1 - (sec - fadeAt) / fadeSec));
-  const volume = (ch: number) => [0xb0 | (ch & 15), 7, Math.round(toGm(vol.get(ch) ?? 127, linear) * Math.sqrt(fade()))];
+  const volume = (ch: number) => [
+    0xb0 | (ch & 15),
+    7,
+    Math.round(toGm(vol.get(ch) ?? 127, linear) * Math.sqrt(fade())),
+  ];
   for (let e = cur.event, guard = 0; e && guard < 4_000_000; e = cur.event, guard++) {
     tick += e.delta;
     sec += (e.delta * tempo) / 1e6 / seq.resolution;
@@ -90,7 +112,15 @@ export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
         const range = o.bank?.programs[e.a]?.tones[0]?.pbmax;
         if (range !== undefined && range !== bendRange.get(e.ch)) {
           bendRange.set(e.ch, range);
-          for (const [k, v] of [[101, 0], [100, 0], [6, Math.min(127, range)], [38, 0], [101, 127], [100, 127]]) put(e.ch, tick, [0xb0 | c, k, v]);
+          for (const [k, v] of [
+            [101, 0],
+            [100, 0],
+            [6, Math.min(127, range)],
+            [38, 0],
+            [101, 127],
+            [100, 127],
+          ])
+            put(e.ch, tick, [0xb0 | c, k, v]);
         }
         break;
       }
@@ -104,19 +134,21 @@ export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
         put(-1, tick, tempoMeta(e.a));
         break;
       case LOOP_START:
-        if (!(marks & 1)) put(-1, tick, meta(0x06, text('loopStart')));
+        if (!(marks & 1)) put(-1, tick, meta(0x06, text("loopStart")));
         marks |= 1;
         break;
       case LOOP_END:
-        if (!(marks & 2)) put(-1, tick, meta(0x06, text('loopEnd')));
+        if (!(marks & 2)) put(-1, tick, meta(0x06, text("loopEnd")));
         marks |= 2;
         break;
     }
     const before = cur.passes;
     cur.next();
-    if (cur.infinite && cur.passes > before && cur.passes >= loops && fadeAt < 0) nextStep = fadeAt = sec;
+    if (cur.infinite && cur.passes > before && cur.passes >= loops && fadeAt < 0)
+      nextStep = fadeAt = sec;
   }
-  for (const [ch, notes] of sounding) for (const k of notes) put(ch, tick, [0x80 | (ch & 15), k, 0]);
+  for (const [ch, notes] of sounding)
+    for (const k of notes) put(ch, tick, [0x80 | (ch & 15), k, 0]);
   return writeSmf(tracks, tick, seq.resolution);
 }
 
@@ -125,7 +157,12 @@ function writeSmf(tracks: Map<number, Ev[]>, end: number, resolution: number): U
   for (const key of [...tracks.keys()].sort((a, b) => a - b)) {
     const evs = tracks.get(key)!.sort((a, b) => a.tick - b.tick || a.n - b.n);
     const out: number[] = [];
-    if (key >= 0) out.push(0, ...meta(0x03, text('Channel ' + (key + 1))), ...(key > 15 ? [0, ...meta(0x21, [key >> 4])] : []));
+    if (key >= 0)
+      out.push(
+        0,
+        ...meta(0x03, text("Channel " + (key + 1))),
+        ...(key > 15 ? [0, ...meta(0x21, [key >> 4])] : []),
+      );
     let at = 0;
     for (const e of evs) {
       out.push(...vlq(e.tick - at), ...e.bytes);

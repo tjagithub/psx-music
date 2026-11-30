@@ -1,8 +1,8 @@
-import { REVERB_PRESETS } from './presets';
+import {REVERB_PRESETS} from "./presets";
 
 const FIR = [
-  -1, 0, 2, 0, -10, 0, 35, 0, -103, 0, 266, 0, -616, 0, 1332, 0, -2960, 0, 10246, 16384, 10246, 0, -2960, 0, 1332, 0,
-  -616, 0, 266, 0, -103, 0, 35, 0, -10, 0, 2, 0, -1,
+  -1, 0, 2, 0, -10, 0, 35, 0, -103, 0, 266, 0, -616, 0, 1332, 0, -2960, 0, 10246, 16384, 10246, 0,
+  -2960, 0, 1332, 0, -616, 0, 266, 0, -103, 0, 35, 0, -10, 0, 2, 0, -1,
 ];
 const TAPS = FIR.length;
 const RAM = 0x40000; // halfwords of SPU RAM (512 KiB)
@@ -64,7 +64,8 @@ export class Reverb {
     this.inL[p] = l;
     this.inR[p] = r;
     this.odd = !this.odd;
-    if (this.enabled && this.odd) this.core(sat(Math.round(this.fir(this.inL, p))), sat(Math.round(this.fir(this.inR, p))));
+    if (this.enabled && this.odd)
+      this.core(sat(Math.round(this.fir(this.inL, p))), sat(Math.round(this.fir(this.inR, p))));
     this.upL[p] = this.odd ? this.coreL : 0;
     this.upR[p] = this.odd ? this.coreR : 0;
     this.outL = this.enabled ? mul(2 * this.fir(this.upL, p), this.depth) : 0;
@@ -93,8 +94,16 @@ export class Reverb {
     const rdP = this.rd(q(19) - 1);
     this.wr(q(18), mul(Lin + mul(this.rd(q(25)), vWALL) - ldP, vIIR) + ldP);
     this.wr(q(19), mul(Rin + mul(this.rd(q(24)), vWALL) - rdP, vIIR) + rdP);
-    let lo = mul(vC1, this.rd(q(12))) + mul(vC2, this.rd(q(14))) + mul(vC3, this.rd(q(20))) + mul(vC4, this.rd(q(22)));
-    let ro = mul(vC1, this.rd(q(13))) + mul(vC2, this.rd(q(15))) + mul(vC3, this.rd(q(21))) + mul(vC4, this.rd(q(23)));
+    let lo =
+      mul(vC1, this.rd(q(12)))
+      + mul(vC2, this.rd(q(14)))
+      + mul(vC3, this.rd(q(20)))
+      + mul(vC4, this.rd(q(22)));
+    let ro =
+      mul(vC1, this.rd(q(13)))
+      + mul(vC2, this.rd(q(15)))
+      + mul(vC3, this.rd(q(21)))
+      + mul(vC4, this.rd(q(23)));
     const la1 = this.rd(q(26) - dAPF1 * 4);
     const ra1 = this.rd(q(27) - dAPF1 * 4);
     lo = sat(lo - mul(vAPF1, la1));

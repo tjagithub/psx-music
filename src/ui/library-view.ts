@@ -1,5 +1,5 @@
-import type { BankEntry, Library, Named, SongEntry, TrackEntry } from "../library/library";
-import { fmtBytes, fmtTime, h } from "./dom";
+import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
+import {fmtBytes, fmtTime, h} from "./dom";
 import {
   buildTree,
   commonBank,
@@ -14,30 +14,33 @@ import {
 
 const copiesNote = (c: string[]): string =>
   c.length
-    ? "Identical copies merged here (" +
-      c.length +
-      "): " +
-      c.slice(0, 4).join(", ") +
-      (c.length > 4 ? ", …" : "")
+    ? "Identical copies merged here ("
+      + c.length
+      + "): "
+      + c.slice(0, 4).join(", ")
+      + (c.length > 4 ? ", …" : "")
     : "";
 
-export type Pick = { kind: "song" | "bank" | "vag" | "track"; id: number };
+export type Pick = {kind: "song" | "bank" | "vag" | "track"; id: number};
 
 /** Libraries with at most this many rows start with every fold open. */
 const SMALL = 60;
 const plural = (n: number, one: string): string => n + " " + one + (n === 1 ? "" : "s");
-const count = (n: number): HTMLElement => h("span", { class: "count" }, n);
+const count = (n: number): HTMLElement => h("span", {class: "count"}, n);
 const discName = (n: string): string => n.replace(/\.(bin|img|iso|chd|cue)$/i, "");
 
-/** Sidebar: a fold per disc, then its folders and files; CD audio, banks and samples get folds of their own. */
+/**
+ * Sidebar: a fold per disc, then its folders and files; CD audio, banks and samples get folds of
+ * their own.
+ */
 export class LibraryView {
-  readonly el = h("aside", { class: "library" });
+  readonly el = h("aside", {class: "library"});
   private filter = "";
   /** The filter as typed, for naming an album export. */
   query = "";
   /** Lists songs shorter than SHORT_SEC too. */
   showShort = false;
-  private list = h("div", { class: "lib-lists" });
+  private list = h("div", {class: "lib-lists"});
   private shortNote = h("span", {});
   private shortBox: HTMLLabelElement;
   private closed = new Set<string>();
@@ -64,12 +67,7 @@ export class LibraryView {
     });
     const tip =
       "Songs under " + SHORT_SEC + " s: sound effects, jingles, and pieces a game strings together";
-    this.shortBox = h(
-      "label",
-      { class: "lib-short", title: tip, hidden: true },
-      box,
-      this.shortNote,
-    );
+    this.shortBox = h("label", {class: "lib-short", title: tip, hidden: true}, box, this.shortNote);
     this.el.append(search, this.shortBox, this.list);
   }
 
@@ -83,19 +81,19 @@ export class LibraryView {
   ): HTMLElement {
     const sel = this.selected?.kind === p.kind && this.selected.id === p.id;
     const cls =
-      "lib-item" +
-      (sel ? " sel" : "") +
-      ((p.kind === "song" || p.kind === "track") && p.id === this.playing ? " playing" : "");
+      "lib-item"
+      + (sel ? " sel" : "")
+      + ((p.kind === "song" || p.kind === "track") && p.id === this.playing ? " playing" : "");
     const metaEl = h(
       "span",
-      { class: "lib-meta" },
-      tag ? h("i", { class: "lib-kind" }, tag) : "",
+      {class: "lib-meta"},
+      tag ? h("i", {class: "lib-kind"}, tag) : "",
       meta,
     );
     return h(
       "button",
-      { class: cls, title: tip, onclick: () => this.onPick(p) },
-      h("span", { class: "lib-row" }, h("span", { class: "lib-name" }, title), metaEl),
+      {class: cls, title: tip, onclick: () => this.onPick(p)},
+      h("span", {class: "lib-row"}, h("span", {class: "lib-name"}, title), metaEl),
       sub ?? "",
     );
   }
@@ -103,8 +101,8 @@ export class LibraryView {
   /** Whether the selected or playing row is among these. */
   private holds(leaves: Leaf[]): boolean {
     const on = (l: Leaf) =>
-      (this.selected?.kind === l.kind && this.selected.id === l.e.id) ||
-      ((l.kind === "song" || l.kind === "track") && l.e.id === this.playing);
+      (this.selected?.kind === l.kind && this.selected.id === l.e.id)
+      || ((l.kind === "song" || l.kind === "track") && l.e.id === this.playing);
     return leaves.some(on);
   }
   private opens(leaves: Leaf[]): boolean {
@@ -121,8 +119,8 @@ export class LibraryView {
     tip = "",
   ): HTMLElement {
     const isOpen = this.filter ? true : this.touched.has(key) ? !this.closed.has(key) : open;
-    const sum = h("summary", { title: tip }, ...head);
-    const d = h("details", { class: cls, open: isOpen }, sum);
+    const sum = h("summary", {title: tip}, ...head);
+    const d = h("details", {class: cls, open: isOpen}, sum);
     let built = false;
     const build = () => {
       if (built || !d.open) return;
@@ -160,13 +158,13 @@ export class LibraryView {
     const tip = d.sources
       .map(
         (s) =>
-          s.name +
-          " — " +
-          (s.error
+          s.name
+          + " — "
+          + (s.error
             ? "error: " + s.error
-            : s.kind +
-              ": " +
-              [
+            : s.kind
+              + ": "
+              + [
                 plural(s.counts[0], "song"),
                 plural(s.counts[1], "bank"),
                 plural(s.counts[2], "sample"),
@@ -189,12 +187,12 @@ export class LibraryView {
           ]
         : [];
     };
-    const cdLeaves: Leaf[] = d.cd.map((e) => ({ kind: "track", e }));
+    const cdLeaves: Leaf[] = d.cd.map((e) => ({kind: "track", e}));
     const body = () => [
       ...d.sources
         .filter((s) => s.error)
-        .map((s) => h("div", { class: "lib-err" }, s.name + ": " + s.error)),
-      ...(leafCount(d) ? [] : [h("div", { class: "lib-none" }, "No music found")]),
+        .map((s) => h("div", {class: "lib-err"}, s.name + ": " + s.error)),
+      ...(leafCount(d) ? [] : [h("div", {class: "lib-none"}, "No music found")]),
       ...(d.cd.length
         ? [
             this.fold(
@@ -214,7 +212,7 @@ export class LibraryView {
     return this.fold(
       key,
       "disc",
-      [h("span", { class: "disc-name" }, name), sub ? h("span", { class: "disc-sub" }, sub) : ""],
+      [h("span", {class: "disc-name"}, name), sub ? h("span", {class: "disc-sub"}, sub) : ""],
       body,
       true,
       tip,
@@ -231,14 +229,17 @@ export class LibraryView {
     return this.fold(
       k,
       "dir",
-      [x.name, h("span", { class: "lib-sum" }, sum)],
+      [x.name, h("span", {class: "lib-sum"}, sum)],
       () => this.fileRows(k, x.files, x.common),
       this.opens(all),
       common ? "Most songs here use " + common.label : "",
     );
   }
 
-  /** A file with one item is a row named after the file; a file with several is a fold, measured against its own usual bank. */
+  /**
+   * A file with one item is a row named after the file; a file with several is a fold, measured
+   * against its own usual bank.
+   */
   private fileRows(key: string, files: FileNode[], common: number): HTMLElement[] {
     return files.map((f) =>
       f.leaves.length === 1
@@ -254,7 +255,10 @@ export class LibraryView {
     );
   }
 
-  /** Rows of one file. A set nests under its first entry when that entry is the set's song, else in a closed fold. */
+  /**
+   * Rows of one file. A set nests under its first entry when that entry is the set's song, else in
+   * a closed fold.
+   */
   private rows(key: string, list: Leaf[], common: number): HTMLElement[] {
     const part = (l: Leaf) => (l.kind === "song" ? l.e.part : undefined);
     const out: HTMLElement[] = [];
@@ -268,7 +272,7 @@ export class LibraryView {
       else if (p.name === p.set)
         out.push(
           this.leaf(list[i], common),
-          h("div", { class: "lib-parts" }, ...set.slice(1).map((x) => this.leaf(x, common, head))),
+          h("div", {class: "lib-parts"}, ...set.slice(1).map((x) => this.leaf(x, common, head))),
         );
       else
         out.push(
@@ -285,13 +289,13 @@ export class LibraryView {
     return out;
   }
 
-  /** label: name the row after its file too (it stands alone in a folder). */
+  /** Label: name the row after its file too (it stands alone in a folder). */
   private leaf(l: Leaf, common: number, under?: SongEntry, label = false): HTMLElement {
     if (l.kind === "song") return this.songRow(l.e, common, under, label);
     if (l.kind === "track") return this.trackRow(l.e, label);
     if (l.kind === "bank") return this.bankRow(l.e, label);
     return this.item(
-      { kind: "vag", id: l.e.id },
+      {kind: "vag", id: l.e.id},
       label ? l.e.label : l.e.short,
       l.e.rate + " Hz",
       l.e.name,
@@ -318,39 +322,39 @@ export class LibraryView {
       .filter(Boolean)
       .join("\n");
     const same =
-      (under && under !== s && under.bankId === s.bankId) ||
-      (!s.manual && b && s.bankId === common);
+      (under && under !== s && under.bankId === s.bankId)
+      || (!s.manual && b && s.bankId === common);
     const sub = same
       ? undefined
       : h(
           "span",
-          { class: "lib-bank" + (b ? "" : " none") + (s.manual ? " manual" : "") },
+          {class: "lib-bank" + (b ? "" : " none") + (s.manual ? " manual" : "")},
           b ? "♪ " + b.label : "no bank",
         );
-    return this.item({ kind: "song", id: s.id }, title, fmtTime(s.timeline.duration), tip, sub);
+    return this.item({kind: "song", id: s.id}, title, fmtTime(s.timeline.duration), tip, sub);
   }
 
   private trackRow(t: TrackEntry, label: boolean): HTMLElement {
     const x = t.xa;
     const what = x
-      ? "XA-ADPCM in " +
-        x.path +
-        ", channel " +
-        x.channel +
-        " (file " +
-        x.fileNo +
-        "), " +
-        t.rate / 1000 +
-        " kHz"
-      : "Red Book audio, " +
-        t.sectors +
-        " sectors" +
-        (t.guessed
+      ? "XA-ADPCM in "
+        + x.path
+        + ", channel "
+        + x.channel
+        + " (file "
+        + x.fileNo
+        + "), "
+        + t.rate / 1000
+        + " kHz"
+      : "Red Book audio, "
+        + t.sectors
+        + " sectors"
+        + (t.guessed
           ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
           : "");
     const time = (t.guessed || t.estimated ? "≈ " : "") + fmtTime(t.duration);
     return this.item(
-      { kind: "track", id: t.id },
+      {kind: "track", id: t.id},
       label ? t.label : t.short,
       time,
       t.label + "\n" + what,
@@ -367,11 +371,11 @@ export class LibraryView {
       b.label,
       b.format + " in " + b.name,
       b.origin,
-      "Samples: " +
-        (b.vbFrom === "inline" ? "after the header" : b.vbFrom) +
-        " (fit " +
-        Math.round(b.fit * 100) +
-        "%)",
+      "Samples: "
+        + (b.vbFrom === "inline" ? "after the header" : b.vbFrom)
+        + " (fit "
+        + Math.round(b.fit * 100)
+        + "%)",
       b.role ? "Looks like " + b.role + " (from its name)" : "",
       used + " song(s) use it",
       copiesNote(b.copies),
@@ -379,16 +383,16 @@ export class LibraryView {
       .filter(Boolean)
       .join("\n");
     return this.item(
-      { kind: "bank", id: b.id },
+      {kind: "bank", id: b.id},
       warn + (label ? b.label : b.short),
       (b.role ? b.role + " · " : "") + n + "p · " + fmtBytes(b.vb.length),
       tip,
     );
   }
 
-  private match = (e: Named & { name: string; title?: string }) =>
-    !this.filter ||
-    (e.label + " " + e.group + " " + e.name + " " + e.shelf + " " + (e.title ?? ""))
+  private match = (e: Named & {name: string; title?: string}) =>
+    !this.filter
+    || (e.label + " " + e.group + " " + e.name + " " + e.shelf + " " + (e.title ?? ""))
       .toLowerCase()
       .includes(this.filter);
 
@@ -406,7 +410,7 @@ export class LibraryView {
   }
 
   render(): void {
-    const { discs, short } = this.tree();
+    const {discs, short} = this.tree();
     this.small = discs.reduce((n, d) => n + leafCount(d), 0) <= SMALL;
     this.shortBox.hidden = !short;
     this.shortNote.textContent = "Show clips under " + SHORT_SEC + " s (" + short + ")";

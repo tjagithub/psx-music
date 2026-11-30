@@ -84,8 +84,8 @@ const VANDAL_HEARTS_2 = `
 /** Parses "id<TAB>size-hex<TAB>part<TAB>title" lines into a lookup keyed "id:size:part". */
 export function parseTitles(text: string): Map<string, string> {
   const m = new Map<string, string>();
-  for (const line of text.split('\n')) {
-    const [id, size, part, title] = line.split('\t');
+  for (const line of text.split("\n")) {
+    const [id, size, part, title] = line.split("\t");
     if (title) m.set(`${+id}:${parseInt(size, 16)}:${+part}`, title.trim());
   }
   return m;

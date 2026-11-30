@@ -1,36 +1,36 @@
-import { describe, expect, test } from "bun:test";
-import type { BankEntry, SongEntry, SourceEntry, TrackEntry } from "../src/library/library";
-import { bootSerial } from "../src/scan/system-cnf";
-import { buildTree, songsIn } from "../src/ui/library-tree";
+import {describe, expect, test} from "bun:test";
+import type {BankEntry, SongEntry, SourceEntry, TrackEntry} from "../src/library/library";
+import {bootSerial} from "../src/scan/system-cnf";
+import {buildTree, songsIn} from "../src/ui/library-tree";
 
 let id = 1;
 const src = (
   name: string,
   kind = "BIN disc image, 9 files",
   tags?: Record<string, string>,
-): SourceEntry => ({ name, kind, tags, counts: [0, 0, 0], tracks: 0, xa: 0 });
+): SourceEntry => ({name, kind, tags, counts: [0, 0, 0], tracks: 0, xa: 0});
 const song = (origin: string, file: string, sec = 60, bankId = 1) =>
   ({
     id: id++,
     origin,
     file,
     shelf: origin,
-    timeline: { duration: sec },
+    timeline: {duration: sec},
     bankId,
     manual: false,
   }) as unknown as SongEntry;
 const xa = (origin: string, folder: string) =>
-  ({ id: id++, origin, folder, shelf: origin, xa: {} }) as unknown as TrackEntry;
-const cd = (origin: string) => ({ id: id++, origin, shelf: origin }) as unknown as TrackEntry;
+  ({id: id++, origin, folder, shelf: origin, xa: {}}) as unknown as TrackEntry;
+const cd = (origin: string) => ({id: id++, origin, shelf: origin}) as unknown as TrackEntry;
 const bank = (origin: string, file: string) =>
-  ({ id: id++, origin, file, shelf: origin }) as unknown as BankEntry;
+  ({id: id++, origin, file, shelf: origin}) as unknown as BankEntry;
 const lib = (p: {
   sources: SourceEntry[];
   songs?: SongEntry[];
   tracks?: TrackEntry[];
   banks?: BankEntry[];
-}) => ({ songs: [], tracks: [], banks: [], vags: [], ...p });
-const all = { match: () => true, showShort: false, filtering: false };
+}) => ({songs: [], tracks: [], banks: [], vags: [], ...p});
+const all = {match: () => true, showShort: false, filtering: false};
 
 describe("sidebar tree", () => {
   test("groups a disc by top folder, then by file; CD audio and banks stay apart", () => {
@@ -41,7 +41,7 @@ describe("sidebar tree", () => {
       song("a.bin", "FIELD/SUB/C.DAT"),
       song("a.bin", "ROOT.DAT"),
     ];
-    const { discs } = buildTree(
+    const {discs} = buildTree(
       lib({
         sources: [src("a.bin")],
         songs,
@@ -87,7 +87,7 @@ describe("sidebar tree", () => {
     });
     const hidden = buildTree(l, all);
     expect([hidden.short, songsIn(hidden.discs).length]).toEqual([2, 1]);
-    expect(songsIn(buildTree(l, { ...all, showShort: true }).discs).length).toBe(3);
+    expect(songsIn(buildTree(l, {...all, showShort: true}).discs).length).toBe(3);
   });
 
   test("loose files share one heading; PSF rips go under their game", () => {
@@ -95,7 +95,7 @@ describe("sidebar tree", () => {
       sources: [
         src("A.SEQ", "SEQ file"),
         src("B.VAB", "VAB file"),
-        src("01.minipsf", "PSF (uses x.psflib)", { game: "Some Game" }),
+        src("01.minipsf", "PSF (uses x.psflib)", {game: "Some Game"}),
       ],
       songs: [song("A.SEQ", "A.SEQ"), song("01.minipsf", "01.minipsf")],
       banks: [bank("B.VAB", "B.VAB"), bank("01.minipsf", "01.minipsf")],
@@ -109,7 +109,7 @@ describe("sidebar tree", () => {
   });
 
   test("a bank only counts as the folder default when two songs share it", () => {
-    const { discs } = buildTree(
+    const {discs} = buildTree(
       lib({
         sources: [src("a.bin")],
         songs: [
@@ -125,9 +125,9 @@ describe("sidebar tree", () => {
   });
 
   test("a filter leaves out discs where nothing matches", () => {
-    const l = lib({ sources: [src("a.bin"), src("b.bin")], songs: [song("a.bin", "X/1")] });
+    const l = lib({sources: [src("a.bin"), src("b.bin")], songs: [song("a.bin", "X/1")]});
     expect(buildTree(l, all).discs.length).toBe(2);
-    expect(buildTree(l, { ...all, filtering: true }).discs.map((d) => d.name)).toEqual(["a.bin"]);
+    expect(buildTree(l, {...all, filtering: true}).discs.map((d) => d.name)).toEqual(["a.bin"]);
   });
 });
 
@@ -145,7 +145,7 @@ describe("SYSTEM.CNF", () => {
       serial: "SLPM-86123",
       region: "Japan",
     });
-    expect(bootSerial("BOOT = cdrom:\\XXQX_123.45;1")).toEqual({ serial: "XXQX-12345" });
+    expect(bootSerial("BOOT = cdrom:\\XXQX_123.45;1")).toEqual({serial: "XXQX-12345"});
     expect(bootSerial("BOOT = cdrom:\\PSX.EXE;1")).toBeNull();
   });
 });

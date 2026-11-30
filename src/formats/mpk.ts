@@ -1,10 +1,10 @@
 // Square's Parasite Eve 2 music: "hMPK" banks, each followed by its song as a Standard MIDI File
 // with driver extensions. Worked out from the game data; no public reference.
-import { u16, u32 } from './bytes';
-import type { DriverBank } from './fft';
-import { BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from './seq';
-import { flatten, type Track, type TrackOut } from './tracks';
-import { makeTone, type Program, sampleSpans } from './vab';
+import {u16, u32} from "./bytes";
+import type {DriverBank} from "./fft";
+import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
+import {flatten, type Track, type TrackOut} from "./tracks";
+import {makeTone, type Program, sampleSpans} from "./vab";
 
 /** An hMPK block: the bank, plus where its MIDI file and sample body sit (offsets from the block). */
 export interface MpkBlock {
@@ -20,11 +20,11 @@ export interface MpkBlock {
 }
 
 /**
- * concise-ignore: undocumented format, the layout notes are the reference.
- * Header: "hMPK", song id, 0xf0, 0, program count, 3 u16 ?, u16 MIDI size, u32 sample body size,
- * then 4 bytes per program (tone count, ?, volume, pan) and 20 bytes per tone: flags (bit 0 reverb?),
- * pan, 0, volume, root, fine (1/128 semitone), 0, 0, min key, max key, bend down, bend up, ADSR1, ADSR2,
- * u32 sample offset. The MIDI file starts at the next 2048-byte boundary, the samples at the one after it.
+ * Concise-ignore: undocumented format, the layout notes are the reference. Header: "hMPK", song id,
+ * 0xf0, 0, program count, 3 u16 ?, u16 MIDI size, u32 sample body size, then 4 bytes per program
+ * (tone count, ?, volume, pan) and 20 bytes per tone: flags (bit 0 reverb?), pan, 0, volume, root,
+ * fine (1/128 semitone), 0, 0, min key, max key, bend down, bend up, ADSR1, ADSR2, u32 sample
+ * offset. The MIDI file starts at the next 2048-byte boundary, the samples at the one after it.
  */
 export function parseMpk(d: Uint8Array, o: number): MpkBlock | null {
   if (o + 0x14 > d.length || u32(d, o) !== 0x4b504d68) return null;
@@ -66,14 +66,21 @@ export function parseMpk(d: Uint8Array, o: number): MpkBlock | null {
         }),
       );
     }
-    programs[p] = { index: p, mvol: d[h + 2] & 0x7f, prior: 0, mode: 0, mpan: d[h + 3] & 0x7f, tones: list };
+    programs[p] = {
+      index: p,
+      mvol: d[h + 2] & 0x7f,
+      prior: 0,
+      mode: 0,
+      mpan: d[h + 3] & 0x7f,
+      tones: list,
+    };
   }
   const starts = [...addrs.keys()].sort((a, b) => a - b);
   starts.forEach((a, i) => addrs.set(a, i + 1));
   for (const p of programs) for (const x of p?.tones ?? []) x.vag = addrs.get(x.vag) ?? 0;
   return {
     bank: {
-      format: 'Square hMPK',
+      format: "Square hMPK",
       tag: d[o + 4],
       programs,
       vagOffsets: [0, ...starts],
@@ -92,21 +99,31 @@ export function parseMpk(d: Uint8Array, o: number): MpkBlock | null {
 
 /** The driver keeps 9 return addresses per track. */
 const MAX_CALLS = 9;
-const be32 = (d: Uint8Array, p: number) => ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | d[p + 3]) >>> 0;
+const be32 = (d: Uint8Array, p: number) =>
+  ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | d[p + 3]) >>> 0;
 
-/** Song settings that tracks report: NRPN 16/15 = libspu reverb mode, 16/16 = depth (register = value << 8). */
+/**
+ * Song settings that tracks report: NRPN 16/15 = libspu reverb mode, 16/16 = depth (register =
+ * value << 8).
+ */
 interface SongInfo {
   mode: number;
   depth: number;
 }
 
-/** One MTrk. Note-off has no velocity byte; f5 hh ll calls the s16 offset from the event's end, f6 returns (driver 0x800537dc). */
+/**
+ * One MTrk. Note-off has no velocity byte; f5 hh ll calls the s16 offset from the event's end, f6
+ * returns (driver 0x800537dc).
+ */
 class MidiTrack implements Track {
   tick = 0;
   loopTick = 0;
   jumped = false;
   done = false;
-  /** The MIDI channel of the last channel message: several tracks share a channel, and some only carry its controllers. */
+  /**
+   * The MIDI channel of the last channel message: several tracks share a channel, and some only
+   * carry its controllers.
+   */
   ch?: number;
   private p: number;
   private run = 0;
@@ -196,13 +213,17 @@ class MidiTrack implements Track {
     } else if (s === 0xff) {
       const type = d[this.p++];
       const n = this.vl();
-      if (type === 0x51 && n === 3) out.emit(TEMPO, (d[this.p] << 16) | (d[this.p + 1] << 8) | d[this.p + 2]);
+      if (type === 0x51 && n === 3)
+        out.emit(TEMPO, (d[this.p] << 16) | (d[this.p + 1] << 8) | d[this.p + 2]);
       this.p += n;
       if (type === 0x2f) this.done = true;
     } else this.done = true;
   }
 
-  /** NRPN 99=20 (then data = count, 127 = forever) and 99=30 bracket a loop; other controllers pass through. */
+  /**
+   * NRPN 99=20 (then data = count, 127 = forever) and 99=30 bracket a loop; other controllers pass
+   * through.
+   */
   private control(out: TrackOut, n: number, v: number): void {
     if (n === 99 && v === 20) {
       this.loopAt = this.p;
@@ -247,8 +268,17 @@ export function parseMpkMidi(d: Uint8Array, o: number, end = d.length): Sequence
     spans.push([p + 8, p + 8 + len]);
     p += 8 + len;
   }
-  const info: SongInfo = { mode: -1, depth: 0 };
-  const seq = flatten(() => spans.map(([a, b]) => new MidiTrack(d, a, b, info)), ppq, 500000, p - o);
+  const info: SongInfo = {mode: -1, depth: 0};
+  const seq = flatten(
+    () => spans.map(([a, b]) => new MidiTrack(d, a, b, info)),
+    ppq,
+    500000,
+    p - o,
+  );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  return { ...seq, gain: 0.3, reverb: info.mode < 0 ? undefined : { type: info.mode, depth: info.depth << 8 } };
+  return {
+    ...seq,
+    gain: 0.3,
+    reverb: info.mode < 0 ? undefined : {type: info.mode, depth: info.depth << 8},
+  };
 }

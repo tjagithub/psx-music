@@ -3,11 +3,11 @@
 The parser (`src/formats/akao*.ts`) is a port of VGMTrans. Its effect events (LFOs, pitch slides and legato) come from our own disassembly of `SCUS_941.63` (FF7, AKAO version 1) and `SLUS_006.62` (Parasite Eve, version 2). Both executables load at 0x80010000.
 The two drivers share the code below. Version 2 moved the channel fields; the handlers are otherwise the same.
 
-| | FF7 | Parasite Eve |
-| --- | --- | --- |
-| Event table (0xA0–0xFF) | 0x80049aa8 | 0x8009cb70 |
-| Wave table (16 pointers) | 0x8004a5cc | 0x8009c080 |
-| Event lengths for the lookahead | 0x80049948 | 0x8009b85c |
+|                                 | FF7        | Parasite Eve |
+| ------------------------------- | ---------- | ------------ |
+| Event table (0xA0–0xFF)         | 0x80049aa8 | 0x8009cb70   |
+| Wave table (16 pointers)        | 0x8004a5cc | 0x8009c080   |
+| Event lengths for the lookahead | 0x80049948 | 0x8009b85c   |
 
 ## Timing
 
@@ -15,14 +15,14 @@ The driver tick runs at 4233600 / 0x43D1 Hz (FF7, about 243.9 Hz) or 4233600 / 0
 
 ## LFOs
 
-| Event | Arguments | Meaning |
-| --- | --- | --- |
-| B4 / B8 | delay, rate, wave | vibrato / tremolo on (rate 0 = 256) |
-| BC | rate, wave | auto-pan on (no delay) |
-| B5 / B9 / BD | depth | stored as byte << 8, << 8, << 7 |
-| B6 / BA / BE | | off (the output returns to 0) |
-| DD / DE / DF | length, depth | depth slide over length song ticks (0 = 256); step = (target − depth) / length, truncated |
-| CB | | all three off, and legato off |
+| Event        | Arguments         | Meaning                                                                                   |
+| ------------ | ----------------- | ----------------------------------------------------------------------------------------- |
+| B4 / B8      | delay, rate, wave | vibrato / tremolo on (rate 0 = 256)                                                       |
+| BC           | rate, wave        | auto-pan on (no delay)                                                                    |
+| B5 / B9 / BD | depth             | stored as byte << 8, << 8, << 7                                                           |
+| B6 / BA / BE |                   | off (the output returns to 0)                                                             |
+| DD / DE / DF | length, depth     | depth slide over length song ticks (0 = 256); step = (target − depth) / length, truncated |
+| CB           |                   | all three off, and legato off                                                             |
 
 An LFO waits `delay` song ticks after each note. It then reads one wave point every `rate` driver ticks; the first point comes on the first tick. Every note restarts the LFOs, slurred notes too; ties don't.
 
@@ -30,6 +30,7 @@ Vibrato works on the pitch register P of the note: d = (depth >> 8) & 0x7f, amp 
 Tremolo adds (volume · (depth >> 8) / 128 · wave) >> 15 to the volume. Auto-pan adds ((depth >> 8) · wave) >> 15 to the pan. The pan tables (L 32640 − 256·i, R 128 + 256·i) hold 128 entries, so the player clamps the pan to 0–127.
 
 Waves 0–11 come in pairs: the first of each pair leads with three cycles at 1/4, 2/4 and 3/4 height (truncated), then loops the full cycle.
+
 - 0/1: square ±32767
 - 2/3: 32767, 0
 - 4/5: −32767, 0
@@ -38,11 +39,12 @@ Waves 0–11 come in pairs: the first of each pair leads with three cycles at 1/
 - 10/11: a 20-point sine
 - 12: noise (the player uses its own)
 - 13/15: the triangle again; 14: the triangle with the fade-in
-The driver's sines are rough (up to 54 off a true sine); the player computes its own.
+  The driver's sines are rough (up to 54 off a true sine); the player computes its own.
 
 ## Legato
 
 Three channel bits: legato (CC sets the field to 1), full length (D0 sets it to 4; version 2's D0 does nothing), and "the last note was legato".
+
 - A note keys on unless the last bit is set. After each note or tie, that bit takes the legato bit. So CC slurs the notes after the next one.
 - Before a note, the driver looks ahead to the next note, tie or rest. A rest, CB, CD, D1 or DB on the way clears legato and full length. So CD ends the slur at the note before it.
 - A note stops 2 ticks short unless the next event is a tie, or a note while legato or full length is on.
@@ -51,6 +53,7 @@ Three channel bits: legato (CC sets the field to 1), full length (D0 sets it to 
 ## Pitch slide
 
 A4 `len key` (FF7 handler 0x8003252c, Parasite Eve 0x8008fc28) stores a length (0 = 256) and a signed key, and waits.
+
 - The next note or tie starts it; a rest leaves it waiting. The note handler sends ties (0x84–0x8E) into the key-on code just past the key on (0x8003161c).
 - At that point the driver adds the key to the channel's note and computes that note's pitch like any other (table, detune, octave), as 16.16.
 - Step = (target − sounding pitch) / len, added to an offset each song tick. A note starts the offset at 0; a tie keeps it, so slides over ties add up.

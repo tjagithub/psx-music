@@ -33,7 +33,7 @@ export function unLzs(d: Uint8Array, limit = 1 << 24): Uint8Array {
       const b0 = d[p++];
       const b1 = d[p++];
       const len = Math.min((b1 & 0x0f) + 3, limit - n);
-      const dist = ((n + 0xfee - (b0 | ((b1 & 0xf0) << 4))) & 0xfff) || 0x1000;
+      const dist = (n + 0xfee - (b0 | ((b1 & 0xf0) << 4))) & 0xfff || 0x1000;
       grow(n + len);
       for (let k = 0; k < len; k++, n++) out[n] = n - dist >= 0 ? out[n - dist] : 0;
     }

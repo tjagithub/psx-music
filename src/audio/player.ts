@@ -1,6 +1,6 @@
-import type { Msg, Snapshot } from '../player/types';
-import type { Taps } from '../ui/spectrogram';
-import workletUrl from './worklet.ts?worker&url';
+import type {Msg, Snapshot} from "../player/types";
+import type {Taps} from "../ui/spectrogram";
+import workletUrl from "./worklet.ts?worker&url";
 
 /** Main-thread handle to the AudioWorklet engine. Starts lazily on the first user gesture. */
 export class Player {
@@ -20,18 +20,20 @@ export class Player {
 
   async ensure(): Promise<void> {
     this.starting ??= this.start();
-    return this.starting.then(() => (this.ctx?.state === 'suspended' ? this.ctx.resume() : undefined));
+    return this.starting.then(() =>
+      this.ctx?.state === "suspended" ? this.ctx.resume() : undefined,
+    );
   }
 
   private async start(): Promise<void> {
     let ctx: AudioContext;
     try {
-      ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
+      ctx = new AudioContext({sampleRate: 44100, latencyHint: "interactive"});
     } catch {
-      ctx = new AudioContext({ latencyHint: 'interactive' });
+      ctx = new AudioContext({latencyHint: "interactive"});
     }
     await ctx.audioWorklet.addModule(workletUrl);
-    const node = new AudioWorkletNode(ctx, 'psx-spu', {
+    const node = new AudioWorkletNode(ctx, "psx-spu", {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [2],
@@ -45,7 +47,7 @@ export class Player {
       an.maxDecibels = -15;
       return an;
     };
-    const taps = { mix: tap(), left: tap(), right: tap() };
+    const taps = {mix: tap(), left: tap(), right: tap()};
     const split = ctx.createChannelSplitter(2);
     split.connect(taps.left, 0);
     split.connect(taps.right, 1);

@@ -1,11 +1,11 @@
-import { END, type Sequence, TEMPO } from '../formats/seq';
-import { oneShot } from '../spu/adpcm';
-import { RATE, Spu, VOICES } from '../spu/spu';
-import { SeqCursor } from './cursor';
-import { songBank } from './song-bank';
-import { AUDITION, Sequencer } from './sequencer';
+import {END, type Sequence, TEMPO} from "../formats/seq";
+import {oneShot} from "../spu/adpcm";
+import {RATE, Spu, VOICES} from "../spu/spu";
+import {SeqCursor} from "./cursor";
+import {songBank} from "./song-bank";
+import {AUDITION, Sequencer} from "./sequencer";
 
-import { type Bank, CH_STRIDE, type Msg, type Snapshot, VOICE_STRIDE } from './types';
+import {type Bank, CH_STRIDE, type Msg, type Snapshot, VOICE_STRIDE} from "./types";
 
 /** Samples per driver LFO tick: VBlank (60 Hz) unless the song names its driver's rate. */
 const lfoStep = (seq: Sequence | null): number => RATE / (seq?.driverHz ?? 60);
@@ -35,9 +35,10 @@ export class Engine {
 
   handle(m: Msg): void {
     switch (m.t) {
-      case 'load':
+      case "load":
         this.seq = m.seq;
-        this.seqr.bank = m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
+        this.seqr.bank =
+          m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
         this.seqr.linear = !!m.seq?.linear;
         this.seqr.gain = m.seq?.gain ?? 1;
         this.lfoWait = lfoStep(m.seq);
@@ -45,24 +46,24 @@ export class Engine {
         this.ended = false;
         this.rewind();
         break;
-      case 'play':
+      case "play":
         if (this.ended) this.rewind();
         this.ended = false;
         this.playing = !!this.seq;
         break;
-      case 'pause':
+      case "pause":
         this.playing = false;
         this.seqr.releaseSong();
         break;
-      case 'stop':
+      case "stop":
         this.playing = false;
         this.ended = false;
         this.rewind();
         break;
-      case 'seek':
+      case "seek":
         this.seekTo(m.sec);
         break;
-      case 'opts':
+      case "opts":
         if (m.loops !== undefined) this.loops = m.loops;
         if (m.fadeSec !== undefined) this.fadeSec = m.fadeSec;
         if (m.master !== undefined) this.master = m.master;
@@ -72,16 +73,16 @@ export class Engine {
         if (m.mute !== undefined) this.seqr.mute = m.mute;
         this.seqr.refresh();
         break;
-      case 'audition':
+      case "audition":
         this.auditionBank = m.bank;
         break;
-      case 'note':
+      case "note":
         if (m.on) {
           this.seqr.ch[AUDITION].program = m.prog;
           this.seqr.noteOn(AUDITION, m.note, m.vel, this.auditionBank);
         } else this.seqr.noteOff(AUDITION, m.note);
         break;
-      case 'vag':
+      case "vag":
         this.playVag(m.data, m.rate);
         break;
     }
@@ -131,7 +132,8 @@ export class Engine {
       else this.seqr.event(e, this.silent);
       const before = c.passes;
       c.next();
-      if (c.infinite && c.passes > before && c.passes >= this.loops && this.fadeAt < 0) this.fadeAt = this.time;
+      if (c.infinite && c.passes > before && c.passes >= this.loops && this.fadeAt < 0)
+        this.fadeAt = this.time;
       const nx = c.event;
       if (!nx) this.finishSequence();
       else this.wait += nx.delta * this.spt();
@@ -171,7 +173,8 @@ export class Engine {
 
   private checkEnd(): void {
     const faded = this.fadeAt >= 0 && this.time >= this.fadeAt + this.fadeSec;
-    const quiet = this.seqDone && (this.time - this.doneAt > 6 || !this.spu.voices.some((v) => v.on));
+    const quiet =
+      this.seqDone && (this.time - this.doneAt > 6 || !this.spu.voices.some((v) => v.on));
     if (!faded && !quiet) return;
     this.playing = false;
     this.ended = true;
@@ -229,7 +232,7 @@ export class Engine {
       channels.set([c.program, c.vol, c.expr, c.pan, c.bend, c.sustain ? 1 : 0], o);
     });
     const snap: Snapshot = {
-      t: 'snap',
+      t: "snap",
       time: this.time,
       playing: this.playing,
       ended: this.ended,

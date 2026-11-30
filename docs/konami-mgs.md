@@ -13,15 +13,15 @@ Worked out from the PAL discs (`SLES_013.70` on disc 1) with the scripts in `scr
 `VOX.DAT` holds the codec calls; `DEMO.DAT` holds the in-engine cutscenes. Both are Form 1 data sectors that hold a chunk stream, not XA.
 A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip starts on a sector boundary and ends with chunk F0. Zeros fill the rest of its last sector.
 
-| Type | Size | Contents |
-| --- | --- | --- |
-| 10 | 8 | Marker; its u32 names the chunks after it: 1 audio, 3 subtitles, 5 animation |
-| 02 | 20 | Audio header: total audio bytes (u32 BE), 0x3FFF (u16 BE, volume?), SPU pitch (u16 BE), channels (u8), 1 (u8) |
-| 04 | 8 | Unknown (u32 1), before the subtitles |
-| 03 | varies | Subtitles with timing (not decoded) |
-| 05 | 416–580 | `DEMO.DAT` only: one per animation frame, numbered; about 5.5 per audio chunk |
-| 01 | 8196 | 8192 bytes of SPU-ADPCM (the last chunk of a clip is shorter). Stereo clips put 4096 bytes left, then 4096 right |
-| F0 | 4 | End of the clip |
+| Type | Size    | Contents                                                                                                         |
+| ---- | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| 10   | 8       | Marker; its u32 names the chunks after it: 1 audio, 3 subtitles, 5 animation                                     |
+| 02   | 20      | Audio header: total audio bytes (u32 BE), 0x3FFF (u16 BE, volume?), SPU pitch (u16 BE), channels (u8), 1 (u8)    |
+| 04   | 8       | Unknown (u32 1), before the subtitles                                                                            |
+| 03   | varies  | Subtitles with timing (not decoded)                                                                              |
+| 05   | 416–580 | `DEMO.DAT` only: one per animation frame, numbered; about 5.5 per audio chunk                                    |
+| 01   | 8196    | 8192 bytes of SPU-ADPCM (the last chunk of a clip is shorter). Stereo clips put 4096 bytes left, then 4096 right |
+| F0   | 4       | End of the clip                                                                                                  |
 
 - Pitch 0x0800 is 22050 Hz, 0x0C00 is 33075 Hz, 0x1000 is 44100 Hz. Every ADPCM block has flag 2 (repeat) and none has the end flag.
 - Disc 1: `VOX.DAT` has 1107 clips (3.8 hours): 1072 mono at 22050 Hz, 32 stereo at 33075 Hz, and 3 others. 753 are shorter than 10 s.

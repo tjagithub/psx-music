@@ -1,12 +1,16 @@
-import type { Source } from './sources';
+import type {Source} from "./sources";
 
 // Finds a VB anywhere in its file when it does not sit near its VH, by where each sample's end block falls.
 const STEP = 4;
 const MAX_FILE = 128 << 20;
 
-/** An ADPCM block whose flag byte ends a sample (1, or 3 for loop end) with a valid shift and filter. */
+/**
+ * An ADPCM block whose flag byte ends a sample (1, or 3 for loop end) with a valid shift and
+ * filter.
+ */
 const validHead = (b: number): boolean => (b & 15) <= 12 && b >> 4 <= 4;
-export const isEndBlock = (d: Uint8Array, o: number): boolean => (d[o + 1] === 1 || d[o + 1] === 3) && validHead(d[o]);
+export const isEndBlock = (d: Uint8Array, o: number): boolean =>
+  (d[o + 1] === 1 || d[o + 1] === 3) && validHead(d[o]);
 
 interface Vags {
   vagOffsets: number[];
@@ -53,7 +57,10 @@ export class VbIndex {
     return new VbIndex(start, d.length, ends, valid, Int32Array.from(list));
   }
 
-  /** True when nearly every 16-byte block from `base` has a valid ADPCM header, as real sample data does. */
+  /**
+   * True when nearly every 16-byte block from `base` has a valid ADPCM header, as real sample data
+   * does.
+   */
   private adpcm(base: number, size: number): boolean {
     let bad = 0;
     const blocks = size >> 4;
@@ -69,12 +76,13 @@ export class VbIndex {
   }
 
   /** Best VB start in the file, as an offset into the source, with its share of matching samples. */
-  find(h: Vags, near: number): { at: number; fit: number } | null {
+  find(h: Vags, near: number): {at: number; fit: number} | null {
     const rel: number[] = [];
-    for (let i = 1; i < h.vagSizes.length; i++) if (h.vagSizes[i] >= 32) rel.push(h.vagOffsets[i] + h.vagSizes[i] - 16);
+    for (let i = 1; i < h.vagSizes.length; i++)
+      if (h.vagSizes[i] >= 32) rel.push(h.vagOffsets[i] + h.vagSizes[i] - 16);
     if (rel.length < 3) return null;
     const anchor = Math.max(...rel);
-    let best: { at: number; fit: number } | null = null;
+    let best: {at: number; fit: number} | null = null;
     for (const e of this.list) {
       for (const base of [e - anchor, e - anchor + 16]) {
         if (base < 0 || base + h.bodySize > this.size) continue;
@@ -86,7 +94,12 @@ export class VbIndex {
         const fit = good / rel.length;
         if (fit < 0.9 || (best && fit < best.fit) || !this.adpcm(base, h.bodySize)) continue;
         const at = this.start + base;
-        if (!best || fit > best.fit || (fit === best.fit && Math.abs(at - near) < Math.abs(best.at - near))) best = { at, fit };
+        if (
+          !best
+          || fit > best.fit
+          || (fit === best.fit && Math.abs(at - near) < Math.abs(best.at - near))
+        )
+          best = {at, fit};
       }
     }
     return best;

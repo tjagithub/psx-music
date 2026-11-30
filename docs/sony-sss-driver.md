@@ -6,24 +6,26 @@ The addresses are for the USA executable (the text loads at 0x80010000). The dri
 
 ## Bank (SShd)
 
-| Offset | Field |
-| --- | --- |
-| 0x00 | u32 header size |
-| 0x04 | u32 sample body size |
-| 0x08 | u32 0 |
-| 0x0c | "SShd" |
-| 0x10 | u32 program table offset |
-| 0x14 | u32 velocity table offset: 2 zero bytes, then 0..127 (linear) |
-| 0x18 | u32 LFO table offset: u16 count (7), u16 offsets from the table, 64-byte waves with a 0x80 centre |
+| Offset | Field                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------- |
+| 0x00   | u32 header size                                                                                   |
+| 0x04   | u32 sample body size                                                                              |
+| 0x08   | u32 0                                                                                             |
+| 0x0c   | "SShd"                                                                                            |
+| 0x10   | u32 program table offset                                                                          |
+| 0x14   | u32 velocity table offset: 2 zero bytes, then 0..127 (linear)                                     |
+| 0x18   | u32 LFO table offset: u16 count (7), u16 offsets from the table, 64-byte waves with a 0x80 centre |
 
 Program table: u16 highest program, then u16 offsets from the table (0xffff = none).
 
 Program (8 bytes, then 16-byte tones):
+
 - byte 0: tones − 1. Bit 7 set means that all matching tones play (layered). When it is clear, only the first matching tone plays. Every overlapping program in the game has bit 7 set.
 - byte 0 = 0xff: drum kit, with one tone per key from byte 6 to byte 7. Unused key slots are filled with 0xff.
 - byte 1 volume, byte 2 pan, byte 4 bend range (used only with tone flag 0x10), byte 5 LFO wave (used only with tone flag 0x40). Neither flag occurs in the game data.
 
 Tone: min, max, root, s8 fine (1/16 semitone), u16 sample address / 8, ADSR1, ADSR2, 0, volume, pan, bend range, LFO wave, flags.
+
 - 0x80: reverb send.
 - 0x20: vibrato. Byte 14 is then the wave index (0/1/2/4/7); otherwise byte 14 is 127.
 - 0x10: take the bend range from program byte 4.
@@ -33,7 +35,7 @@ Tone: min, max, root, s8 fine (1/16 semitone), u16 sample address / 8, ADSR1, AD
 ## Sequence (SSsq)
 
 Preheader: u16 master (always 100), u16 ticks per quarter, u32 bpm, u32 0, "SSsq". Then 16 channel entries of 16 bytes: program, volume, pan, … (byte 12 = LFO rate 16), followed by MIDI events.
-The delta time comes *after* each event. `ff 51` carries a u16 bpm. Pitch bend has one data byte. Status 0xa0 (a kit-style note-on, note − program byte 6) is never used.
+The delta time comes _after_ each event. `ff 51` carries a u16 bpm. Pitch bend has one data byte. Status 0xa0 (a kit-style note-on, note − program byte 6) is never used.
 Loops use NRPN: CC99 = 20 with CC6 = loop count, then CC99 = 30 for the loop end.
 
 ## Playback rules from the driver code
@@ -55,6 +57,7 @@ Loops use NRPN: CC99 = 20 with CC6 = loop count, then CC99 = 30 for the loop end
   - 98/99 NRPN select
 
   CC11 isn't handled, and no song uses it.
+
 - **NRPN data** (jump table 0x800a6a50):
   - 0 loop count
   - 4/5 AR

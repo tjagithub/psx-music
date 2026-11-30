@@ -1,5 +1,5 @@
-import { Reverb } from './reverb';
-import { Voice } from './voice';
+import {Reverb} from "./reverb";
+import {Voice} from "./voice";
 
 export const RATE = 44100;
 export const VOICES = 24;
@@ -7,7 +7,7 @@ export const SCOPE = 512;
 
 /** 24-voice mixer with reverb send and per-voice oscilloscope capture. */
 export class Spu {
-  readonly voices = Array.from({ length: VOICES }, (_, i) => new Voice(i));
+  readonly voices = Array.from({length: VOICES}, (_, i) => new Voice(i));
   readonly reverb = new Reverb();
   readonly scope = new Float32Array(VOICES * SCOPE);
   scopePos = 0;

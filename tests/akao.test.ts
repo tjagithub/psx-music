@@ -1,11 +1,11 @@
-import { describe, expect, test } from 'bun:test';
-import { parseAkaoSeq } from '../src/formats/akao';
-import { akaoBank, parseAkaoSet } from '../src/formats/akao-set';
-import { LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO } from '../src/formats/seq';
-import { Library } from '../src/library/library';
-import { playedKeys, songBank, usedPrograms } from '../src/player/song-bank';
-import { align } from '../src/scan/akao-scan';
-import { scanFile } from '../src/scan/files';
+import {describe, expect, test} from "bun:test";
+import {parseAkaoSeq} from "../src/formats/akao";
+import {akaoBank, parseAkaoSet} from "../src/formats/akao-set";
+import {LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "../src/formats/seq";
+import {Library} from "../src/library/library";
+import {playedKeys, songBank, usedPrograms} from "../src/player/song-bank";
+import {align} from "../src/scan/akao-scan";
+import {scanFile} from "../src/scan/files";
 
 function le(d: number[], v: number, n = 4): void {
   for (let i = 0; i < n; i++) d.push((v >>> (8 * i)) & 0xff);
@@ -45,13 +45,16 @@ function setBytes(): Uint8Array<ArrayBuffer> {
 }
 
 // Tempo, octave 4, program 32, key-split program, then an endless loop of a C and a rest (24 ticks each).
-const TRACK = [0xfc, 0x00, 0x00, 0x60, 0xa5, 4, 0xa1, 32, 0xfc, 0x14, 4, 0, 0xc8, 0x03, 0x92, 0xca, 33, 0, 60, 0, 0, 0, 0, 0, 34, 61, 127, 0, 52, 7, 12, 0, 0xff];
+const TRACK = [
+  0xfc, 0x00, 0x00, 0x60, 0xa5, 4, 0xa1, 32, 0xfc, 0x14, 4, 0, 0xc8, 0x03, 0x92, 0xca, 33, 0, 60, 0,
+  0, 0, 0, 0, 34, 61, 127, 0, 52, 7, 12, 0, 0xff,
+];
 
-describe('AKAO', () => {
-  test('sequence: notes, loop, tempo and the key-split instrument', () => {
+describe("AKAO", () => {
+  test("sequence: notes, loop, tempo and the key-split instrument", () => {
     const song = parseAkaoSeq(seqBytes(TRACK), 0);
-    if (!song) throw new Error('not parsed');
-    const { seq } = song;
+    if (!song) throw new Error("not parsed");
+    const {seq} = song;
     expect(song.id).toBe(7);
     expect(seq.reverb?.type).toBe(5);
     expect(seq.resolution).toBe(0x30);
@@ -61,48 +64,72 @@ describe('AKAO', () => {
     expect(seq.events[on].a).toBe(48);
     const off = seq.events.findIndex((e, i) => i > on && e.kind === NOTE_OFF);
     expect(seq.events.slice(on + 1, off + 1).reduce((t, e) => t + e.delta, 0)).toBe(22);
-    expect(seq.events.some((e) => e.kind === LOOP_START) && seq.events.some((e) => e.kind === LOOP_END)).toBe(true);
+    expect(
+      seq.events.some((e) => e.kind === LOOP_START) && seq.events.some((e) => e.kind === LOOP_END),
+    ).toBe(true);
     const split = seq.instruments?.[256] ?? [];
-    expect(split.map((r) => [r.prog, r.min, r.max])).toEqual([[33, 0, 60], [34, 61, 127]]);
+    expect(split.map((r) => [r.prog, r.min, r.max])).toEqual([
+      [33, 0, 60],
+      [34, 61, 127],
+    ]);
     expect(split[1].adsr).toEqual([0, 52, 7, 12]);
     expect([...song.arts].sort()).toEqual([32, 33, 34]);
   });
 
-  test('sample set: root key, explicit loop address, and song instruments built on it', () => {
+  test("sample set: root key, explicit loop address, and song instruments built on it", () => {
     const set = parseAkaoSet(setBytes(), 0);
-    if (!set) throw new Error('not parsed');
+    if (!set) throw new Error("not parsed");
     expect(set.top).toBe(32);
     const bank = akaoBank([set]);
     const t = bank.programs[32]?.tones[0];
-    if (!t) throw new Error('no tone');
+    if (!t) throw new Error("no tone");
     expect([t.center, t.shift, t.loop]).toEqual([72, 0, 0x8010]);
     expect(bank.vagOffsets[t.vag]).toBe(0x8000);
-    const b = songBank({ name: 'x', mvol: 127, ...bank }, { 256: [{ prog: 32, min: 24, max: 24, key: 60, vol: 100, pan: 20 }] });
+    const b = songBank(
+      {name: "x", mvol: 127, ...bank},
+      {256: [{prog: 32, min: 24, max: 24, key: 60, vol: 100, pan: 20}]},
+    );
     const d = b.programs[256]?.tones[0];
     expect([d?.center, d?.vol, d?.pan, d?.vag]).toEqual([72 + 24 - 60, 100, 20, t.vag]);
   });
 
-  test('programs a song uses: song instruments count as the programs their regions copy', () => {
-    const kit = { 384: [{ prog: 53, min: 30, max: 30, key: 60, vol: 100, pan: 64 }, { prog: 40, min: 31, max: 32, vol: 100, pan: 64 }] };
-    const notes = [{ prog: 5, note: 60 }, { prog: 384, note: 30 }, { prog: 384, note: 32 }, { prog: 384, note: 40 }];
+  test("programs a song uses: song instruments count as the programs their regions copy", () => {
+    const kit = {
+      384: [
+        {prog: 53, min: 30, max: 30, key: 60, vol: 100, pan: 64},
+        {prog: 40, min: 31, max: 32, vol: 100, pan: 64},
+      ],
+    };
+    const notes = [
+      {prog: 5, note: 60},
+      {prog: 384, note: 30},
+      {prog: 384, note: 32},
+      {prog: 384, note: 40},
+    ];
     expect([...usedPrograms(notes, kit)].sort((a, b) => a - b)).toEqual([5, 40, 53]);
     // a region with a key plays the copied program on that key; one without keeps the note
-    expect([...playedKeys([{ notes, instruments: kit }])]).toEqual([[5, [60]], [53, [60]], [40, [32]]]);
+    expect([...playedKeys([{notes, instruments: kit}])]).toEqual([
+      [5, [60]],
+      [53, [60]],
+      [40, [32]],
+    ]);
   });
 
-  test('songs pair with sets in build order', () => {
-    expect(align([{ top: 43 }, { top: 40 }, { top: 38 }], [{ top: 43 }, { top: 44 }, { top: 40 }, { top: 38 }])).toEqual([0, 2, 3]);
-    expect(align([{ top: 40 }, { top: 43 }], [{ top: 43 }, { top: 40 }])).toEqual([1, 0]);
+  test("songs pair with sets in build order", () => {
+    expect(
+      align([{top: 43}, {top: 40}, {top: 38}], [{top: 43}, {top: 44}, {top: 40}, {top: 38}]),
+    ).toEqual([0, 2, 3]);
+    expect(align([{top: 40}, {top: 43}], [{top: 43}, {top: 40}])).toEqual([1, 0]);
   });
 
-  test('a disc file with a set and a song plays the song from that set', async () => {
+  test("a disc file with a set and a song plays the song from that set", async () => {
     const song = seqBytes([0xfc, 0x00, 0x00, 0x60, 0xa1, 32, 0x03, 0x92, 0xa0]);
     const pad = new Uint8Array(0x800 - (setBytes().length % 0x800));
-    const f = new File([setBytes(), pad, song], 'PE.IMG');
+    const f = new File([setBytes(), pad, song], "PE.IMG");
     const r = await scanFile(f, [f], () => {});
     const lib = new Library();
     lib.add(f.name, r.kind, r, undefined, r.tags);
-    expect(lib.songs.map((s) => s.label)).toEqual(['PE.IMG · Song 7']);
+    expect(lib.songs.map((s) => s.label)).toEqual(["PE.IMG · Song 7"]);
     expect(lib.bank(lib.songs[0].bankId)?.bank.programs[32]?.tones[0].loop).toBe(0x8010);
   });
 });

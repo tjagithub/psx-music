@@ -1,29 +1,29 @@
-import './style.css';
-import { Player } from './audio/player';
-import { fileSafe } from './export/album';
-import { AlbumExport } from './ui/album-export';
-import { seqToMidi } from './export/midi';
-import { bankToSf2 } from './export/sf2';
-import { renderSong } from './export/render';
-import { encodeRender, encodeWav, pcmToFloat } from './export/wav';
-import { ZipWriter } from './export/zip';
-import type { ExportFormat } from './export/wav';
-import { Library, type SongEntry } from './library/library';
-import { playedKeys } from './player/song-bank';
-import type { Options, Snapshot } from './player/types';
-import type { ScanReply } from './scan/worker';
-import ScanWorker from './scan/worker.ts?worker';
-import { Channels } from './ui/channels';
-import { download, fmtTime, h } from './ui/dom';
-import { droppedFiles } from './ui/files';
-import { Instruments } from './ui/instruments';
-import { keyToNote } from './ui/keyboard';
-import { LibraryView } from './ui/library-view';
-import { PianoRoll } from './ui/pianoroll';
-import { Spectrogram } from './ui/spectrogram';
-import { Transport } from './ui/transport';
-import { CdDeck } from './ui/cd-deck';
-import { VoiceScopes } from './ui/voices';
+import "./style.css";
+import {Player} from "./audio/player";
+import {fileSafe} from "./export/album";
+import {AlbumExport} from "./ui/album-export";
+import {seqToMidi} from "./export/midi";
+import {bankToSf2} from "./export/sf2";
+import {renderSong} from "./export/render";
+import {encodeRender, encodeWav, pcmToFloat} from "./export/wav";
+import {ZipWriter} from "./export/zip";
+import type {ExportFormat} from "./export/wav";
+import {Library, type SongEntry} from "./library/library";
+import {playedKeys} from "./player/song-bank";
+import type {Options, Snapshot} from "./player/types";
+import type {ScanReply} from "./scan/worker";
+import ScanWorker from "./scan/worker.ts?worker";
+import {Channels} from "./ui/channels";
+import {download, fmtTime, h} from "./ui/dom";
+import {droppedFiles} from "./ui/files";
+import {Instruments} from "./ui/instruments";
+import {keyToNote} from "./ui/keyboard";
+import {LibraryView} from "./ui/library-view";
+import {PianoRoll} from "./ui/pianoroll";
+import {Spectrogram} from "./ui/spectrogram";
+import {Transport} from "./ui/transport";
+import {CdDeck} from "./ui/cd-deck";
+import {VoiceScopes} from "./ui/voices";
 
 const player = new Player();
 const lib = new Library();
@@ -33,18 +33,19 @@ const channels = new Channels();
 const voices = new VoiceScopes();
 const inst = new Instruments();
 const spec = new Spectrogram();
-const opts: Options = { reverbType: 3, reverbDepth: 0x3000, reverbMode: 'tone', master: 1 };
+const opts: Options = {reverbType: 3, reverbDepth: 0x3000, reverbMode: "tone", master: 1};
 let song: SongEntry | null = null;
 /** The reverb for songs without a game default: the last one picked while such a song played. */
-let userReverb = { reverbType: 3, reverbDepth: 0x3000 };
+let userReverb = {reverbType: 3, reverbDepth: 0x3000};
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-type Tab = 'viz' | 'inst' | 'spec';
-let tab: Tab = 'viz';
+type Tab = "viz" | "inst" | "spec";
+let tab: Tab = "viz";
 
-const status = h('span', { class: 'status' });
-const formatLabel = (f: ExportFormat) => f.rate / 1000 + ' kHz ' + (f.bits === 32 ? '32-bit float' : f.bits + '-bit');
+const status = h("span", {class: "status"});
+const formatLabel = (f: ExportFormat) =>
+  f.rate / 1000 + " kHz " + (f.bits === 32 ? "32-bit float" : f.bits + "-bit");
 const setStatus = (s: string) => {
   status.textContent = s;
 };
@@ -52,9 +53,11 @@ const setStatus = (s: string) => {
 async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> {
   deck.unload();
   if (s !== song) {
-    const r = s.seq.reverb ? { reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth } : userReverb;
+    const r = s.seq.reverb
+      ? {reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth}
+      : userReverb;
     Object.assign(opts, r);
-    player.send({ t: 'opts', ...r });
+    player.send({t: "opts", ...r});
     transport.showReverb(r.reverbType, r.reverbDepth);
   }
   song = s;
@@ -62,26 +65,35 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   const bank = entry?.bank ?? null;
   const follow = inst.following;
   inst.setSong(entry, s.timeline.notes, s.seq.instruments);
-  if (follow && tab === 'inst') inst.showSong();
-  player.send({ t: 'load', seq: s.seq, bank });
-  if (at > 0) player.send({ t: 'seek', sec: at });
-  if (autoplay) player.send({ t: 'play' });
+  if (follow && tab === "inst") inst.showSong();
+  player.send({t: "load", seq: s.seq, bank});
+  if (at > 0) player.send({t: "seek", sec: at});
+  if (autoplay) player.send({t: "play"});
   roll.setTimeline(s.timeline, songKey(s));
   transport.setSong(s, lib.banks);
   channels.used = s.timeline.channels;
   libView.playing = s.id;
   libView.render();
   wasEnded = false;
-  if (!bank) setStatus(s.family === 'fft' ? 'No FFT sample set (WAVESET.WD or the .psflib) is loaded — drop it too' : 'No sound bank matched this song — pick one in the Bank menu');
+  if (!bank)
+    setStatus(
+      s.family === "fft"
+        ? "No FFT sample set (WAVESET.WD or the .psflib) is loaded — drop it too"
+        : "No sound bank matched this song — pick one in the Bank menu",
+    );
   await player.ensure();
 }
 
 /** Names a song across sessions, for settings kept per song. */
-const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ''].join('|');
+const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ""].join("|");
 
 function step(dir: number): void {
   const tr = deck.track;
-  if (tr) return void deck.load(lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length], true);
+  if (tr)
+    return void deck.load(
+      lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length],
+      true,
+    );
   // Prev and next follow the sidebar, so they skip what it hides.
   const list = libView.visibleSongs();
   if (!list.length) return;
@@ -98,9 +110,9 @@ const transport = new Transport({
       if (lib.songs[0]) void loadSong(lib.songs[0], true);
       return;
     }
-    player.send({ t: snap?.playing ? 'pause' : 'play' });
+    player.send({t: snap?.playing ? "pause" : "play"});
   },
-  stop: () => (deck.track ? deck.audio.stop() : player.send({ t: 'stop' })),
+  stop: () => (deck.track ? deck.audio.stop() : player.send({t: "stop"})),
   prev: () => step(-1),
   next: () => step(1),
   seek: (sec) => seekTo(sec),
@@ -113,12 +125,13 @@ const transport = new Transport({
   opts: (o) => {
     if (o.master !== undefined) deck.audio.volume = o.master;
     Object.assign(opts, o);
-    if (!song?.seq.reverb) userReverb = { reverbType: opts.reverbType ?? 3, reverbDepth: opts.reverbDepth ?? 0x3000 };
-    player.send({ t: 'opts', ...o });
+    if (!song?.seq.reverb)
+      userReverb = {reverbType: opts.reverbType ?? 3, reverbDepth: opts.reverbDepth ?? 0x3000};
+    player.send({t: "opts", ...o});
   },
   retime: (loops, fadeSec) => {
     lib.retime(loops, fadeSec);
-    player.send({ t: 'opts', loops, fadeSec });
+    player.send({t: "opts", loops, fadeSec});
     if (song) {
       roll.setTimeline(song.timeline, songKey(song));
       transport.setSong(song, lib.banks);
@@ -126,21 +139,26 @@ const transport = new Transport({
     libView.render();
   },
   exportWav: async () => {
-    if (deck.track) return download(await deck.wav(deck.track), fileSafe(deck.track.label) + '.wav');
+    if (deck.track)
+      return download(await deck.wav(deck.track), fileSafe(deck.track.label) + ".wav");
     const b = song && lib.bank(song.bankId);
-    if (!song || !b) return setStatus('Select a song with a sound bank first');
+    if (!song || !b) return setStatus("Select a song with a sound bank first");
     const name = fileSafe(song.label);
-    const { L, R } = await renderSong(song.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec }, song.timeline.duration + 10, (s) =>
-      setStatus('Rendering ' + name + ' — ' + fmtTime(s)),
+    const {L, R} = await renderSong(
+      song.seq,
+      b.bank,
+      {...opts, loops: lib.loops, fadeSec: lib.fadeSec},
+      song.timeline.duration + 10,
+      (s) => setStatus("Rendering " + name + " — " + fmtTime(s)),
     );
     const f = transport.exportFormat;
-    download(new Blob([encodeRender(L, R, f) as BlobPart], { type: 'audio/wav' }), name + '.wav');
-    setStatus('Rendered ' + name + ' (' + fmtTime(L.length / 44100) + ', ' + formatLabel(f) + ')');
+    download(new Blob([encodeRender(L, R, f) as BlobPart], {type: "audio/wav"}), name + ".wav");
+    setStatus("Rendered " + name + " (" + fmtTime(L.length / 44100) + ", " + formatLabel(f) + ")");
   },
   exportStems: async () => {
     const s = song;
     const b = s && lib.bank(s.bankId);
-    if (!s || !b) return setStatus('Select a song with a sound bank first');
+    if (!s || !b) return setStatus("Select a song with a sound bank first");
     const name = fileSafe(s.label);
     const used = [...Array(32).keys()].filter((c) => (s.timeline.channels >>> c) & 1);
     const zip = new ZipWriter();
@@ -148,28 +166,45 @@ const transport = new Transport({
     for (const n of s.timeline.notes) if (!firstProg.has(n.ch)) firstProg.set(n.ch, n.prog);
     for (const [i, c] of used.entries()) {
       const prog = firstProg.get(c);
-      const label = 'Channel ' + (c + 1) + (prog === undefined ? '' : ' (program ' + prog + ')');
+      const label = "Channel " + (c + 1) + (prog === undefined ? "" : " (program " + prog + ")");
       // optilint-disable-next-line await-in-loop -- one stem at a time bounds memory and keeps progress in order
-      const { L, R } = await renderSong(s.seq, b.bank, { ...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: ~(1 << c) >>> 0 }, s.timeline.duration + 10, (sec) =>
-        setStatus(`Rendering stems of ${name} — ${i + 1}/${used.length}, ${label}, ${fmtTime(sec)}`),
+      const {L, R} = await renderSong(
+        s.seq,
+        b.bank,
+        {...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: ~(1 << c) >>> 0},
+        s.timeline.duration + 10,
+        (sec) =>
+          setStatus(
+            `Rendering stems of ${name} — ${i + 1}/${used.length}, ${label}, ${fmtTime(sec)}`,
+          ),
       );
-      zip.add(String(c + 1).padStart(2, '0') + ' ' + label + '.wav', encodeRender(L, R, transport.exportFormat, transport.exportFormat.monoStems));
+      zip.add(
+        String(c + 1).padStart(2, "0") + " " + label + ".wav",
+        encodeRender(L, R, transport.exportFormat, transport.exportFormat.monoStems),
+      );
     }
-    download(zip.blob(), name + ' (stems).zip');
-    setStatus('Saved ' + used.length + ' stems of ' + name);
+    download(zip.blob(), name + " (stems).zip");
+    setStatus("Saved " + used.length + " stems of " + name);
   },
   exportMidi: () => {
     if (!song) return;
-    const mid = seqToMidi(song.seq, { title: song.title || song.label, loops: lib.loops, fadeSec: lib.fadeSec, bank: lib.bank(song.bankId)?.bank });
-    download(new Blob([mid as BlobPart], { type: 'audio/midi' }), fileSafe(song.label) + '.mid');
+    const mid = seqToMidi(song.seq, {
+      title: song.title || song.label,
+      loops: lib.loops,
+      fadeSec: lib.fadeSec,
+      bank: lib.bank(song.bankId)?.bank,
+    });
+    download(new Blob([mid as BlobPart], {type: "audio/midi"}), fileSafe(song.label) + ".mid");
   },
   exportAlbum: () => void album.run(),
   exportSf2: () => {
     const b = song && lib.bank(song.bankId);
-    if (!song || !b) return setStatus('Select a song with a sound bank first');
-    const sf2 = bankToSf2(b.bank, { name: b.label, linear: !!song.seq.linear });
-    download(new Blob([sf2 as BlobPart], { type: 'audio/x-soundfont' }), fileSafe(b.label) + '.sf2');
-    setStatus('Saved ' + b.label + '.sf2 — load it in your MIDI player or DAW with the song’s .mid');
+    if (!song || !b) return setStatus("Select a song with a sound bank first");
+    const sf2 = bankToSf2(b.bank, {name: b.label, linear: !!song.seq.linear});
+    download(new Blob([sf2 as BlobPart], {type: "audio/x-soundfont"}), fileSafe(b.label) + ".sf2");
+    setStatus(
+      "Saved " + b.label + ".sf2 — load it in your MIDI player or DAW with the song’s .mid",
+    );
   },
 });
 
@@ -183,7 +218,7 @@ const album = new AlbumExport({
   formatLabel,
 });
 
-const seekTo = (sec: number) => (deck.track ? deck.audio.seek(sec) : player.send({ t: 'seek', sec }));
+const seekTo = (sec: number) => (deck.track ? deck.audio.seek(sec) : player.send({t: "seek", sec}));
 
 player.onSnapshot = (s) => {
   snap = s;
@@ -196,21 +231,27 @@ player.onSnapshot = (s) => {
 
 channels.onMute = (mask) => {
   roll.mute = voices.mute = mask;
-  player.send({ t: 'opts', mute: mask });
+  player.send({t: "opts", mute: mask});
 };
-roll.onSeek = (sec) => player.send({ t: 'seek', sec });
-inst.onBank = (b) => player.send({ t: 'audition', bank: b?.bank ?? null });
-inst.usageFor = (b) => playedKeys(lib.songs.filter((s) => s.bankId === b.id).map((s) => ({ notes: s.timeline.notes, instruments: s.seq.instruments })));
+roll.onSeek = (sec) => player.send({t: "seek", sec});
+inst.onBank = (b) => player.send({t: "audition", bank: b?.bank ?? null});
+inst.usageFor = (b) =>
+  playedKeys(
+    lib.songs
+      .filter((s) => s.bankId === b.id)
+      .map((s) => ({notes: s.timeline.notes, instruments: s.seq.instruments})),
+  );
 inst.onNote = (prog, note, on, vel) => {
   void player.ensure();
-  player.send({ t: 'note', on, prog, note, vel });
+  player.send({t: "note", on, prog, note, vel});
 };
 inst.sample.onPlay = (data, rate) => {
   void player.ensure();
-  player.send({ t: 'vag', data: data.slice(), rate });
+  player.send({t: "vag", data: data.slice(), rate});
 };
-inst.sample.onStop = () => player.send({ t: 'vag', data: null, rate: 0 });
-inst.sample.onExport = (pcm, rate, title) => download(encodeWav(pcmToFloat(pcm), null, rate), title + '.wav');
+inst.sample.onStop = () => player.send({t: "vag", data: null, rate: 0});
+inst.sample.onExport = (pcm, rate, title) =>
+  download(encodeWav(pcmToFloat(pcm), null, rate), title + ".wav");
 
 // Layout
 const worker = new ScanWorker();
@@ -219,7 +260,7 @@ const showRoll = (on: boolean) => {
 };
 const deck = new CdDeck(worker, {
   takeOver(t) {
-    player.send({ t: 'stop' });
+    player.send({t: "stop"});
     song = null;
     inst.setSong(null);
     showRoll(false);
@@ -233,52 +274,60 @@ const deck = new CdDeck(worker, {
 deck.audio.onEnded = () => transport.autoNext.checked && step(1);
 player.media = deck.audio.element;
 deck.wave.el.hidden = true;
-const vizEl = h('section', { class: 'viz' }, roll.el, deck.wave.el, channels.el, voices.el);
-const tabs = h('nav', { class: 'tabs' });
+const vizEl = h("section", {class: "viz"}, roll.el, deck.wave.el, channels.el, voices.el);
+const tabs = h("nav", {class: "tabs"});
 const welcome = h(
-  'div',
-  { class: 'welcome' },
-  h('h2', {}, 'Drop a PlayStation disc image or music files'),
-  h('p', {}, 'Raw .bin/.img (2352-byte sectors), .iso or .chd images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.'),
-  h('p', { class: 'dim' }, 'Everything runs locally in your browser — nothing is uploaded.'),
+  "div",
+  {class: "welcome"},
+  h("h2", {}, "Drop a PlayStation disc image or music files"),
+  h(
+    "p",
+    {},
+    "Raw .bin/.img (2352-byte sectors), .iso or .chd images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.",
+  ),
+  h("p", {class: "dim"}, "Everything runs locally in your browser — nothing is uploaded."),
 );
-const specEl = h('section', { class: 'spec-view' }, spec.el);
+const specEl = h("section", {class: "spec-view"}, spec.el);
 const setTab = (t: Tab) => {
   tab = t;
-  vizEl.hidden = t !== 'viz';
-  inst.el.hidden = t !== 'inst';
-  specEl.hidden = t !== 'spec';
-  if (t === 'spec') void player.ensure();
-  for (const b of tabs.children) b.classList.toggle('sel', (b as HTMLElement).dataset.tab === t);
-  if (t === 'inst') inst.sample.draw();
+  vizEl.hidden = t !== "viz";
+  inst.el.hidden = t !== "inst";
+  specEl.hidden = t !== "spec";
+  if (t === "spec") void player.ensure();
+  for (const b of tabs.children) b.classList.toggle("sel", (b as HTMLElement).dataset.tab === t);
+  if (t === "inst") inst.sample.draw();
 };
-for (const [id, label] of [['viz', 'Visualizer'], ['inst', 'Instruments'], ['spec', 'Spectrogram']] as const) {
+for (const [id, label] of [
+  ["viz", "Visualizer"],
+  ["inst", "Instruments"],
+  ["spec", "Spectrogram"],
+] as const) {
   const onclick = () => {
-    if (id === 'inst') inst.showSong();
+    if (id === "inst") inst.showSong();
     setTab(id);
   };
-  const b = h('button', { class: 'tab', onclick }, label);
+  const b = h("button", {class: "tab", onclick}, label);
   b.dataset.tab = id;
   tabs.append(b);
 }
-const fileIn = h('input', { type: 'file', multiple: true, hidden: true });
-const dirIn = h('input', { type: 'file', multiple: true, hidden: true, webkitdirectory: true });
+const fileIn = h("input", {type: "file", multiple: true, hidden: true});
+const dirIn = h("input", {type: "file", multiple: true, hidden: true, webkitdirectory: true});
 const header = h(
-  'header',
+  "header",
   {},
-  h('h1', {}, 'PSX', h('span', {}, 'Music')),
-  h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Open files…'),
-  h('button', { class: 'btn', onclick: () => dirIn.click() }, 'Open folder…'),
+  h("h1", {}, "PSX", h("span", {}, "Music")),
+  h("button", {class: "btn", onclick: () => fileIn.click()}, "Open files…"),
+  h("button", {class: "btn", onclick: () => dirIn.click()}, "Open folder…"),
   fileIn,
   dirIn,
   status,
   album.zipBtn,
   album.jobs.el,
 );
-const main = h('main', {}, transport.el, tabs, welcome, vizEl, inst.el, specEl);
-const drop = h('div', { class: 'drop' }, 'Drop to scan');
-document.getElementById('app')?.append(header, libView.el, main, drop);
-setTab('viz');
+const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, specEl);
+const drop = h("div", {class: "drop"}, "Drop to scan");
+document.getElementById("app")?.append(header, libView.el, main, drop);
+setTab("viz");
 libView.render();
 
 // Scanning
@@ -286,53 +335,57 @@ let pending = 0;
 worker.onmessage = (e: MessageEvent<ScanReply>) => {
   const m = e.data;
   if (deck.handle(m)) return;
-  if (m.t === 'progress') setStatus('Scanning ' + m.file + ' — ' + Math.round(m.frac * 100) + '%');
-  else if (m.t === 'file') {
+  if (m.t === "progress") setStatus("Scanning " + m.file + " — " + Math.round(m.frac * 100) + "%");
+  else if (m.t === "file") {
     lib.add(m.file, m.kind, m, m.error, m.tags);
     welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
     libView.render();
     if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
-  } else if (m.t === 'done' && --pending <= 0) {
+  } else if (m.t === "done" && --pending <= 0) {
     pending = 0;
     const n = lib.songs.length;
     const cd = lib.tracks.filter((t) => !t.xa).length;
     const xa = lib.tracks.length - cd;
-    const cdNote = (cd ? ', ' + cd + ' CD tracks' : '') + (xa ? ', ' + xa + ' XA streams' : '');
-    setStatus(n || lib.banks.length || cdNote ? n + ' songs, ' + lib.banks.length + ' banks, ' + lib.vags.length + ' samples' + cdNote : 'No SEQ/VAB data found');
+    const cdNote = (cd ? ", " + cd + " CD tracks" : "") + (xa ? ", " + xa + " XA streams" : "");
+    setStatus(
+      n || lib.banks.length || cdNote
+        ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote
+        : "No SEQ/VAB data found",
+    );
   }
 };
 function scan(files: File[]): void {
   if (!files.length) return;
   pending++;
-  setStatus('Scanning ' + files.length + ' file(s)…');
-  worker.postMessage({ t: 'scan', files });
+  setStatus("Scanning " + files.length + " file(s)…");
+  worker.postMessage({t: "scan", files});
 }
 fileIn.onchange = () => scan([...(fileIn.files ?? [])]);
 dirIn.onchange = () => scan([...(dirIn.files ?? [])]);
-window.addEventListener('dragover', (e) => {
+window.addEventListener("dragover", (e) => {
   e.preventDefault();
-  drop.classList.add('on');
+  drop.classList.add("on");
 });
-window.addEventListener('dragleave', (e) => {
-  if (!e.relatedTarget) drop.classList.remove('on');
+window.addEventListener("dragleave", (e) => {
+  if (!e.relatedTarget) drop.classList.remove("on");
 });
-window.addEventListener('drop', async (e) => {
+window.addEventListener("drop", async (e) => {
   e.preventDefault();
-  drop.classList.remove('on');
+  drop.classList.remove("on");
   if (e.dataTransfer) scan(await droppedFiles(e.dataTransfer));
 });
 
 libView.onPick = (p) => {
   libView.selected = p;
-  if (p.kind === 'song' || p.kind === 'track') {
+  if (p.kind === "song" || p.kind === "track") {
     const s = lib.song(p.id);
     const t = lib.track(p.id);
     if (s) void loadSong(s, true);
     if (t) void player.ensure().then(() => deck.load(t, true));
-    if (t && tab === 'inst') setTab('viz');
+    if (t && tab === "inst") setTab("viz");
     return;
   }
-  if (p.kind === 'bank') inst.setBank(lib.bank(p.id) ?? null);
+  if (p.kind === "bank") inst.setBank(lib.bank(p.id) ?? null);
   else {
     const v = lib.vag(p.id);
     if (v) {
@@ -341,21 +394,25 @@ libView.onPick = (p) => {
     }
   }
   libView.render();
-  setTab('inst');
+  setTab("inst");
 };
 
 // Keyboard: transport shortcuts, and note keys on the Instruments tab
 const held = new Map<string, number>();
-window.addEventListener('keydown', (e) => {
+window.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement;
-  if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !(t.type === 'range' || t.type === 'checkbox'))) return;
+  if (
+    t instanceof HTMLSelectElement
+    || (t instanceof HTMLInputElement && !(t.type === "range" || t.type === "checkbox"))
+  )
+    return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.code === 'Space') {
+  if (e.code === "Space") {
     e.preventDefault();
-    if (!e.repeat) (transport.el.querySelector('.big') as HTMLButtonElement).click();
+    if (!e.repeat) (transport.el.querySelector(".big") as HTMLButtonElement).click();
     return;
   }
-  if (tab === 'inst') {
+  if (tab === "inst") {
     const n = keyToNote(e.key, 48);
     if (n >= 0) {
       if (!e.repeat && inst.prog >= 0 && !held.has(e.key.toLowerCase())) {
@@ -366,12 +423,12 @@ window.addEventListener('keydown', (e) => {
     }
   }
   const time = deck.track ? deck.audio.time : (snap?.time ?? 0);
-  if (e.key === 'ArrowRight') seekTo(time + 5);
-  else if (e.key === 'ArrowLeft') seekTo(Math.max(0, time - 5));
-  else if (e.key === 'n' && tab !== 'inst') step(1);
-  else if (e.key === 'p' && tab !== 'inst') step(-1);
+  if (e.key === "ArrowRight") seekTo(time + 5);
+  else if (e.key === "ArrowLeft") seekTo(Math.max(0, time - 5));
+  else if (e.key === "n" && tab !== "inst") step(1);
+  else if (e.key === "p" && tab !== "inst") step(-1);
 });
-window.addEventListener('keyup', (e) => {
+window.addEventListener("keyup", (e) => {
   const n = held.get(e.key.toLowerCase());
   if (n === undefined) return;
   held.delete(e.key.toLowerCase());
@@ -380,18 +437,18 @@ window.addEventListener('keyup', (e) => {
 
 function frame(): void {
   if (deck.track) {
-    if (tab === 'viz') deck.wave.draw(deck.audio.time);
-    else if (tab === 'spec') spec.draw(player.taps, deck.audio.playing);
+    if (tab === "viz") deck.wave.draw(deck.audio.time);
+    else if (tab === "spec") spec.draw(player.taps, deck.audio.playing);
     transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
     return void requestAnimationFrame(frame);
   }
   let t = snap?.time ?? 0;
   if (snap?.playing) t += Math.min(0.05, (performance.now() - snapAt) / 1000);
-  if (tab === 'viz') {
+  if (tab === "viz") {
     roll.draw(t);
     channels.update(snap);
     voices.draw(snap);
-  } else if (tab === 'spec') spec.draw(player.taps, !!snap?.playing);
+  } else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
   else inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
   requestAnimationFrame(frame);

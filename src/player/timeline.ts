@@ -1,6 +1,6 @@
-import { END, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from '../formats/seq';
-import { SeqCursor } from './cursor';
-import { type Meter, meterOf } from './meter';
+import {END, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "../formats/seq";
+import {SeqCursor} from "./cursor";
+import {type Meter, meterOf} from "./meter";
 
 export interface TNote {
   ch: number;
@@ -19,7 +19,7 @@ export interface Timeline {
   maxNote: number;
   channels: number;
   /** Where each tempo starts: tick (counting on through loops), time, and seconds per tick. */
-  tempoMap: { tick: number; t: number; spt: number }[];
+  tempoMap: {tick: number; t: number; spt: number}[];
   ticks: number;
   meter: Meter;
 }
@@ -37,7 +37,7 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
   let fadeAt = -1;
   let guard = 0;
   let chans = 0;
-  const tempoMap: Timeline['tempoMap'] = [{ tick: 0, t: 0, spt: seq.tempo / 1e6 / seq.resolution }];
+  const tempoMap: Timeline["tempoMap"] = [{tick: 0, t: 0, spt: seq.tempo / 1e6 / seq.resolution}];
   let tick = 0;
   const close = (key: number) => {
     const n = open.get(key);
@@ -57,7 +57,7 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     const key = e.ch * 128 + e.a;
     if (e.kind === NOTE_ON) {
       close(key);
-      const n = { ch: e.ch, note: e.a, vel: e.b, prog: progs[e.ch], t0: t, t1: t };
+      const n = {ch: e.ch, note: e.a, vel: e.b, prog: progs[e.ch], t0: t, t1: t};
       open.set(key, n);
       notes.push(n);
       chans |= 1 << e.ch;
@@ -65,7 +65,7 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     else if (e.kind === PROGRAM) progs[e.ch] = e.a;
     else if (e.kind === TEMPO && e.a !== tempo) {
       tempo = e.a;
-      if (tempoMap.length < 20_000) tempoMap.push({ tick, t, spt: tempo / 1e6 / seq.resolution });
+      if (tempoMap.length < 20_000) tempoMap.push({tick, t, spt: tempo / 1e6 / seq.resolution});
     }
     const before = cur.passes;
     cur.next();
@@ -79,5 +79,15 @@ export function buildTimeline(seq: Sequence, loops: number, fadeSec: number): Ti
     if (n.note > maxNote) maxNote = n.note;
   }
   if (minNote > maxNote) [minNote, maxNote] = [48, 72];
-  return { notes, duration: t, fadeAt, minNote, maxNote, channels: chans, tempoMap, ticks: tick, meter: meterOf(seq) };
+  return {
+    notes,
+    duration: t,
+    fadeAt,
+    minNote,
+    maxNote,
+    channels: chans,
+    tempoMap,
+    ticks: tick,
+    meter: meterOf(seq),
+  };
 }

@@ -134,7 +134,7 @@ export function lzmaDecode(src: Uint8Array, out: Uint8Array, lc = 3, lp = 0, pb 
     }
     let len: number;
     if (rc.bit(isRep, state)) {
-      if (pos === 0) throw new Error('lzma: repeat before any data');
+      if (pos === 0) throw new Error("lzma: repeat before any data");
       if (rc.bit(isRepG0, state) === 0) {
         if (rc.bit(isRep0Long, (state << 4) + ps) === 0) {
           state = state < 7 ? 9 : 11;
@@ -167,7 +167,7 @@ export function lzmaDecode(src: Uint8Array, out: Uint8Array, lc = 3, lp = 0, pb 
       rep0 = distance(len);
       if (rep0 === 0xffffffff) break;
     }
-    if (rep0 >= pos) throw new Error('lzma: distance before the start');
+    if (rep0 >= pos) throw new Error("lzma: distance before the start");
     for (len += 2; len > 0 && pos < out.length; len--, pos++) out[pos] = out[pos - rep0 - 1];
   }
 }

@@ -1,7 +1,7 @@
-import type { Sequence } from '../formats/seq';
-import { Engine } from '../player/engine';
-import type { Bank, Options } from '../player/types';
-import { RATE } from '../spu/spu';
+import type {Sequence} from "../formats/seq";
+import {Engine} from "../player/engine";
+import type {Bank, Options} from "../player/types";
+import {RATE} from "../spu/spu";
 
 /** Renders a song offline with the same engine the live player uses. */
 export async function renderSong(
@@ -10,11 +10,11 @@ export async function renderSong(
   opts: Options,
   maxSec: number,
   onProgress?: (sec: number) => void,
-): Promise<{ L: Float32Array; R: Float32Array }> {
+): Promise<{L: Float32Array; R: Float32Array}> {
   const e = new Engine();
-  e.handle({ t: 'opts', ...opts, mute: opts.mute ?? 0 });
-  e.handle({ t: 'load', seq, bank });
-  e.handle({ t: 'play' });
+  e.handle({t: "opts", ...opts, mute: opts.mute ?? 0});
+  e.handle({t: "load", seq, bank});
+  e.handle({t: "play"});
   const block = 4096;
   const max = Math.ceil(maxSec * RATE);
   const L: Float32Array[] = [];
@@ -37,5 +37,5 @@ export async function renderSong(
     parts.forEach((p, i) => out.set(p, i * block));
     return out;
   };
-  return { L: join(L), R: join(R) };
+  return {L: join(L), R: join(R)};
 }

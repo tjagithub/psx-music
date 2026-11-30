@@ -1,4 +1,4 @@
-import { ascii, u16be, u24be, u32be } from './bytes';
+import {ascii, u16be, u24be, u32be} from "./bytes";
 
 // Sony SEQ ("pQES" v1) and SEP (v0, several sequences): a MIDI-like single track stream.
 export const NOTE_ON = 0;
@@ -11,21 +11,33 @@ export const LOOP_START = 6;
 export const LOOP_END = 7;
 export const END = 8;
 export const NOP = 9;
-/** a = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
+/** A = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
 export const ADSR = 10;
 /** Driver LFO (AKAO): a = LFO_VIB/TREM/PAN · 8 + LFO_* field, b = value; see player/driver-lfo. */
 export const LFO = 11;
-/** The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a new key on. */
+/**
+ * The channel's next note-off and note-on slur: the sounding voice takes the new pitch without a
+ * new key on.
+ */
 export const SLUR = 12;
-/** AKAO pitch slide of the channel's held note, from the pitch it has to its note + a semitones (summed per note) over b song ticks. */
+/**
+ * AKAO pitch slide of the channel's held note, from the pitch it has to its note + a semitones
+ * (summed per note) over b song ticks.
+ */
 export const GLIDE = 13;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;
-/** LFO fields: off, on (b = wave), rate (driver ticks a step), delay (song ticks), depth (raw), depth slide (len · 0x10000 + depth). */
+/**
+ * LFO fields: off, on (b = wave), rate (driver ticks a step), delay (song ticks), depth (raw),
+ * depth slide (len · 0x10000 + depth).
+ */
 export const [LFO_OFF, LFO_ON, LFO_RATE, LFO_DELAY, LFO_DEPTH, LFO_SLIDE] = [0, 1, 2, 3, 4, 5];
 
-/** kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop count. */
+/**
+ * Kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop
+ * count.
+ */
 export interface SeqEvent {
   delta: number;
   kind: number;
@@ -42,12 +54,15 @@ export interface Sequence {
   beatNote?: number;
   events: SeqEvent[];
   byteLength: number;
-  /** Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square law. */
+  /**
+   * Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square
+   * law.
+   */
   linear?: boolean;
   /** Extra amplitude factor for the whole song (driver master volume, headroom). */
   gain?: number;
   /** Reverb the game code sets for this driver: libspu mode and depth register. */
-  reverb?: { type: number; depth: number };
+  reverb?: {type: number; depth: number};
   /** Instruments the song defines itself from the bank's programs, by program number. */
   instruments?: Record<number, SongRegion[]>;
   /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
@@ -96,7 +111,7 @@ function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stre
   let status = 0;
   let notes = 0;
   const push = (delta: number, kind: number, ch: number, a: number, b: number) => {
-    events.push({ delta, kind, ch, a, b });
+    events.push({delta, kind, ch, a, b});
   };
   while (p < end) {
     const dv = varlen(d, p, end);
@@ -118,7 +133,7 @@ function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stre
       if (type === 0x2f) {
         push(delta, END, 0, 0, 0);
         if (!sony && d[p] === 0) p++;
-        return { events, end: p, notes, terminated: true };
+        return {events, end: p, notes, terminated: true};
       }
       if (sony) {
         if (type !== 0x51 || p + 3 > end) return null;
@@ -165,7 +180,7 @@ function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stre
     else push(delta, NOP, ch, a, v);
     if (events.length > MAX_EVENTS) return null;
   }
-  return { events, end: p, notes, terminated: false };
+  return {events, end: p, notes, terminated: false};
 }
 
 /** NRPN 99=20 / 99=30 are libsnd loop start/end; the data entry (CC 6) after the start is the count. */
@@ -189,17 +204,25 @@ function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Str
   return cands[0] ?? null;
 }
 
-function build(s: Stream, o: number, resolution: number, tempo: number, beats: number, den: number): Sequence {
+function build(
+  s: Stream,
+  o: number,
+  resolution: number,
+  tempo: number,
+  beats: number,
+  den: number,
+): Sequence {
   normalizeLoops(s.events);
   const beatNote = den >= 1 && den <= 5 ? 1 << den : undefined;
-  return { resolution, tempo, beats, beatNote, events: s.events, byteLength: s.end - o };
+  return {resolution, tempo, beats, beatNote, events: s.events, byteLength: s.end - o};
 }
 
-const plausible = (res: number, tempo: number): boolean => res > 0 && res <= 3840 && tempo >= 20000 && tempo <= 8000000;
+const plausible = (res: number, tempo: number): boolean =>
+  res > 0 && res <= 3840 && tempo >= 20000 && tempo <= 8000000;
 
 /** Parses a SEQ or SEP at o. strict requires an end-of-track marker. */
 export function parseSeq(d: Uint8Array, o = 0, strict = true): Sequence[] {
-  if (ascii(d, o, 4) !== 'pQES' || o + 15 > d.length) return [];
+  if (ascii(d, o, 4) !== "pQES" || o + 15 > d.length) return [];
   if (u32be(d, o + 4) === 1) {
     const res = u16be(d, o + 8);
     const tempo = u24be(d, o + 10);

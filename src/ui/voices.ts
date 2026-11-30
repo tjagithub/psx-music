@@ -1,16 +1,16 @@
-import { sampleNo } from '../formats/vab';
-import { AUDITION, CHANNELS } from '../player/sequencer';
-import { type Snapshot, VOICE_STRIDE } from '../player/types';
-import { SCOPE } from '../spu/spu';
-import { chColor, fit, h, noteName } from './dom';
+import {sampleNo} from "../formats/vab";
+import {AUDITION, CHANNELS} from "../player/sequencer";
+import {type Snapshot, VOICE_STRIDE} from "../player/types";
+import {SCOPE} from "../spu/spu";
+import {chColor, fit, h, noteName} from "./dom";
 
 const COLS = 6;
 const ROWS = 4;
-const PHASES = ['', 'A', 'D', 'S', 'R'];
+const PHASES = ["", "A", "D", "S", "R"];
 
 /** Oscilloscope per SPU hardware voice, with channel, note, ADSR phase and envelope level. */
 export class VoiceScopes {
-  readonly el = h('canvas', { class: 'voices' });
+  readonly el = h("canvas", {class: "voices"});
   mute = 0;
 
   draw(s: Snapshot | null): void {
@@ -20,7 +20,7 @@ export class VoiceScopes {
     const cw = W / COLS;
     const ch = H / ROWS;
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
     for (let k = 0; k < 24; k++) {
       const x0 = (k % COLS) * cw;
       const y0 = Math.floor(k / COLS) * ch;
@@ -29,7 +29,7 @@ export class VoiceScopes {
       const chn = s ? s.voices[o + 1] : -1;
       const col = chColor(chn);
       const muted = chn >= 0 && chn < CHANNELS && (this.mute >>> chn) & 1;
-      ctx.fillStyle = phase ? '#151b23' : '#11151b';
+      ctx.fillStyle = phase ? "#151b23" : "#11151b";
       ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
       if (phase) {
         ctx.strokeStyle = col;
@@ -38,7 +38,7 @@ export class VoiceScopes {
         ctx.globalAlpha = 1;
       }
       const mid = y0 + ch / 2 + 6;
-      ctx.strokeStyle = '#232b36';
+      ctx.strokeStyle = "#232b36";
       ctx.beginPath();
       ctx.moveTo(x0 + 4, mid);
       ctx.lineTo(x0 + cw - 4, mid);
@@ -64,11 +64,16 @@ export class VoiceScopes {
         ctx.fillStyle = col;
         ctx.fillRect(x0 + cw - 6, y0 + ch - 3 - lv * (ch - 6), 3, lv * (ch - 6));
       }
-      ctx.fillStyle = phase ? '#c9d1d9' : '#4b5563';
-      let label = 'V' + String(k + 1).padStart(2, '0');
+      ctx.fillStyle = phase ? "#c9d1d9" : "#4b5563";
+      let label = "V" + String(k + 1).padStart(2, "0");
       if (s && phase) {
-        label += chn === AUDITION ? ' audition' : ' ch' + (chn + 1);
-        label += ' ' + noteName(s.voices[o + 2]) + ' ' + PHASES[phase] + (s.voices[o + 6] > 0 ? ' s' + sampleNo(s.voices[o + 6]) : '');
+        label += chn === AUDITION ? " audition" : " ch" + (chn + 1);
+        label +=
+          " "
+          + noteName(s.voices[o + 2])
+          + " "
+          + PHASES[phase]
+          + (s.voices[o + 6] > 0 ? " s" + sampleNo(s.voices[o + 6]) : "");
       }
       ctx.fillText(label, x0 + 6, y0 + 13);
     }

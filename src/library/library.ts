@@ -1,11 +1,11 @@
-import { hex } from '../formats/bytes';
-import { buildTimeline, type Timeline } from '../player/timeline';
-import type { Bank } from '../player/types';
-import type { FoundTrack } from '../scan/cdda';
-import type { Found, FoundBank, FoundSeq, FoundVag, ScanResult } from '../scan/scanner';
-import { bankHash, mergeDuplicates, seqHash } from './dedupe';
-import { pairAll } from './pairing';
-import { type Role, roleOf } from './role';
+import {hex} from "../formats/bytes";
+import {buildTimeline, type Timeline} from "../player/timeline";
+import type {Bank} from "../player/types";
+import type {FoundTrack} from "../scan/cdda";
+import type {Found, FoundBank, FoundSeq, FoundVag, ScanResult} from "../scan/scanner";
+import {bankHash, mergeDuplicates, seqHash} from "./dedupe";
+import {pairAll} from "./pairing";
+import {type Role, roleOf} from "./role";
 
 /** Display names: label is unique within the library view, short is unique inside its group. */
 export interface Named {
@@ -52,14 +52,22 @@ export interface SourceEntry {
 }
 
 export function toBank(b: FoundBank): Bank {
-  return { name: b.name, mvol: b.mvol, programs: b.programs, vagOffsets: b.vagOffsets, vagSizes: b.vagSizes, vb: b.vb, lfo: b.lfo };
+  return {
+    name: b.name,
+    mvol: b.mvol,
+    programs: b.programs,
+    vagOffsets: b.vagOffsets,
+    vagSizes: b.vagSizes,
+    vb: b.vb,
+    lfo: b.lfo,
+  };
 }
 
-const baseName = (p: string): string => p.replace(/^.*[\\/]/, '');
-const dirName = (p: string): string => p.replace(/[^\\/]*$/, '');
+const baseName = (p: string): string => p.replace(/^.*[\\/]/, "");
+const dirName = (p: string): string => p.replace(/[^\\/]*$/, "");
 
 /** Names items by container file and order: "DATA01.DAT · Song 3" instead of a raw offset. */
-type Nameable = Found & Named & { title?: string; part?: { set: string; name: string } };
+type Nameable = Found & Named & {title?: string; part?: {set: string; name: string}};
 function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>): void {
   const byFile = new Map<string, Nameable[]>();
   for (const it of items) byFile.set(it.file, [...(byFile.get(it.file) ?? []), it]);
@@ -67,28 +75,31 @@ function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>)
     list.sort((a, b) => a.offset - b.offset);
     const entries = new Map<string, number>();
     for (const it of list) if (it.entry) entries.set(it.entry, (entries.get(it.entry) ?? 0) + 1);
-    const whole = list.length === 1 && file !== '' && (list[0].inner === 0 || /\.(mini)?psf(lib|\d)?$/i.test(file));
+    const whole =
+      list.length === 1
+      && file !== ""
+      && (list[0].inner === 0 || /\.(mini)?psf(lib|\d)?$/i.test(file));
     list.forEach((it, k) => {
       const fname = file ? baseName(file) : it.origin;
       it.shelf = it.origin;
-      if (tags?.title && noun === 'Song') {
-        it.short = list.length > 1 ? tags.title + ' ' + (k + 1) : tags.title;
-        it.shelf = tags.game || 'PSF rips';
-        it.group = '';
+      if (tags?.title && noun === "Song") {
+        it.short = list.length > 1 ? tags.title + " " + (k + 1) : tags.title;
+        it.shelf = tags.game || "PSF rips";
+        it.group = "";
       } else if (whole) {
         it.short = fname;
         it.group = dirName(file) || it.origin;
       } else {
-        it.short = noun + ' ' + (k + 1);
-        it.group = file || it.origin + ' (outside the file system)';
-        if (!file) it.short += ' @' + hex(it.inner);
+        it.short = noun + " " + (k + 1);
+        it.group = file || it.origin + " (outside the file system)";
+        if (!file) it.short += " @" + hex(it.inner);
       }
-      if (noun === 'Bank' && it.entry && entries.get(it.entry) === 1) it.short = it.entry;
+      if (noun === "Bank" && it.entry && entries.get(it.entry) === 1) it.short = it.entry;
       if (it.part && !tags?.title) {
-        it.short = it.part.name === it.part.set ? it.part.set : it.part.set + ' · ' + it.part.name;
+        it.short = it.part.name === it.part.set ? it.part.set : it.part.set + " · " + it.part.name;
         it.group = file || it.origin;
       }
-      it.label = it.short === fname || tags?.title ? it.short : fname + ' · ' + it.short;
+      it.label = it.short === fname || tags?.title ? it.short : fname + " · " + it.short;
     });
   }
 }
@@ -104,38 +115,80 @@ export class Library {
   fadeSec = 8;
   private nextId = 1;
 
-  add(file: string, kind: string, r: ScanResult & { tracks?: FoundTrack[] }, error?: string, tags?: Record<string, string>): void {
-    const named = { label: '', short: '', group: '', shelf: '' };
-    const allBanks: BankEntry[] = r.banks.map((b) => ({ ...b, ...named, id: this.nextId++, bank: toBank(b), hash: bankHash(b), copies: [] as string[], role: roleOf(b.file, b.entry) }));
+  add(
+    file: string,
+    kind: string,
+    r: ScanResult & {tracks?: FoundTrack[]},
+    error?: string,
+    tags?: Record<string, string>,
+  ): void {
+    const named = {label: "", short: "", group: "", shelf: ""};
+    const allBanks: BankEntry[] = r.banks.map((b) => ({
+      ...b,
+      ...named,
+      id: this.nextId++,
+      bank: toBank(b),
+      hash: bankHash(b),
+      copies: [] as string[],
+      role: roleOf(b.file, b.entry),
+    }));
     const bm = mergeDuplicates(allBanks, (b) => b.hash);
     // A song that refers to a dropped bank refers to its identical twin instead.
-    const twin = new Map([...bm.removed].filter(([gone, keep]) => gone.tag !== undefined && keep.tag !== undefined).map(([gone, keep]) => [gone.tag, keep.tag]));
+    const twin = new Map(
+      [...bm.removed]
+        .filter(([gone, keep]) => gone.tag !== undefined && keep.tag !== undefined)
+        .map(([gone, keep]) => [gone.tag, keep.tag]),
+    );
     const allSongs: SongEntry[] = r.seqs.map((s) => {
       const timeline = buildTimeline(s.seq, this.loops, this.fadeSec);
       const tag = s.tag !== undefined && twin.has(s.tag) ? twin.get(s.tag) : s.tag;
-      return { ...s, tag, ...named, id: this.nextId++, timeline, bankId: -1, autoId: -1, manual: false, copies: [] as string[], role: roleOf(s.file, s.entry) };
+      return {
+        ...s,
+        tag,
+        ...named,
+        id: this.nextId++,
+        timeline,
+        bankId: -1,
+        autoId: -1,
+        manual: false,
+        copies: [] as string[],
+        role: roleOf(s.file, s.entry),
+      };
     });
-    const vags = r.vags.map((v) => ({ ...v, ...named, id: this.nextId++ }));
+    const vags = r.vags.map((v) => ({...v, ...named, id: this.nextId++}));
     this.banks.push(...bm.kept);
     this.songs.push(...allSongs);
     this.pair();
     const hashOf = new Map(this.banks.map((b) => [b.id, b.hash]));
-    const sm = mergeDuplicates(allSongs, (s) => seqHash(s.seq.events) + '|' + (hashOf.get(s.bankId) ?? '-'));
+    const sm = mergeDuplicates(
+      allSongs,
+      (s) => seqHash(s.seq.events) + "|" + (hashOf.get(s.bankId) ?? "-"),
+    );
     this.songs = this.songs.filter((s) => !sm.removed.has(s));
-    nameAll(sm.kept, 'Song', tags);
-    nameAll(bm.kept, 'Bank');
-    nameAll(vags, 'Sample');
+    nameAll(sm.kept, "Song", tags);
+    nameAll(bm.kept, "Bank");
+    nameAll(vags, "Sample");
     this.vags.push(...vags);
     const tracks = (r.tracks ?? []).map((t) => ({
       ...t,
       id: this.nextId++,
       short: t.name,
-      label: (t.folder ? baseName(t.folder) : baseName(t.origin)) + (t.name === baseName(t.folder ?? '') ? '' : ' · ' + t.name),
-      group: t.folder ?? '',
+      label:
+        (t.folder ? baseName(t.folder) : baseName(t.origin))
+        + (t.name === baseName(t.folder ?? "") ? "" : " · " + t.name),
+      group: t.folder ?? "",
       shelf: t.origin,
     }));
     this.tracks.push(...tracks);
-    this.sources.push({ name: file, kind, error, tags, counts: [sm.kept.length, bm.kept.length, r.vags.length], tracks: tracks.filter((t) => !t.xa).length, xa: tracks.filter((t) => t.xa).length });
+    this.sources.push({
+      name: file,
+      kind,
+      error,
+      tags,
+      counts: [sm.kept.length, bm.kept.length, r.vags.length],
+      tracks: tracks.filter((t) => !t.xa).length,
+      xa: tracks.filter((t) => t.xa).length,
+    });
   }
 
   pair(): void {

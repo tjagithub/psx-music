@@ -41,8 +41,14 @@ export interface ToneSpec {
 }
 
 /** Builds a VAB (header + body). programs maps program index to its tones. */
-export function makeVab(programs: Record<number, ToneSpec[]>, vags: Uint8Array[], packed = true): Uint8Array {
-  const idx = Object.keys(programs).map(Number).sort((a, b) => a - b);
+export function makeVab(
+  programs: Record<number, ToneSpec[]>,
+  vags: Uint8Array[],
+  packed = true,
+): Uint8Array {
+  const idx = Object.keys(programs)
+    .map(Number)
+    .sort((a, b) => a - b);
   const ps = packed ? idx.length : Math.max(...idx) + 1;
   const hsize = 32 + 2048 + ps * 512 + 512;
   const body = vags.reduce((n, v) => n + v.length, 0);
@@ -52,7 +58,11 @@ export function makeVab(programs: Record<number, ToneSpec[]>, vags: Uint8Array[]
   v.setUint32(4, 7, true);
   v.setUint32(12, d.length, true);
   v.setUint16(18, ps, true);
-  v.setUint16(20, idx.reduce((n, i) => n + programs[i].length, 0), true);
+  v.setUint16(
+    20,
+    idx.reduce((n, i) => n + programs[i].length, 0),
+    true,
+  );
   v.setUint16(22, vags.length, true);
   d[24] = 127;
   d[25] = 64;
@@ -133,10 +143,14 @@ export function makeDisc(files: Record<string, Uint8Array>): Uint8Array {
   const enc = (s: string) => [...s].map((c) => c.charCodeAt(0));
   const pvd = sectors[16];
   pvd[0] = 1;
-  pvd.set(enc('CD001'), 1);
+  pvd.set(enc("CD001"), 1);
   pvd.set(rec(18, 2048, true, [0]), 156);
   let p = 0;
-  for (const r of [rec(18, 2048, true, [0]), rec(18, 2048, true, [1]), rec(19, 2048, true, enc('SOUND'))]) {
+  for (const r of [
+    rec(18, 2048, true, [0]),
+    rec(18, 2048, true, [1]),
+    rec(19, 2048, true, enc("SOUND")),
+  ]) {
     sectors[18].set(r, p);
     p += r.length;
   }
@@ -144,7 +158,7 @@ export function makeDisc(files: Record<string, Uint8Array>): Uint8Array {
   const dirRecs = [rec(19, 2048, true, [0]), rec(18, 2048, true, [1])];
   for (let i = 0, len2 = names.length; i < len2; i++) {
     const n = names[i];
-    dirRecs.push(rec(lbaOf[i], files[n].length, false, enc(n + ';1')));
+    dirRecs.push(rec(lbaOf[i], files[n].length, false, enc(n + ";1")));
   }
   for (const r of dirRecs) {
     sectors[19].set(r, p);
@@ -153,7 +167,8 @@ export function makeDisc(files: Record<string, Uint8Array>): Uint8Array {
   for (let i = 0, len3 = names.length; i < len3; i++) {
     const n = names[i];
     const data = files[n];
-    for (let o = 0; o < data.length; o += 2048) sectors[lbaOf[i] + o / 2048].set(data.subarray(o, o + 2048));
+    for (let o = 0; o < data.length; o += 2048)
+      sectors[lbaOf[i] + o / 2048].set(data.subarray(o, o + 2048));
   }
   const img = new Uint8Array(total * 2352);
   for (let i = 0, len4 = sectors.length; i < len4; i++) {

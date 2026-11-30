@@ -1,4 +1,4 @@
-import { s16, u16, u32 } from './bytes';
+import {s16, u16, u32} from "./bytes";
 
 // VAB = VH (header: programs, tone attributes, sample size table) + VB (concatenated SPU-ADPCM samples).
 /** A sample number as shown: slot 0 of every bank is empty, so the first sample is 0. */
@@ -90,7 +90,14 @@ interface RawProg {
 
 // Tone blocks (16 x 32 bytes) are normally packed in order of non-empty programs; some
 // files index them by program number instead. Both layouts are tried and scored.
-function layout(d: Uint8Array, progs: RawProg[], toneBase: number, ps: number, vs: number, packed: boolean) {
+function layout(
+  d: Uint8Array,
+  progs: RawProg[],
+  toneBase: number,
+  ps: number,
+  vs: number,
+  packed: boolean,
+) {
   const programs: (Program | null)[] = new Array(128).fill(null);
   let block = 0;
   let score = 0;
@@ -107,23 +114,51 @@ function layout(d: Uint8Array, progs: RawProg[], toneBase: number, ps: number, v
       if (t.prog === i) score++;
       tones.push(t);
     }
-    if (tones.length) programs[i] = { index: i, mvol: p.mvol, prior: p.prior, mode: p.mode, mpan: p.mpan, tones };
+    if (tones.length)
+      programs[i] = {index: i, mvol: p.mvol, prior: p.prior, mode: p.mode, mpan: p.mpan, tones};
   }
-  return { programs, score };
+  return {programs, score};
 }
 
 /** Packs envelope fields into the SPU ADSR1/ADSR2 register pair. */
-export function adsrRegs(am: number, ar: number, dr: number, sl: number, sm: number, sd: number, sr: number, rm: number, rr: number): [number, number] {
+export function adsrRegs(
+  am: number,
+  ar: number,
+  dr: number,
+  sl: number,
+  sm: number,
+  sd: number,
+  sr: number,
+  rm: number,
+  rr: number,
+): [number, number] {
   const a1 = ((am & 1) << 15) | ((ar & 0x7f) << 8) | ((dr & 0xf) << 4) | (sl & 0xf);
-  const a2 = ((sm & 1) << 15) | ((sd & 1) << 14) | ((sr & 0x7f) << 6) | ((rm & 1) << 5) | (rr & 0x1f);
+  const a2 =
+    ((sm & 1) << 15) | ((sd & 1) << 14) | ((sr & 0x7f) << 6) | ((rm & 1) << 5) | (rr & 0x1f);
   return [a1, a2];
 }
 
 /** A tone with neutral defaults, for formats that only store some of the fields. */
-export function makeTone(t: Partial<Tone> & { vag: number }): Tone {
+export function makeTone(t: Partial<Tone> & {vag: number}): Tone {
   return {
-    prior: 0, mode: 0, vol: 127, pan: 64, center: 60, shift: 0, min: 0, max: 127, vibW: 0, vibT: 0,
-    porW: 0, porT: 0, pbmin: 2, pbmax: 2, adsr1: 0x80ff, adsr2: 0x5fc8, prog: 0, ...t,
+    prior: 0,
+    mode: 0,
+    vol: 127,
+    pan: 64,
+    center: 60,
+    shift: 0,
+    min: 0,
+    max: 127,
+    vibW: 0,
+    vibT: 0,
+    porW: 0,
+    porT: 0,
+    pbmin: 2,
+    pbmax: 2,
+    adsr1: 0x80ff,
+    adsr2: 0x5fc8,
+    prog: 0,
+    ...t,
   };
 }
 
@@ -137,7 +172,11 @@ export function sampleSpans(starts: number[], body: number): number[] {
 }
 
 /** Fraction of samples whose last blocks carry an ADPCM end flag when the VB starts at `base`. */
-export function vbFit(d: Uint8Array, base: number, h: { vagOffsets: number[]; vagSizes: number[] }): number {
+export function vbFit(
+  d: Uint8Array,
+  base: number,
+  h: {vagOffsets: number[]; vagSizes: number[]},
+): number {
   let total = 0;
   let good = 0;
   for (let i = 1; i < h.vagSizes.length; i++) {
@@ -165,11 +204,11 @@ export function parseVh(d: Uint8Array, o = 0): VabHeader | null {
   const progs: RawProg[] = [];
   for (let i = 0; i < 128; i++) {
     const p = progBase + i * 16;
-    progs.push({ tones: d[p], mvol: d[p + 1], prior: d[p + 2], mode: d[p + 3], mpan: d[p + 4] });
+    progs.push({tones: d[p], mvol: d[p + 1], prior: d[p + 2], mode: d[p + 3], mpan: d[p + 4]});
   }
   const packed = layout(d, progs, toneBase, ps, vs, true);
   const direct = layout(d, progs, toneBase, ps, vs, false);
-  const { programs } = direct.score > packed.score ? direct : packed;
+  const {programs} = direct.score > packed.score ? direct : packed;
   if (!programs.some(Boolean)) return null;
   const vagOffsets: number[] = [];
   const vagSizes: number[] = [];

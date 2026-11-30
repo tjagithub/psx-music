@@ -1,17 +1,17 @@
-import { cueTracks, type FoundTrack, readPcm } from './cdda';
-import { guessTracks } from './cd-guess';
-import { readXa } from './xa-scan';
-import { useHunkPool } from './chd';
-import { hunkPool } from './chd-pool';
-import ChdWorker from './chd-worker.ts?worker';
-import { scanFile } from './files';
-import type { FoundBank, FoundSeq, FoundVag } from './scanner';
+import {cueTracks, type FoundTrack, readPcm} from "./cdda";
+import {guessTracks} from "./cd-guess";
+import {readXa} from "./xa-scan";
+import {useHunkPool} from "./chd";
+import {hunkPool} from "./chd-pool";
+import ChdWorker from "./chd-worker.ts?worker";
+import {scanFile} from "./files";
+import type {FoundBank, FoundSeq, FoundVag} from "./scanner";
 
-export type ScanRequest = { t: 'scan'; files: File[] } | { t: 'pcm'; id: number; track: FoundTrack };
+export type ScanRequest = {t: "scan"; files: File[]} | {t: "pcm"; id: number; track: FoundTrack};
 export type ScanReply =
-  | { t: 'progress'; file: string; index: number; count: number; frac: number }
+  | {t: "progress"; file: string; index: number; count: number; frac: number}
   | {
-      t: 'file';
+      t: "file";
       file: string;
       kind: string;
       banks: FoundBank[];
@@ -21,16 +21,20 @@ export type ScanReply =
       tags?: Record<string, string>;
       error?: string;
     }
-  | { t: 'done' }
-  | { t: 'pcm'; id: number; pcm?: Uint8Array; error?: string };
+  | {t: "done"}
+  | {t: "pcm"; id: number; pcm?: Uint8Array; error?: string};
 
-if (typeof Worker !== 'undefined') useHunkPool(hunkPool(() => new ChdWorker(), Math.min(8, navigator.hardwareConcurrency || 4)));
+if (typeof Worker !== "undefined")
+  useHunkPool(hunkPool(() => new ChdWorker(), Math.min(8, navigator.hardwareConcurrency || 4)));
 
-const post = (m: ScanReply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
-const empty = { banks: [], seqs: [], vags: [] };
+const post = (m: ScanReply, transfer: Transferable[] = []) =>
+  (self as unknown as Worker).postMessage(m, transfer);
+const empty = {banks: [], seqs: [], vags: []};
 
 /** Audio tracks from the cue sheets, keyed by the image holding each disc's first track. */
-async function readCues(files: File[]): Promise<{ byOrigin: Map<File | null, FoundTrack[]>; audioOnly: Set<File> }> {
+async function readCues(
+  files: File[],
+): Promise<{byOrigin: Map<File | null, FoundTrack[]>; audioOnly: Set<File>}> {
   const byOrigin = new Map<File | null, FoundTrack[]>();
   const audioOnly = new Set<File>();
   for (const cue of files.filter((f) => /\.cue$/i.test(f.name) && f.size < 1 << 20)) {
@@ -40,41 +44,69 @@ async function readCues(files: File[]): Promise<{ byOrigin: Map<File | null, Fou
     const key = r.origin && !r.audioOnly.includes(r.origin) ? r.origin : null;
     byOrigin.set(key, [...(byOrigin.get(key) ?? []), ...r.tracks]);
   }
-  return { byOrigin, audioOnly };
+  return {byOrigin, audioOnly};
 }
 
 async function scan(files: File[]): Promise<void> {
   const skip = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png)$/i;
-  const { byOrigin, audioOnly } = await readCues(files);
+  const {byOrigin, audioOnly} = await readCues(files);
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (skip.test(f.name) || /\.vb$/i.test(f.name) || audioOnly.has(f)) continue;
     const cd = byOrigin.get(f) ?? [];
     try {
       // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
-      const r = await scanFile(f, files, (frac) => post({ t: 'progress', file: f.name, index: i, count: files.length, frac }));
-      const transfer = [...r.banks.map((b) => b.vb.buffer), ...r.vags.map((v) => v.data.buffer)] as ArrayBuffer[];
+      const r = await scanFile(f, files, (frac) =>
+        post({t: "progress", file: f.name, index: i, count: files.length, frac}),
+      );
+      const transfer = [
+        ...r.banks.map((b) => b.vb.buffer),
+        ...r.vags.map((v) => v.data.buffer),
+      ] as ArrayBuffer[];
       const xa = (r.tracks ?? []).filter((t) => t.xa);
       const cdda = (r.tracks ?? []).filter((t) => !t.xa);
-      const red = cd.length ? cd : cdda.length || r.format !== 'bin' ? cdda : await guessTracks(f, f.name);
+      const red = cd.length
+        ? cd
+        : cdda.length || r.format !== "bin"
+          ? cdda
+          : await guessTracks(f, f.name);
       const tracks = [...red, ...xa];
-      post({ t: 'file', file: f.name, kind: r.kind, banks: r.banks, seqs: r.seqs, vags: r.vags, tracks, tags: r.tags }, transfer);
+      post(
+        {
+          t: "file",
+          file: f.name,
+          kind: r.kind,
+          banks: r.banks,
+          seqs: r.seqs,
+          vags: r.vags,
+          tracks,
+          tags: r.tags,
+        },
+        transfer,
+      );
     } catch (err) {
-      post({ t: 'file', file: f.name, kind: 'error', ...empty, tracks: cd, error: String(err) });
+      post({t: "file", file: f.name, kind: "error", ...empty, tracks: cd, error: String(err)});
     }
   }
   const loose = byOrigin.get(null);
-  if (loose?.length) post({ t: 'file', file: loose[0].origin, kind: 'CD audio (cue sheet)', ...empty, tracks: loose });
-  post({ t: 'done' });
+  if (loose?.length)
+    post({
+      t: "file",
+      file: loose[0].origin,
+      kind: "CD audio (cue sheet)",
+      ...empty,
+      tracks: loose,
+    });
+  post({t: "done"});
 }
 
 self.onmessage = async (e: MessageEvent<ScanRequest>) => {
   const m = e.data;
-  if (m.t === 'scan') return scan(m.files);
+  if (m.t === "scan") return scan(m.files);
   try {
     const pcm = m.track.xa ? await readXa(m.track) : await readPcm(m.track);
-    post({ t: 'pcm', id: m.id, pcm }, [pcm.buffer as ArrayBuffer]);
+    post({t: "pcm", id: m.id, pcm}, [pcm.buffer as ArrayBuffer]);
   } catch (err) {
-    post({ t: 'pcm', id: m.id, error: String(err) });
+    post({t: "pcm", id: m.id, error: String(err)});
   }
 };

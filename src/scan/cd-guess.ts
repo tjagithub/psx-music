@@ -1,4 +1,4 @@
-import { CD_RATE, cddaSeconds, type FoundTrack, SECTOR } from './cdda';
+import {CD_RATE, cddaSeconds, type FoundTrack, SECTOR} from "./cdda";
 
 // Without a cue sheet: audio follows the data track in a raw image, and tracks are split at stretches of digital silence.
 const GAP = 100;
@@ -45,10 +45,13 @@ export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]
   let quiet = 0;
   for (let s = start; s < n; s += CHUNK) {
     // optilint-disable-next-line await-in-loop -- one chunk at a time keeps memory bounded
-    const d = new Int16Array(await b.slice(s * SECTOR, Math.min(n, s + CHUNK) * SECTOR).arrayBuffer());
+    const d = new Int16Array(
+      await b.slice(s * SECTOR, Math.min(n, s + CHUNK) * SECTOR).arrayBuffer(),
+    );
     for (let k = 0; (k + 1) * 1176 <= d.length; k++) {
       let peak = 0;
-      for (let i = k * 1176; i < (k + 1) * 1176 && peak <= QUIET; i++) peak = Math.max(peak, Math.abs(d[i]));
+      for (let i = k * 1176; i < (k + 1) * 1176 && peak <= QUIET; i++)
+        peak = Math.max(peak, Math.abs(d[i]));
       const sec = s + k;
       if (peak > QUIET) {
         if (from < 0) from = sec;
@@ -62,5 +65,16 @@ export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]
   if (from >= 0) spans.push([from, n - (quiet < GAP ? 0 : quiet)]);
   return spans
     .filter(([a, z]) => z - a >= MIN_TRACK)
-    .map(([a, z], i) => ({ origin, name: 'Track ' + String(i + 2).padStart(2, '0'), number: i + 2, sectors: z - a, blob: b, at: a * SECTOR, chd: false, rate: CD_RATE, duration: cddaSeconds(z - a), guessed: true }));
+    .map(([a, z], i) => ({
+      origin,
+      name: "Track " + String(i + 2).padStart(2, "0"),
+      number: i + 2,
+      sectors: z - a,
+      blob: b,
+      at: a * SECTOR,
+      chd: false,
+      rate: CD_RATE,
+      duration: cddaSeconds(z - a),
+      guessed: true,
+    }));
 }

@@ -1,4 +1,4 @@
-import { CD_RATE } from '../scan/cdda';
+import {CD_RATE} from "../scan/cdda";
 
 /** A 44-byte WAV header for 16-bit stereo PCM. */
 export function wavHeader(bytes: number, rate = CD_RATE): Uint8Array {
@@ -7,9 +7,9 @@ export function wavHeader(bytes: number, rate = CD_RATE): Uint8Array {
   const str = (o: number, s: string) => {
     for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i));
   };
-  str(0, 'RIFF');
+  str(0, "RIFF");
   v.setUint32(4, 36 + bytes, true);
-  str(8, 'WAVEfmt ');
+  str(8, "WAVEfmt ");
   v.setUint32(16, 16, true);
   v.setUint16(20, 1, true);
   v.setUint16(22, 2, true);
@@ -17,21 +17,25 @@ export function wavHeader(bytes: number, rate = CD_RATE): Uint8Array {
   v.setUint32(28, rate * 4, true);
   v.setUint16(32, 4, true);
   v.setUint16(34, 16, true);
-  str(36, 'data');
+  str(36, "data");
   v.setUint32(40, bytes, true);
   return h;
 }
 
-export const wavBlob = (pcm: Blob, rate = CD_RATE): Blob => new Blob([wavHeader(pcm.size, rate) as BlobPart, pcm], { type: 'audio/wav' });
+export const wavBlob = (pcm: Blob, rate = CD_RATE): Blob =>
+  new Blob([wavHeader(pcm.size, rate) as BlobPart, pcm], {type: "audio/wav"});
 
-/** Plays CD audio tracks through a media element, so a raw image streams from disk instead of loading whole. */
+/**
+ * Plays CD audio tracks through a media element, so a raw image streams from disk instead of
+ * loading whole.
+ */
 export class CdPlayer {
   private audio = new Audio();
-  private url = '';
+  private url = "";
   onEnded: () => void = () => {};
 
   constructor() {
-    this.audio.preload = 'auto';
+    this.audio.preload = "auto";
     this.audio.onended = () => this.onEnded();
   }
 
@@ -47,7 +51,7 @@ export class CdPlayer {
     return this.audio;
   }
   get loaded(): boolean {
-    return this.url !== '';
+    return this.url !== "";
   }
   get time(): number {
     return this.audio.currentTime;
@@ -77,9 +81,9 @@ export class CdPlayer {
 
   unload(): void {
     this.audio.pause();
-    this.audio.removeAttribute('src');
+    this.audio.removeAttribute("src");
     this.audio.load();
     if (this.url) URL.revokeObjectURL(this.url);
-    this.url = '';
+    this.url = "";
   }
 }

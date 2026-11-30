@@ -1,6 +1,6 @@
-import { Engine } from '../player/engine';
-import type { Msg } from '../player/types';
-import { RATE } from '../spu/spu';
+import {Engine} from "../player/engine";
+import type {Msg} from "../player/types";
+import {RATE} from "../spu/spu";
 
 declare const sampleRate: number;
 declare function registerProcessor(name: string, ctor: unknown): void;
@@ -63,4 +63,4 @@ class SpuProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('psx-spu', SpuProcessor);
+registerProcessor("psx-spu", SpuProcessor);

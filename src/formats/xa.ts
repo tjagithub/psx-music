@@ -12,7 +12,11 @@ export interface XaFormat {
 }
 
 /** Reads the subheader coding byte: bit 0 stereo, bit 2 half rate (18.9 kHz), bit 4 8-bit samples. */
-export const xaFormat = (coding: number): XaFormat => ({ stereo: (coding & 3) === 1, rate: coding & 4 ? 18900 : 37800, bits8: (coding & 0x30) === 0x10 });
+export const xaFormat = (coding: number): XaFormat => ({
+  stereo: (coding & 3) === 1,
+  rate: coding & 4 ? 18900 : 37800,
+  bits8: (coding & 0x30) === 0x10,
+});
 
 /** Stereo frames (or mono samples) one audio sector holds. */
 export const xaSamples = (f: XaFormat): number => (f.bits8 ? 2016 : 4032) / (f.stereo ? 2 : 1);
@@ -23,9 +27,12 @@ export class XaDecoder {
 
   constructor(readonly fmt: XaFormat) {}
 
-  /** Decodes the raw sector at d[o] into interleaved stereo (mono is doubled) at out[at]; returns frames written. */
+  /**
+   * Decodes the raw sector at d[o] into interleaved stereo (mono is doubled) at out[at]; returns
+   * frames written.
+   */
   sector(d: Uint8Array, o: number, out: Int16Array, at: number): number {
-    const { stereo, bits8 } = this.fmt;
+    const {stereo, bits8} = this.fmt;
     const blocks = bits8 ? 4 : 8;
     let frame = at;
     for (let p = 0; p < PORTIONS; p++) {
@@ -40,7 +47,9 @@ export class XaDecoder {
         const start = stereo ? frame + (b >> 1) * 28 : frame + b * 28;
         for (let j = 0; j < 28; j++) {
           const byte = d[base + 16 + j * 4 + (bits8 ? b : b >> 1)];
-          const raw = bits8 ? ((byte << 24) >> 24) << 8 : (((b & 1 ? byte >> 4 : byte) << 28) >> 28) << 12;
+          const raw = bits8
+            ? ((byte << 24) >> 24) << 8
+            : (((b & 1 ? byte >> 4 : byte) << 28) >> 28) << 12;
           let v = (raw >> shift) + ((old * K0[filter] + older * K1[filter] + 32) >> 6);
           v = Math.max(-32768, Math.min(32767, v));
           older = old;

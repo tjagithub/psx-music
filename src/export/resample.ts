@@ -1,9 +1,13 @@
 const HALF = 24;
 const PHASES = 512;
 const sinc = (x: number) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
-const blackman = (u: number) => (Math.abs(u) >= 1 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u));
+const blackman = (u: number) =>
+  Math.abs(u) >= 1 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u);
 
-/** Band-limited resampling: a Blackman-windowed sinc with 24 zero crossings a side, cut off just below the lower Nyquist. */
+/**
+ * Band-limited resampling: a Blackman-windowed sinc with 24 zero crossings a side, cut off just
+ * below the lower Nyquist.
+ */
 export function resample(x: Float32Array, from: number, to: number): Float32Array {
   if (from === to || !x.length) return x;
   const ratio = to / from;

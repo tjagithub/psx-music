@@ -1,8 +1,8 @@
 // Konami (KCET) "SDSQ" sound blocks with KDT1 sequences, as in Vandal Hearts 2. Event rules follow
 // VGMTrans KonamiPS1Seq (zlib) and the game's driver (SLES_024.69, track reader at 0x800ebe60).
-import { u16, u32 } from './bytes';
-import { BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from './seq';
-import { flatten, type Track, type TrackOut } from './tracks';
+import {u16, u32} from "./bytes";
+import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
+import {flatten, type Track, type TrackOut} from "./tracks";
 
 /** The game sets libspu reverb mode 5 (hall) at sound init; songs only set the depth. */
 const REVERB_MODE = 5;
@@ -11,21 +11,28 @@ const UPDATE_HZ = 33868800 / 8 / 0x1ca0;
 /** Each update adds the tempo step (2x+2; 104 at load) to an 8-bit counter; a carry is one tick. */
 const DEFAULT_STEP = 104;
 
-/** The driver rescales deltas to 120 (or 96) ticks per quarter (0x800ec118); other timebases play as is. */
+/**
+ * The driver rescales deltas to 120 (or 96) ticks per quarter (0x800ec118); other timebases play as
+ * is.
+ */
 function driverPpq(ppq: number): number {
   const known = [48, 96, 192, 240, 288, 360, 384, 480, 768, 960];
   return known.includes(ppq) ? (ppq % 5 ? 96 : 120) : ppq;
 }
 
 /** Microseconds per quarter note for a tempo step. */
-const stepTempo = (ppq: number, step: number): number => Math.round((driverPpq(ppq) * 256 * 1e6) / (UPDATE_HZ * step));
+const stepTempo = (ppq: number, step: number): number =>
+  Math.round((driverPpq(ppq) * 256 * 1e6) / (UPDATE_HZ * step));
 
 /** NRPN 99=16/98=16 sets the reverb depth; other 99=0/16 NRPNs edit tone ADSR (not handled). */
 interface SongInfo {
   depth: number;
 }
 
-/** The song-wide loop: NRPN 99=20 on any track at tick t0, 99=30 at t1, count from the next CC6 (127 = forever). */
+/**
+ * The song-wide loop: NRPN 99=20 on any track at tick t0, 99=30 at t1, count from the next CC6 (127
+ * = forever).
+ */
 export interface SongLoop {
   t0: number;
   t1: number;
@@ -33,14 +40,14 @@ export interface SongLoop {
 }
 
 /**
- * concise-ignore: the event layout is the reference for this class.
- * An event is [varlen delta] status [param]; a param with bit 7 set means the next event has no delta.
- * Status < 0x80 is a note (param = velocity, 0 = note-off of that key). 0xca/0xcb release the last key
- * with no param (0xcb: no delta next). Other commands: 70 channel, 71 tempo (step x*2+2), 72 bend,
- * 73 program, 127 end; the rest are MIDI controllers.
- * Controller 91 picks the reverb send: 0 = the tone's flag, 1 = off, 2 = on (driver 0x800e9bb4).
- * Loops are song-wide (driver 0x800ec704): after the loop-start tick every track saves its place, and
- * after the loop-end tick every track goes back to it, even one that has already ended.
+ * Concise-ignore: the event layout is the reference for this class. An event is [varlen delta]
+ * status [param]; a param with bit 7 set means the next event has no delta. Status < 0x80 is a note
+ * (param = velocity, 0 = note-off of that key). 0xca/0xcb release the last key with no param (0xcb:
+ * no delta next). Other commands: 70 channel, 71 tempo (step x*2+2), 72 bend, 73 program, 127 end;
+ * the rest are MIDI controllers. Controller 91 picks the reverb send: 0 = the tone's flag, 1 = off,
+ * 2 = on (driver 0x800e9bb4). Loops are song-wide (driver 0x800ec704): after the loop-start tick
+ * every track saves its place, and after the loop-end tick every track goes back to it, even one
+ * that has already ended.
  */
 export class KdtTrack implements Track {
   tick = 0;
@@ -53,12 +60,12 @@ export class KdtTrack implements Track {
   private last = 0;
   private msb = -1;
   private lsb = -1;
-  private saved: { p: number; last: number; ch: number; wait: number } | null = null;
+  private saved: {p: number; last: number; ch: number; wait: number} | null = null;
   private passEnd: number;
   private repeats: number;
   private pending = -1;
   /** Ticks where this track's 99=20 / 99=30 / loop count appear, for finding the song loop. */
-  readonly marks = { start: -1, end: -1, count: 127 };
+  readonly marks = {start: -1, end: -1, count: 127};
 
   constructor(
     private readonly d: Uint8Array,
@@ -75,8 +82,11 @@ export class KdtTrack implements Track {
     this.repeats = loop ? (loop.count === 127 ? Infinity : loop.count) : 0;
   }
 
-  /** At the loop end, goes back to the place saved at the loop start (the rest of its wait included).
-   * The loop spans ticks t0+1..t1: the driver saves after the start tick and jumps after the end tick. */
+  /**
+   * At the loop end, goes back to the place saved at the loop start (the rest of its wait
+   * included). The loop spans ticks t0+1..t1: the driver saves after the start tick and jumps after
+   * the end tick.
+   */
   private rewind(): boolean {
     const l = this.loop;
     if (!l || !this.saved || this.repeats <= 0) return false;
@@ -85,7 +95,7 @@ export class KdtTrack implements Track {
     this.loopTick = this.passEnd - (l.t1 - l.t0);
     this.tick = this.passEnd;
     this.passEnd += l.t1 - l.t0;
-    ({ p: this.p, last: this.last, ch: this.ch } = this.saved);
+    ({p: this.p, last: this.last, ch: this.ch} = this.saved);
     this.pending = this.saved.wait;
     this.noDelta = false;
     return true;
@@ -109,7 +119,8 @@ export class KdtTrack implements Track {
       }
       this.noDelta = true;
       const l = this.loop;
-      if (l && !this.saved && this.tick > l.t0) this.saved = { p: this.p, last: this.last, ch: this.ch, wait: this.tick - l.t0 - 1 };
+      if (l && !this.saved && this.tick > l.t0)
+        this.saved = {p: this.p, last: this.last, ch: this.ch, wait: this.tick - l.t0 - 1};
       if (l && this.tick >= this.passEnd) this.rewind();
       return;
     }
@@ -166,11 +177,14 @@ export class KdtTrack implements Track {
 export function songLoop(d: Uint8Array, spans: [number, number][]): SongLoop | null {
   let best: SongLoop | null = null;
   for (const [a, b] of spans) {
-    const t = new KdtTrack(d, a, b, 0, { depth: 0 });
-    for (let n = 0; n < 200000 && !t.done && (t.marks.start < 0 || t.marks.end < 0); n++) t.step({ emit() {} });
+    const t = new KdtTrack(d, a, b, 0, {depth: 0});
+    for (let n = 0; n < 200000 && !t.done && (t.marks.start < 0 || t.marks.end < 0); n++)
+      t.step({emit() {}});
     const m = t.marks;
-    if (m.start >= 0 && (!best || m.start < best.t0)) best = { t0: m.start, t1: m.end, count: m.count };
-    else if (best && m.start === best.t0 && m.end >= 0 && (best.t1 < 0 || m.end < best.t1)) best.t1 = m.end;
+    if (m.start >= 0 && (!best || m.start < best.t0))
+      best = {t0: m.start, t1: m.end, count: m.count};
+    else if (best && m.start === best.t0 && m.end >= 0 && (best.t1 < 0 || m.end < best.t1))
+      best.t1 = m.end;
   }
   return best && best.t1 > best.t0 ? best : null;
 }
@@ -189,23 +203,38 @@ export function parseKdt(d: Uint8Array, o: number, end = d.length): Sequence | n
     spans.push([p, q]);
     p = q;
   }
-  const info: SongInfo = { depth: 0 };
+  const info: SongInfo = {depth: 0};
   const loop = songLoop(d, spans);
-  const seq = flatten(() => spans.map(([a, b], t) => new KdtTrack(d, a, b, t & 15, info, loop, ppq)), ppq, stepTempo(ppq, DEFAULT_STEP), p - o);
+  const seq = flatten(
+    () => spans.map(([a, b], t) => new KdtTrack(d, a, b, t & 15, info, loop, ppq)),
+    ppq,
+    stepTempo(ppq, DEFAULT_STEP),
+    p - o,
+  );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  return { ...seq, gain: 0.3, reverb: { type: REVERB_MODE, depth: info.depth << 8 } };
+  return {...seq, gain: 0.3, reverb: {type: REVERB_MODE, depth: info.depth << 8}};
 }
 
-/** Every KDT1 song of the SDSQ block at o ("SDSQ", 16, size, id; "KCET", "TSDB" count, then "KDT2" entries). */
-export function parseSdsq(d: Uint8Array, o: number): { id: number; index: number; seq: Sequence }[] {
-  const tag = (q: number, s: string) => u32(d, q) === (s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24)) >>> 0;
-  if (o + 0x24 > d.length || !tag(o, 'SDSQ') || !tag(o + 0x10, 'KCET') || !tag(o + 0x18, 'TSDB')) return [];
+/**
+ * Every KDT1 song of the SDSQ block at o ("SDSQ", 16, size, id; "KCET", "TSDB" count, then "KDT2"
+ * entries).
+ */
+export function parseSdsq(d: Uint8Array, o: number): {id: number; index: number; seq: Sequence}[] {
+  const tag = (q: number, s: string) =>
+    u32(d, q)
+    === (s.charCodeAt(0)
+      | (s.charCodeAt(1) << 8)
+      | (s.charCodeAt(2) << 16)
+      | (s.charCodeAt(3) << 24))
+      >>> 0;
+  if (o + 0x24 > d.length || !tag(o, "SDSQ") || !tag(o + 0x10, "KCET") || !tag(o + 0x18, "TSDB"))
+    return [];
   const out = [];
   const count = Math.min(u32(d, o + 0x20), 64);
-  for (let i = 0, p = o + 0x24; i < count && p + 32 <= d.length && tag(p, 'KDT2'); i++) {
+  for (let i = 0, p = o + 0x24; i < count && p + 32 <= d.length && tag(p, "KDT2"); i++) {
     const next = p + 16 + u32(d, p + 4);
     const seq = parseKdt(d, p + 16);
-    if (seq) out.push({ id: u32(d, o + 12), index: u32(d, p + 8), seq });
+    if (seq) out.push({id: u32(d, o + 12), index: u32(d, p + 8), seq});
     p = next;
   }
   return out;

@@ -1,18 +1,29 @@
 // Sony first-party sound driver used by Ape Escape and others: "SShd" instrument banks
 // and "SSsq" MIDI-like sequences. Worked out from the game data; no public reference.
-import { u16, u32 } from './bytes';
-import type { DriverBank } from './fft';
-import { BEND, CC, END, NOP, NOTE_OFF, NOTE_ON, normalizeLoops, PROGRAM, type SeqEvent, type Sequence, TEMPO } from './seq';
-import { makeTone, type Program, sampleSpans } from './vab';
+import {u16, u32} from "./bytes";
+import type {DriverBank} from "./fft";
+import {
+  BEND,
+  CC,
+  END,
+  NOP,
+  NOTE_OFF,
+  NOTE_ON,
+  normalizeLoops,
+  PROGRAM,
+  type SeqEvent,
+  type Sequence,
+  TEMPO,
+} from "./seq";
+import {makeTone, type Program, sampleSpans} from "./vab";
 
 /**
- * concise-ignore: undocumented format, the layout notes are the reference.
- * Block: u32 header size, u32 sample body size, u32 0, "SShd", u32 program table offset,
- * u32 velocity table offset, u32 LFO table offset (u16 count, u16 offsets from the table, 64-byte waves).
- * Program table: u16 highest program, then u16 offsets from the table (0xffff = none).
- * Program: tones-1 (bit 7: layered), volume, pan, 0, 12, 3 more bytes.
- * Tone: min, max, root, s8 fine (1/16 semitone), u16 sample/8, ADSR1, ADSR2, 0, vol, pan, bend range,
- * LFO waveform, flags (0x80 reverb, 0x20 vibrato).
+ * Concise-ignore: undocumented format, the layout notes are the reference. Block: u32 header size,
+ * u32 sample body size, u32 0, "SShd", u32 program table offset, u32 velocity table offset, u32 LFO
+ * table offset (u16 count, u16 offsets from the table, 64-byte waves). Program table: u16 highest
+ * program, then u16 offsets from the table (0xffff = none). Program: tones-1 (bit 7: layered),
+ * volume, pan, 0, 12, 3 more bytes. Tone: min, max, root, s8 fine (1/16 semitone), u16 sample/8,
+ * ADSR1, ADSR2, 0, vol, pan, bend range, LFO waveform, flags (0x80 reverb, 0x20 vibrato).
  */
 export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
   if (o + 0x20 > d.length || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x64685353) return null;
@@ -42,7 +53,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
       const key = kit ? first + i : -1;
       if ((!kit && d[t] > d[t + 1]) || d[t + 2] > 127 || addr >= body) return null;
       if (!addrs.has(addr)) addrs.set(addr, 0);
-      tones.push({ t, addr, key });
+      tones.push({t, addr, key});
     }
     programs[p] = {
       index: p,
@@ -50,7 +61,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
       prior: 0,
       mode: 0,
       mpan: d[pr + 2] & 0x7f,
-      tones: tones.map(({ t, addr, key }) =>
+      tones: tones.map(({t, addr, key}) =>
         makeTone({
           vag: addr,
           min: key < 0 ? d[t] : key,
@@ -64,7 +75,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
           pbmin: d[t + 13],
           pbmax: d[t + 13],
           mode: d[t + 15] & 0x80 ? 4 : 0,
-          ...(d[t + 15] & 0x20 ? { lfo: d[t + 14] } : {}),
+          ...(d[t + 15] & 0x20 ? {lfo: d[t + 14]} : {}),
           prog: p,
         }),
       ),
@@ -83,7 +94,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
     }
   }
   return {
-    format: 'Sony SShd',
+    format: "Sony SShd",
     tag: 0,
     programs,
     vagOffsets: [0, ...starts],
@@ -96,12 +107,12 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
 
 const MAX_EVENTS = 400000;
 /** Ape Escape's sound setup: Studio Large at depth 10 (register 0x0a00). */
-const GAME_REVERB = { type: 4, depth: 0x0a00 };
+const GAME_REVERB = {type: 4, depth: 0x0a00};
 
 /**
- * concise-ignore: undocumented format, the layout notes are the reference.
- * Preheader: u16 ?, u16 ticks per quarter, u32 bpm, u32 0, "SSsq"; then 16 channel entries
- * (program, volume, pan) and MIDI events with the delta after each event. ff 51 = u16 bpm.
+ * Concise-ignore: undocumented format, the layout notes are the reference. Preheader: u16 ?, u16
+ * ticks per quarter, u32 bpm, u32 0, "SSsq"; then 16 channel entries (program, volume, pan) and
+ * MIDI events with the delta after each event. ff 51 = u16 bpm.
  */
 export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | null {
   if (o + 16 + 256 > end || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x71735353) return null;
@@ -111,7 +122,7 @@ export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | 
   const ev: SeqEvent[] = [];
   let delta = 0;
   const push = (kind: number, ch: number, a: number, b = 0) => {
-    ev.push({ delta, kind, ch, a, b });
+    ev.push({delta, kind, ch, a, b});
     delta = 0;
   };
   for (let c = 0; c < 16; c++) {
@@ -176,5 +187,14 @@ export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | 
   // Linear: square-law volume would leave low-velocity parts (pads at 18-20) about 30 dB under the bass.
   // 0.4 (-8 dB) keeps the loudest songs' unclamped peaks near full scale.
   const events = ev.filter((e) => e.kind !== NOP || e.delta);
-  return { resolution: ppq, tempo: Math.round(60e6 / bpm), beats: 0, events, byteLength: p - o, linear: true, gain: 0.4, reverb: GAME_REVERB };
+  return {
+    resolution: ppq,
+    tempo: Math.round(60e6 / bpm),
+    beats: 0,
+    events,
+    byteLength: p - o,
+    linear: true,
+    gain: 0.4,
+    reverb: GAME_REVERB,
+  };
 }

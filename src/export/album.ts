@@ -1,25 +1,39 @@
-import type { SongEntry } from '../library/library';
-import { ZipWriter } from './zip';
+import type {SongEntry} from "../library/library";
+import {ZipWriter} from "./zip";
 
-export const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s*·\s*/g, ' - ').trim();
+export const fileSafe = (s: string) =>
+  s
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .replace(/\s*·\s*/g, " - ")
+    .trim();
 
 /** Songs worth a track: they have a bank and are not a sound-effect set. */
 export const albumSongs = (songs: SongEntry[], hasBank: (s: SongEntry) => boolean) =>
-  songs.filter((s) => hasBank(s) && !s.part?.set.startsWith('Sound effects'));
+  songs.filter((s) => hasBank(s) && !s.part?.set.startsWith("Sound effects"));
 
 /** Folder or zip name: the disc or game the songs share, plus the filter that picked them. */
 export function albumName(songs: SongEntry[], filter: string): string {
   const shelves = new Set(songs.map((s) => s.shelf));
-  const base = shelves.size === 1 ? [...shelves][0].replace(/\.(bin|img|iso|cue|psf\w*|zip)$/i, '') : 'PSX Music';
-  return fileSafe(filter.trim() ? base + ' - ' + filter.trim() : base) || 'PSX Music';
+  const base =
+    shelves.size === 1
+      ? [...shelves][0].replace(/\.(bin|img|iso|cue|psf\w*|zip)$/i, "")
+      : "PSX Music";
+  return fileSafe(filter.trim() ? base + " - " + filter.trim() : base) || "PSX Music";
 }
 
 export const trackFile = (i: number, count: number, title: string) =>
-  String(i + 1).padStart(Math.max(2, String(count).length), '0') + ' ' + fileSafe(title) + '.wav';
+  String(i + 1).padStart(Math.max(2, String(count).length), "0") + " " + fileSafe(title) + ".wav";
 
-export function playlist(album: string, tracks: { file: string; title: string; sec: number }[]): Uint8Array {
-  const lines = ['#EXTM3U', '#PLAYLIST:' + album, ...tracks.flatMap((t) => ['#EXTINF:' + Math.round(t.sec) + ',' + t.title, t.file])];
-  return new TextEncoder().encode(lines.join('\n') + '\n');
+export function playlist(
+  album: string,
+  tracks: {file: string; title: string; sec: number}[],
+): Uint8Array {
+  const lines = [
+    "#EXTM3U",
+    "#PLAYLIST:" + album,
+    ...tracks.flatMap((t) => ["#EXTINF:" + Math.round(t.sec) + "," + t.title, t.file]),
+  ];
+  return new TextEncoder().encode(lines.join("\n") + "\n");
 }
 
 export interface AlbumSink {
@@ -34,39 +48,50 @@ export interface AlbumSink {
 
 interface DirHandle {
   name: string;
-  getDirectoryHandle(name: string, o: { create: boolean }): Promise<DirHandle>;
-  getFileHandle(name: string, o: { create: boolean }): Promise<{ createWritable(): Promise<{ write(d: BlobPart): Promise<void>; close(): Promise<void> }> }>;
+  getDirectoryHandle(name: string, o: {create: boolean}): Promise<DirHandle>;
+  getFileHandle(
+    name: string,
+    o: {create: boolean},
+  ): Promise<{
+    createWritable(): Promise<{write(d: BlobPart): Promise<void>; close(): Promise<void>}>;
+  }>;
 }
-type DirPicker = (o: { id?: string; mode: 'readwrite' }) => Promise<DirHandle>;
-export const pickDir = (globalThis as { showDirectoryPicker?: DirPicker }).showDirectoryPicker;
+type DirPicker = (o: {id?: string; mode: "readwrite"}) => Promise<DirHandle>;
+export const pickDir = (globalThis as {showDirectoryPicker?: DirPicker}).showDirectoryPicker;
 
-/** Writes each file into a new folder inside one the user picks (Chrome, Edge): no size limit, little memory.
- * Resolves the picker's error instead when no folder is granted (AbortError: closed, or a folder Chrome refuses). */
+/**
+ * Writes each file into a new folder inside one the user picks (Chrome, Edge): no size limit,
+ * little memory. Resolves the picker's error instead when no folder is granted (AbortError: closed,
+ * or a folder Chrome refuses).
+ */
 export async function folderSink(album: string): Promise<AlbumSink | Error> {
   let root: DirHandle;
   try {
-    root = await pickDir!.call(globalThis, { id: 'psx-album', mode: 'readwrite' });
+    root = await pickDir!.call(globalThis, {id: "psx-album", mode: "readwrite"});
   } catch (e) {
     return e instanceof Error ? e : new Error(String(e));
   }
-  const dir = await root.getDirectoryHandle(album, { create: true });
+  const dir = await root.getDirectoryHandle(album, {create: true});
   const put = async (name: string, data: Uint8Array) => {
-    const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+    const w = await (await dir.getFileHandle(name, {create: true})).createWritable();
     await w.write(data as BlobPart);
     await w.close();
   };
   return {
-    where: root.name + '/' + album,
+    where: root.name + "/" + album,
     write: (_, name, data) => put(name, data),
     skip() {},
-    close: (playlist) => put(album + '.m3u8', playlist),
+    close: (playlist) => put(album + ".m3u8", playlist),
   };
 }
 
 /** 2 GiB: half the zip limit, so a plan made from expected lengths never overflows. */
 export const PART_TARGET = 2 ** 31;
 
-/** Splits tracks, in order, into parts whose expected bytes stay under target: the part index of each track. */
+/**
+ * Splits tracks, in order, into parts whose expected bytes stay under target: the part index of
+ * each track.
+ */
 export function planParts(bytes: number[], target = PART_TARGET): number[] {
   let p = 0;
   let size = 0;
@@ -85,8 +110,10 @@ export interface ZipPart {
   tracks: number[];
 }
 
-/** Zips planned before rendering. A part is handed to onReady once all its tracks are saved or skipped
- * (or at close, when cancelled); the first part also gets the playlist. */
+/**
+ * Zips planned before rendering. A part is handed to onReady once all its tracks are saved or
+ * skipped (or at close, when cancelled); the first part also gets the playlist.
+ */
 export class ZipParts implements AlbumSink {
   readonly parts: ZipPart[];
   private zips: ZipWriter[];
@@ -100,8 +127,8 @@ export class ZipParts implements AlbumSink {
     private onReady: (p: number, blob: Blob | null) => void,
   ) {
     const n = Math.max(0, ...partOf) + 1;
-    this.parts = Array.from({ length: n }, (_, p) => ({
-      name: album + (n === 1 ? '' : ` (part ${p + 1} of ${n})`) + '.zip',
+    this.parts = Array.from({length: n}, (_, p) => ({
+      name: album + (n === 1 ? "" : ` (part ${p + 1} of ${n})`) + ".zip",
       tracks: partOf.flatMap((q, i) => (q === p ? [i] : [])),
     }));
     this.zips = this.parts.map(() => new ZipWriter());
@@ -110,7 +137,9 @@ export class ZipParts implements AlbumSink {
   }
 
   get where(): string {
-    return this.parts.length === 1 ? this.parts[0].name : this.album + ' (' + this.parts.length + ' parts).zip';
+    return this.parts.length === 1
+      ? this.parts[0].name
+      : this.album + " (" + this.parts.length + " parts).zip";
   }
 
   async write(i: number, name: string, data: Uint8Array): Promise<void> {
@@ -131,7 +160,7 @@ export class ZipParts implements AlbumSink {
     if (this.ready[p]) return;
     this.ready[p] = true;
     const z = this.zips[p];
-    if (z.count && p === 0) z.add(this.album + '.m3u8', this.playlist());
+    if (z.count && p === 0) z.add(this.album + ".m3u8", this.playlist());
     this.onReady(p, z.count ? z.blob() : null);
   }
 }

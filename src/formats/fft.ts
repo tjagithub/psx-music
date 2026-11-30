@@ -1,9 +1,9 @@
 // Final Fantasy Tactics sound driver: "smds" sequences and "wds"/"dwds" sample sets.
 // Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/FFT.
-import { ascii, u16, u32 } from './bytes';
-import { ADSR, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO } from './seq';
-import { flatten, type Track, type TrackOut } from './tracks';
-import { adsrRegs, makeTone, type Program, sampleSpans } from './vab';
+import {ascii, u16, u32} from "./bytes";
+import {ADSR, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
+import {flatten, type Track, type TrackOut} from "./tracks";
+import {adsrRegs, makeTone, type Program, sampleSpans} from "./vab";
 
 export interface DriverBank {
   format: string;
@@ -20,33 +20,62 @@ export interface DriverBank {
 /** Parses a wds/dwds sample set: one single-sample instrument per entry. */
 export function parseWds(d: Uint8Array, o: number): DriverBank | null {
   const sig = ascii(d, o, 4);
-  if ((sig !== 'dwds' && sig !== 'wds ') || o + 0x30 > d.length) return null;
+  if ((sig !== "dwds" && sig !== "wds ") || o + 0x30 > d.length) return null;
   const hdr = u32(d, o + 0x10);
   const body = u32(d, o + 0x14);
   const n = u32(d, o + 0x1c) + 1;
-  if (body === 0 || body > 0x80000 || n > 512 || 0x30 + n * 16 > hdr || o + hdr + 16 > d.length) return null;
+  if (body === 0 || body > 0x80000 || n > 512 || 0x30 + n * 16 > hdr || o + hdr + 16 > d.length)
+    return null;
   for (let k = 0; k < 16; k++) if (d[o + hdr + k]) return null;
   const starts: number[] = [];
   const programs: (Program | null)[] = new Array(Math.max(256, n)).fill(null);
   for (let i = 0; i < n; i++) {
     const e = o + 0x30 + i * 16;
-    starts.push(sig === 'wds ' ? u32(d, e) * 8 : u32(d, e));
+    starts.push(sig === "wds " ? u32(d, e) * 8 : u32(d, e));
     let regs: [number, number];
-    if (sig === 'dwds') {
-      regs = adsrRegs(d[e + 13] > 1 ? 1 : 0, d[e + 8], d[e + 9], d[e + 12], 1, 1, d[e + 10], 1, d[e + 11]);
+    if (sig === "dwds") {
+      regs = adsrRegs(
+        d[e + 13] > 1 ? 1 : 0,
+        d[e + 8],
+        d[e + 9],
+        d[e + 12],
+        1,
+        1,
+        d[e + 10],
+        1,
+        d[e + 11],
+      );
     } else {
       const rate = u32(d, e + 8);
       const mode = u16(d, e + 12);
       const sm = (mode >> 4) & 7;
-      regs = adsrRegs((mode & 7) >> 2, rate, rate >> 8, rate >> 12, sm >> 2, (sm >> 1) & 1, rate >> 16, ((mode >> 8) & 7) >> 2, rate >> 24);
+      regs = adsrRegs(
+        (mode & 7) >> 2,
+        rate,
+        rate >> 8,
+        rate >> 12,
+        sm >> 2,
+        (sm >> 1) & 1,
+        rate >> 16,
+        ((mode >> 8) & 7) >> 2,
+        rate >> 24,
+      );
     }
     const semi = (d[e + 7] << 24) >> 24;
-    const tone = makeTone({ vag: i + 1, center: 60 - semi, shift: d[e + 6] >> 1, adsr1: regs[0], adsr2: regs[1], prog: i, mode: 4 });
-    programs[i] = { index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones: [tone] };
+    const tone = makeTone({
+      vag: i + 1,
+      center: 60 - semi,
+      shift: d[e + 6] >> 1,
+      adsr1: regs[0],
+      adsr2: regs[1],
+      prog: i,
+      mode: 4,
+    });
+    programs[i] = {index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones: [tone]};
   }
   const sizes = sampleSpans(starts, body);
   return {
-    format: sig === 'dwds' ? 'FFT dwds' : 'Square wds',
+    format: sig === "dwds" ? "FFT dwds" : "Square wds",
     tag: u32(d, o + 0x20),
     programs,
     vagOffsets: [0, ...starts],
@@ -59,12 +88,40 @@ export function parseWds(d: Uint8Array, o: number): DriverBank | null {
 const DELTA = [0, 192, 144, 96, 72, 64, 48, 36, 32, 24, 18, 16, 12, 9, 8, 6, 4, 3, 2];
 // 0x9c and 0xc3 aren't in VGMTrans; their argument counts make every looping track of MUSIC_09/11/17/19/97 the same length.
 const ARGS: Record<number, number> = {
-  0x97: 2, 0x9c: 3, 0xc3: 1, 0xa2: 2, 0xa9: 1, 0xad: 1, 0xb8: 3, 0xc6: 1, 0xc7: 2, 0xc8: 1, 0xd0: 1, 0xd1: 1, 0xd2: 1,
-  0xd4: 2, 0xd6: 1, 0xd7: 1, 0xd8: 3, 0xd9: 3, 0xe3: 1, 0xe4: 3, 0xe5: 3, 0xe9: 1, 0xeb: 1,
-  0xec: 3, 0xed: 3, 0xf8: 3, 0xf9: 2, 0xfb: 1, 0xfc: 2, 0xfd: 1, 0xfe: 1,
+  0x97: 2,
+  0x9c: 3,
+  0xc3: 1,
+  0xa2: 2,
+  0xa9: 1,
+  0xad: 1,
+  0xb8: 3,
+  0xc6: 1,
+  0xc7: 2,
+  0xc8: 1,
+  0xd0: 1,
+  0xd1: 1,
+  0xd2: 1,
+  0xd4: 2,
+  0xd6: 1,
+  0xd7: 1,
+  0xd8: 3,
+  0xd9: 3,
+  0xe3: 1,
+  0xe4: 3,
+  0xe5: 3,
+  0xe9: 1,
+  0xeb: 1,
+  0xec: 3,
+  0xed: 3,
+  0xf8: 3,
+  0xf9: 2,
+  0xfb: 1,
+  0xfc: 2,
+  0xfd: 1,
+  0xfe: 1,
 };
 // Sequence ADSR opcodes → sequencer ADSR fields (see ADSR_* in player/sequencer.ts).
-const ADSR_OPS: Record<number, number> = { 0xc2: 1, 0xc9: 2, 0xca: 3, 0xc4: 4, 0xc5: 5 };
+const ADSR_OPS: Record<number, number> = {0xc2: 1, 0xc9: 2, 0xca: 3, 0xc4: 4, 0xc5: 5};
 
 class FftTrack implements Track {
   tick = 0;
@@ -99,7 +156,13 @@ class FftTrack implements Track {
 
   private slide(out: TrackOut, ctrl: number, from: number, to: number, dur: number): void {
     const steps = Math.min(dur, 32);
-    for (let k = 1; k <= steps; k++) out.emit(CC, ctrl, Math.round(from + ((to - from) * k) / steps), Math.round((dur * k) / steps));
+    for (let k = 1; k <= steps; k++)
+      out.emit(
+        CC,
+        ctrl,
+        Math.round(from + ((to - from) * k) / steps),
+        Math.round((dur * k) / steps),
+      );
   }
 
   step(out: TrackOut): void {
@@ -236,16 +299,17 @@ export interface Smds {
 }
 
 export function parseSmds(d: Uint8Array, o: number): Smds | null {
-  if (ascii(d, o, 4) !== 'smds' || o + 0x24 > d.length) return null;
+  if (ascii(d, o, 4) !== "smds" || o + 0x24 > d.length) return null;
   const size = u16(d, o + 8);
   const nt = d[o + 0x14];
   const tp = u16(d, o + 0x1e);
   const pp = u16(d, o + 0x20);
-  if (nt < 1 || nt > 32 || size < 0x22 + nt * 2 || o + size > d.length || tp > pp || pp > size) return null;
+  if (nt < 1 || nt > 32 || size < 0x22 + nt * 2 || o + size > d.length || tp > pp || pp > size)
+    return null;
   const ptrs: number[] = [];
   for (let i = 0; i < nt; i++) ptrs.push(u16(d, o + 0x22 + i * 2));
   if (ptrs.some((p) => p < 0x22 || p >= size)) return null;
   const title = ascii(d, o + tp, pp - tp).trim();
   const seq = flatten(() => ptrs.map((p) => new FftTrack(d, o + p, o + size)), 48, 500000, size);
-  return { seq, title, wdsId: u16(d, o + 0x16) };
+  return {seq, title, wdsId: u16(d, o + 0x16)};
 }

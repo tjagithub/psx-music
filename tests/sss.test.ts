@@ -1,11 +1,11 @@
-import { describe, expect, test } from 'bun:test';
-import { BEND, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, TEMPO } from '../src/formats/seq';
-import { parseSShd, parseSSsq } from '../src/formats/sss';
-import { Library } from '../src/library/library';
-import { Sequencer } from '../src/player/sequencer';
-import { Spu } from '../src/spu/spu';
-import { scanFile } from '../src/scan/files';
-import { encodeAdpcm, sine } from './fixtures';
+import {describe, expect, test} from "bun:test";
+import {BEND, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, TEMPO} from "../src/formats/seq";
+import {parseSShd, parseSSsq} from "../src/formats/sss";
+import {Library} from "../src/library/library";
+import {Sequencer} from "../src/player/sequencer";
+import {Spu} from "../src/spu/spu";
+import {scanFile} from "../src/scan/files";
+import {encodeAdpcm, sine} from "./fixtures";
 
 const s1 = encodeAdpcm(sine(28 * 200, 56));
 const s2 = encodeAdpcm(sine(28 * 120, 40));
@@ -14,14 +14,18 @@ const body = new Uint8Array([...s1, ...s2]);
 function le(d: Uint8Array, o: number, v: number, n = 4): void {
   for (let i = 0; i < n; i++) d[o + i] = (v >>> (8 * i)) & 0xff;
 }
-const tag = (d: Uint8Array, o: number, s: string) => d.set([...s].map((c) => c.charCodeAt(0)), o);
+const tag = (d: Uint8Array, o: number, s: string) =>
+  d.set(
+    [...s].map((c) => c.charCodeAt(0)),
+    o,
+  );
 
 /** Two one-tone programs: 0 plays sample 1, 1 plays sample 2. */
 function makeSShd(): Uint8Array {
   const d = new Uint8Array(0x26 + 2 * 24);
   le(d, 0, d.length);
   le(d, 4, body.length);
-  tag(d, 12, 'SShd');
+  tag(d, 12, "SShd");
   le(d, 16, 0x20);
   le(d, 0x20, 1, 2);
   [0, 1].forEach((p) => {
@@ -40,24 +44,23 @@ function makeSShd(): Uint8Array {
 
 function makeSSsq(): Uint8Array {
   const ev = [
-    0xb0, 99, 20, 0, 6, 127, 0,
-    0x90, 60, 100, 0x83, 0x60, 60, 0, 0,
-    0xff, 0x51, 150, 0, 0,
-    0xe0, 0x50, 0,
-    0xc0, 1, 0, 0x90, 62, 90, 0x83, 0x60, 0x80, 62, 0, 0,
-    0xb0, 99, 30, 0, 0xff, 0x2f,
+    0xb0, 99, 20, 0, 6, 127, 0, 0x90, 60, 100, 0x83, 0x60, 60, 0, 0, 0xff, 0x51, 150, 0, 0, 0xe0,
+    0x50, 0, 0xc0, 1, 0, 0x90, 62, 90, 0x83, 0x60, 0x80, 62, 0, 0, 0xb0, 99, 30, 0, 0xff, 0x2f,
   ];
   const d = new Uint8Array(16 + 256 + ev.length);
   le(d, 0, 100, 2);
   le(d, 2, 480, 2);
   le(d, 4, 120);
-  tag(d, 12, 'SSsq');
+  tag(d, 12, "SSsq");
   for (let c = 0; c < 16; c++) d.set([0, c, c ? 0xff : 0, 100, 64], 16 + c * 16);
   d.set(ev, 16 + 256);
   return d;
 }
 
-/** Adds a two-wave LFO table (a ramp and its inverse) and gives program 0's tone the vibrato flag with wave 1. */
+/**
+ * Adds a two-wave LFO table (a ramp and its inverse) and gives program 0's tone the vibrato flag
+ * with wave 1.
+ */
 function withLfo(d: Uint8Array): Uint8Array {
   const b = new Uint8Array(d.length + 16 + 128);
   b.set(d);
@@ -92,27 +95,48 @@ function member(blocks: Uint8Array[]): Uint8Array {
   return d;
 }
 
-describe('Sony SShd/SSsq', () => {
-  test('bank fields', () => {
+describe("Sony SShd/SSsq", () => {
+  test("bank fields", () => {
     const b = parseSShd(makeSShd(), 0);
     expect(b?.vagOffsets).toEqual([0, 0, s1.length]);
     const t = b?.programs[1]?.tones[0];
-    expect(t).toMatchObject({ vag: 2, center: 60, shift: -32, adsr1: 0x80ff, adsr2: 0x5fc8, vol: 110, pan: 40, mode: 4, pbmax: 12 });
+    expect(t).toMatchObject({
+      vag: 2,
+      center: 60,
+      shift: -32,
+      adsr1: 0x80ff,
+      adsr2: 0x5fc8,
+      vol: 110,
+      pan: 40,
+      mode: 4,
+      pbmax: 12,
+    });
   });
 
-  test('LFO waves and the tone vibrato flag', () => {
+  test("LFO waves and the tone vibrato flag", () => {
     const b = parseSShd(withLfo(makeSShd()), 0);
-    expect(b?.lfo?.map((w) => [w[0], w[63]])).toEqual([[0, 252], [255, 3]]);
-    expect(b?.programs[0]?.tones[0]).toMatchObject({ lfo: 1, mode: 4 });
+    expect(b?.lfo?.map((w) => [w[0], w[63]])).toEqual([
+      [0, 252],
+      [255, 3],
+    ]);
+    expect(b?.programs[0]?.tones[0]).toMatchObject({lfo: 1, mode: 4});
     expect(b?.programs[1]?.tones[0].lfo).toBeUndefined();
     expect(parseSShd(makeSShd(), 0)?.lfo).toEqual([]);
   });
 
-  test('vibrato: CC1 depth swings the pitch at 60 Hz on flagged tones only', () => {
+  test("vibrato: CC1 depth swings the pitch at 60 Hz on flagged tones only", () => {
     const d = parseSShd(withLfo(makeSShd()), 0)!;
     const spu = new Spu();
     const sq = new Sequencer(spu);
-    sq.bank = { name: 'x', mvol: 127, programs: d.programs, vagOffsets: d.vagOffsets, vagSizes: d.vagSizes, vb: body, lfo: d.lfo };
+    sq.bank = {
+      name: "x",
+      mvol: 127,
+      programs: d.programs,
+      vagOffsets: d.vagOffsets,
+      vagSizes: d.vagSizes,
+      vb: body,
+      lfo: d.lfo,
+    };
     const sweep = (prog: number, mod: number) => {
       sq.reset();
       sq.ch[0].program = prog;
@@ -131,7 +155,7 @@ describe('Sony SShd/SSsq', () => {
     expect(sweep(1, 127)).toBe(1);
   });
 
-  test('drum kit: one tone per key, ff entries skipped', () => {
+  test("drum kit: one tone per key, ff entries skipped", () => {
     const d = makeSShd();
     const kit = new Uint8Array(8 + 3 * 16).fill(0xff);
     kit.set([0xff, 100, 64, 0, 12, 127, 36, 38]);
@@ -143,24 +167,35 @@ describe('Sony SShd/SSsq', () => {
     b.set([0, 0], 0x20);
     le(b, 0, b.length);
     const tones = parseSShd(b, 0)?.programs[0]?.tones ?? [];
-    expect(tones.map((t) => [t.min, t.max, t.vag])).toEqual([[36, 36, 1], [38, 38, 2]]);
+    expect(tones.map((t) => [t.min, t.max, t.vag])).toEqual([
+      [36, 36, 1],
+      [38, 38, 2],
+    ]);
   });
 
-  test('events: delta after the event, running status, short tempo meta, 1-byte bend, loops', () => {
+  test("events: delta after the event, running status, short tempo meta, 1-byte bend, loops", () => {
     const s = parseSSsq(makeSSsq(), 0);
     expect(s?.resolution).toBe(480);
     expect(s?.tempo).toBe(500000);
     expect(s?.linear).toBe(true);
-    expect(s?.reverb).toEqual({ type: 4, depth: 0x0a00 });
+    expect(s?.reverb).toEqual({type: 4, depth: 0x0a00});
     const ev = s?.events.filter((e) => e.kind !== 2 && e.kind !== 3) ?? [];
     expect(ev.map((e) => [e.kind, e.delta])).toEqual([
-      [LOOP_START, 0], [NOTE_ON, 0], [NOTE_OFF, 480], [TEMPO, 0], [BEND, 0], [NOTE_ON, 0], [NOTE_OFF, 480], [LOOP_END, 0], [8, 0],
+      [LOOP_START, 0],
+      [NOTE_ON, 0],
+      [NOTE_OFF, 480],
+      [TEMPO, 0],
+      [BEND, 0],
+      [NOTE_ON, 0],
+      [NOTE_OFF, 480],
+      [LOOP_END, 0],
+      [8, 0],
     ]);
     expect(ev[3].a).toBe(400000);
     expect(ev[4].a).toBe(16 * 128);
   });
 
-  test('songs pair with the bank of their entry; embedded copies merge into the original', async () => {
+  test("songs pair with the bank of their entry; embedded copies merge into the original", async () => {
     const sq = makeSSsq();
     const a = member([makeSShd(), sq, body]);
     const sqB = makeSSsq();
@@ -172,22 +207,25 @@ describe('Sony SShd/SSsq', () => {
     copy.fill(0x55, 0, 0x800);
     copy.set(sq, 0x800);
     const disc = new Uint8Array([...a, ...b, ...copy]);
-    const r = await scanFile(new File([disc], 'KK.DAT'), [], () => {});
+    const r = await scanFile(new File([disc], "KK.DAT"), [], () => {});
     expect(r.banks.map((x) => x.fit)).toEqual([1, 1]);
     const lib = new Library();
-    lib.add('KK.DAT', r.kind, r);
+    lib.add("KK.DAT", r.kind, r);
     const picks = lib.songs.map((s) => lib.banks.findIndex((x) => x.id === s.bankId));
     expect(picks).toEqual([0, 1]);
     expect(lib.songs[0].copies).toHaveLength(1);
   });
 
-  test('identical banks merge; songs that used the dropped one follow its twin', async () => {
+  test("identical banks merge; songs that used the dropped one follow its twin", async () => {
     const sqB = makeSSsq();
     sqB[16 + 256 + 8] = 64;
-    const disc = new Uint8Array([...member([makeSShd(), makeSSsq(), body]), ...member([makeSShd(), sqB, body])]);
-    const r = await scanFile(new File([disc], 'KK.DAT'), [], () => {});
+    const disc = new Uint8Array([
+      ...member([makeSShd(), makeSSsq(), body]),
+      ...member([makeSShd(), sqB, body]),
+    ]);
+    const r = await scanFile(new File([disc], "KK.DAT"), [], () => {});
     const lib = new Library();
-    lib.add('KK.DAT', r.kind, r);
+    lib.add("KK.DAT", r.kind, r);
     expect(lib.banks).toHaveLength(1);
     expect(lib.banks[0].copies).toHaveLength(1);
     expect(lib.songs.map((s) => s.bankId)).toEqual([lib.banks[0].id, lib.banks[0].id]);

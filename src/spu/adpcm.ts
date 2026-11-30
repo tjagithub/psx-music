@@ -6,8 +6,16 @@ export const FLAG_END = 1;
 export const FLAG_REPEAT = 2;
 export const FLAG_START = 4;
 
-/** Decodes one block into 28 samples. hist holds [previous, before-previous] and is updated. Returns the flags. */
-export function decodeBlock(src: Uint8Array, off: number, out: Int16Array, hist: Int32Array): number {
+/**
+ * Decodes one block into 28 samples. hist holds [previous, before-previous] and is updated. Returns
+ * the flags.
+ */
+export function decodeBlock(
+  src: Uint8Array,
+  off: number,
+  out: Int16Array,
+  hist: Int32Array,
+): number {
   if (off < 0 || off + 16 > src.length) {
     out.fill(0);
     hist[0] = hist[1] = 0;
@@ -72,5 +80,5 @@ export function decodeSample(src: Uint8Array, start: number, limit = 0x80000): D
   chunks.forEach((c, i) => pcm.set(c, i * 28));
   // A silent repeating tail block is the usual one-shot terminator, not a musical loop.
   if (looped && loopStart >= 0 && pcm.subarray(loopStart).every((v) => v === 0)) looped = false;
-  return { pcm, loopStart: looped ? loopStart : -1, blocks };
+  return {pcm, loopStart: looped ? loopStart : -1, blocks};
 }

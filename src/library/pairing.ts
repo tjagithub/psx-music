@@ -1,6 +1,6 @@
-import { NOTE_ON, PROGRAM, type Sequence } from '../formats/seq';
-import type { Program } from '../formats/vab';
-import type { Role } from './role';
+import {NOTE_ON, PROGRAM, type Sequence} from "../formats/seq";
+import type {Program} from "../formats/vab";
+import type {Role} from "./role";
 
 /** Which notes each program plays in a sequence (programs default to 0 per channel). */
 export function noteUsage(seq: Sequence): Map<number, Set<number>> {
@@ -49,37 +49,55 @@ export interface BankCand extends Placed {
   fit: number;
 }
 
-const base = (p: string): string => p.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
-const dir = (p: string): string => p.replace(/[^\\/]*$/, '');
-const top = (p: string): string => p.match(/^[^\\/]+(?=[\\/])/)?.[0] ?? '';
+const base = (p: string): string =>
+  p
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.[^.]*$/, "")
+    .toUpperCase();
+const dir = (p: string): string => p.replace(/[^\\/]*$/, "");
+const top = (p: string): string => p.match(/^[^\\/]+(?=[\\/])/)?.[0] ?? "";
 const sameFile = (a: Placed, b: Placed): boolean => a.origin === b.origin && a.file === b.file;
 /** KDT1 songs also play on plain VABs (Silent Hill has no SD0n containers). */
 /** Voice and effect banks seldom play a song that is not named for them too. */
-const misuse = (s: Placed, b: Placed): number => (b.role === s.role ? 0 : b.role === 'voice' ? 80 : 0);
-export const fits = (s: Pick<Placed, 'family'>, b: Pick<Placed, 'family'>): boolean => b.family === s.family || (s.family === 'kdt' && b.family === 'sony');
+const misuse = (s: Placed, b: Placed): number =>
+  b.role === s.role ? 0 : b.role === "voice" ? 80 : 0;
+export const fits = (s: Pick<Placed, "family">, b: Pick<Placed, "family">): boolean =>
+  b.family === s.family || (s.family === "kdt" && b.family === "sony");
 
-/** Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour that fits best. */
-function layoutPicks(songs: SongCand[], banks: BankCand[], use: Map<number, Set<number>>[]): Map<number, number> {
+/**
+ * Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour
+ * that fits best.
+ */
+function layoutPicks(
+  songs: SongCand[],
+  banks: BankCand[],
+  use: Map<number, Set<number>>[],
+): Map<number, number> {
   const picks = new Map<number, number>();
   const groups = new Map<string, number[]>();
   songs.forEach((s, i) => {
-    const k = s.origin + '\n' + s.file;
+    const k = s.origin + "\n" + s.file;
     groups.set(k, [...(groups.get(k) ?? []), i]);
   });
   for (const idx of groups.values()) {
     const s0 = songs[idx[0]];
-    const inFile = banks.map((_, j) => j).filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
+    const inFile = banks
+      .map((_, j) => j)
+      .filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
     if (!inFile.length) continue;
     inFile.sort((a, b) => banks[a].offset - banks[b].offset);
     const near = (s: SongCand, dirn: number) =>
-      dirn < 0 ? inFile.filter((j) => banks[j].offset < s.offset).at(-1) : inFile.find((j) => banks[j].offset > s.offset);
+      dirn < 0
+        ? inFile.filter((j) => banks[j].offset < s.offset).at(-1)
+        : inFile.find((j) => banks[j].offset > s.offset);
     let best = 0;
     let bestMean = 0.6;
     for (const dirn of [-1, 1]) {
-      const mean = idx.reduce((m, i) => {
-        const j = near(songs[i], dirn);
-        return m + (j === undefined ? 0 : coverage(use[i], banks[j].programs));
-      }, 0) / idx.length;
+      const mean =
+        idx.reduce((m, i) => {
+          const j = near(songs[i], dirn);
+          return m + (j === undefined ? 0 : coverage(use[i], banks[j].programs));
+        }, 0) / idx.length;
       if (mean > bestMean + 0.05) {
         best = dirn;
         bestMean = mean;
@@ -100,7 +118,11 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
   const layout = layoutPicks(songs, banks, use);
   return songs.map((s, i) => {
     // Compilation discs keep each game in its own folder: stay inside it when it has a bank.
-    const home = top(s.file) && banks.some((b) => b.origin === s.origin && top(b.file) === top(s.file) && fits(s, b)) ? top(s.file) : '';
+    const home =
+      top(s.file)
+      && banks.some((b) => b.origin === s.origin && top(b.file) === top(s.file) && fits(s, b))
+        ? top(s.file)
+        : "";
     let best = -1;
     let bestScore = -Infinity;
     banks.forEach((b, j) => {

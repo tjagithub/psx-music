@@ -1,11 +1,11 @@
-import { RATE } from '../spu/spu';
-import { resample } from './resample';
+import {RATE} from "../spu/spu";
+import {resample} from "./resample";
 
 export type Bits = 16 | 24 | 32;
 
 export interface ExportFormat {
   rate: number;
-  /** 16- or 24-bit PCM, or 32-bit float (which cannot clip). */
+  /** 16. Or 24-bit PCM, or 32-bit float (which cannot clip). */
   bits: Bits;
   /** Stems are mixed down to one channel. */
   monoStems: boolean;
@@ -13,19 +13,21 @@ export interface ExportFormat {
   albumFolder?: boolean;
 }
 
-export const DEFAULT_FORMAT: ExportFormat = { rate: RATE, bits: 16, monoStems: false };
+export const DEFAULT_FORMAT: ExportFormat = {rate: RATE, bits: 16, monoStems: false};
 
 /** RIFF INFO tags such as INAM (title), IPRD (album) and ITRK (track number). */
 export type WavInfo = Record<string, string>;
 
 function infoChunk(info: WavInfo): Uint8Array {
-  const items = Object.entries(info).map(([id, s]) => [id, new TextEncoder().encode(s + '\0')] as const);
+  const items = Object.entries(info).map(
+    ([id, s]) => [id, new TextEncoder().encode(s + "\0")] as const,
+  );
   const size = 4 + items.reduce((n, [, b]) => n + 8 + b.length + (b.length & 1), 0);
   const out = new Uint8Array(8 + size);
   const v = new DataView(out.buffer);
-  out.set(new TextEncoder().encode('LIST'), 0);
+  out.set(new TextEncoder().encode("LIST"), 0);
   v.setUint32(4, size, true);
-  out.set(new TextEncoder().encode('INFO'), 8);
+  out.set(new TextEncoder().encode("INFO"), 8);
   let o = 12;
   for (const [id, b] of items) {
     out.set(new TextEncoder().encode(id), o);
@@ -36,8 +38,17 @@ function infoChunk(info: WavInfo): Uint8Array {
   return out;
 }
 
-/** WAV file, stereo when R is given: 16/24-bit PCM or 32-bit IEEE float, with optional INFO tags after the data. */
-export function encodeWavBytes(L: Float32Array, R: Float32Array | null, rate: number, bits: Bits = 16, info?: WavInfo): Uint8Array {
+/**
+ * WAV file, stereo when R is given: 16/24-bit PCM or 32-bit IEEE float, with optional INFO tags
+ * after the data.
+ */
+export function encodeWavBytes(
+  L: Float32Array,
+  R: Float32Array | null,
+  rate: number,
+  bits: Bits = 16,
+  info?: WavInfo,
+): Uint8Array {
   const ch = R ? 2 : 1;
   const n = L.length;
   const bytes = bits / 8;
@@ -51,9 +62,9 @@ export function encodeWavBytes(L: Float32Array, R: Float32Array | null, rate: nu
   const str = (o: number, s: string) => {
     for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i));
   };
-  str(0, 'RIFF');
+  str(0, "RIFF");
   v.setUint32(4, buf.byteLength - 8, true);
-  str(8, 'WAVEfmt ');
+  str(8, "WAVEfmt ");
   v.setUint32(16, float ? 18 : 16, true);
   v.setUint16(20, float ? 3 : 1, true);
   v.setUint16(22, ch, true);
@@ -63,11 +74,11 @@ export function encodeWavBytes(L: Float32Array, R: Float32Array | null, rate: nu
   v.setUint16(34, bits, true);
   if (float) {
     v.setUint16(36, 0, true);
-    str(38, 'fact');
+    str(38, "fact");
     v.setUint32(42, 4, true);
     v.setUint32(46, n, true);
   }
-  str(head - 8, 'data');
+  str(head - 8, "data");
   v.setUint32(head - 4, data, true);
   let o = head;
   const put = (x: number) => {
@@ -89,12 +100,23 @@ export function encodeWavBytes(L: Float32Array, R: Float32Array | null, rate: nu
   return out;
 }
 
-export function encodeWav(L: Float32Array, R: Float32Array | null, rate: number, bits: Bits = 16): Blob {
-  return new Blob([encodeWavBytes(L, R, rate, bits) as BlobPart], { type: 'audio/wav' });
+export function encodeWav(
+  L: Float32Array,
+  R: Float32Array | null,
+  rate: number,
+  bits: Bits = 16,
+): Blob {
+  return new Blob([encodeWavBytes(L, R, rate, bits) as BlobPart], {type: "audio/wav"});
 }
 
 /** Encodes an engine render (44.1 kHz stereo) in the chosen format; mono averages the two sides. */
-export function encodeRender(L: Float32Array, R: Float32Array, f: ExportFormat, mono = false, info?: WavInfo): Uint8Array {
+export function encodeRender(
+  L: Float32Array,
+  R: Float32Array,
+  f: ExportFormat,
+  mono = false,
+  info?: WavInfo,
+): Uint8Array {
   let l = L;
   let r: Float32Array | null = R;
   if (mono) {
@@ -102,7 +124,13 @@ export function encodeRender(L: Float32Array, R: Float32Array, f: ExportFormat, 
     for (let i = 0; i < L.length; i++) l[i] = (L[i] + R[i]) / 2;
     r = null;
   }
-  return encodeWavBytes(resample(l, RATE, f.rate), r && resample(r, RATE, f.rate), f.rate, f.bits, info);
+  return encodeWavBytes(
+    resample(l, RATE, f.rate),
+    r && resample(r, RATE, f.rate),
+    f.rate,
+    f.bits,
+    info,
+  );
 }
 
 export function pcmToFloat(pcm: Int16Array): Float32Array {

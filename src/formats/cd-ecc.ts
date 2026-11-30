@@ -9,7 +9,15 @@ for (let i = 0; i < 256; i++) {
 
 export const SYNC = Uint8Array.of(0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0);
 
-function parity(s: Uint8Array, at: number, major: number, minor: number, mult: number, inc: number, dest: number): void {
+function parity(
+  s: Uint8Array,
+  at: number,
+  major: number,
+  minor: number,
+  mult: number,
+  inc: number,
+  dest: number,
+): void {
   const size = major * minor;
   const mode2 = s[at + 15] === 2;
   for (let m = 0; m < major; m++) {

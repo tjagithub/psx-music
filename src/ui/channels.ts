@@ -1,6 +1,6 @@
-import { CHANNELS } from '../player/sequencer';
-import { CH_STRIDE, type Snapshot, VOICE_STRIDE } from '../player/types';
-import { chColor, fit, h, isBlack } from './dom';
+import {CHANNELS} from "../player/sequencer";
+import {CH_STRIDE, type Snapshot, VOICE_STRIDE} from "../player/types";
+import {chColor, fit, h, isBlack} from "./dom";
 
 const LO = 24;
 const HI = 108;
@@ -18,9 +18,12 @@ interface Row {
   s: HTMLButtonElement;
 }
 
-/** Channel strips (16, or up to 32 for driver formats): program, mute/solo, level, pan, pitch bend, sustain pedal and keys. */
+/**
+ * Channel strips (16, or up to 32 for driver formats): program, mute/solo, level, pan, pitch bend,
+ * sustain pedal and keys.
+ */
 export class Channels {
-  readonly el = h('div', { class: 'channels' });
+  readonly el = h("div", {class: "channels"});
   private rows: Row[] = [];
   private muteMask = 0;
   private soloMask = 0;
@@ -30,27 +33,35 @@ export class Channels {
 
   constructor() {
     for (let c = 0; c < CHANNELS; c++) {
-      const m = h('button', { class: 'tog', title: 'Mute', onclick: () => this.toggle(c, false) }, 'M');
-      const s = h('button', { class: 'tog', title: 'Solo', onclick: () => this.toggle(c, true) }, 'S');
+      const m = h(
+        "button",
+        {class: "tog", title: "Mute", onclick: () => this.toggle(c, false)},
+        "M",
+      );
+      const s = h(
+        "button",
+        {class: "tog", title: "Solo", onclick: () => this.toggle(c, true)},
+        "S",
+      );
       const row: Row = {
-        el: h('div', { class: 'ch-row', style: '--c:' + chColor(c) }),
-        prog: h('span', { class: 'ch-prog' }, '—'),
-        meter: h('i'),
-        pan: h('i'),
-        bend: h('i'),
-        bendWheel: h('div', { class: 'bend', title: 'Pitch bend: centre' }),
-        sus: h('span', { class: 'sus', title: 'Sustain pedal' }),
-        kb: h('canvas', { class: 'kb' }),
+        el: h("div", {class: "ch-row", style: "--c:" + chColor(c)}),
+        prog: h("span", {class: "ch-prog"}, "—"),
+        meter: h("i"),
+        pan: h("i"),
+        bend: h("i"),
+        bendWheel: h("div", {class: "bend", title: "Pitch bend: centre"}),
+        sus: h("span", {class: "sus", title: "Sustain pedal"}),
+        kb: h("canvas", {class: "kb"}),
         m,
         s,
       };
       row.el.append(
-        h('span', { class: 'ch-num' }, c + 1),
+        h("span", {class: "ch-num"}, c + 1),
         row.prog,
         m,
         s,
-        h('div', { class: 'meter', title: 'Level' }, row.meter),
-        h('div', { class: 'pan', title: 'Pan' }, row.pan),
+        h("div", {class: "meter", title: "Level"}, row.meter),
+        h("div", {class: "pan", title: "Pan"}, row.pan),
         row.bendWheel,
         row.sus,
         row.kb,
@@ -69,9 +80,9 @@ export class Channels {
     if (solo) this.soloMask ^= 1 << c;
     else this.muteMask ^= 1 << c;
     this.rows.forEach((r, i) => {
-      r.m.classList.toggle('on', ((this.muteMask >> i) & 1) === 1);
-      r.s.classList.toggle('on', ((this.soloMask >> i) & 1) === 1);
-      r.el.classList.toggle('muted', ((this.mask >> i) & 1) === 1);
+      r.m.classList.toggle("on", ((this.muteMask >> i) & 1) === 1);
+      r.s.classList.toggle("on", ((this.soloMask >> i) & 1) === 1);
+      r.el.classList.toggle("muted", ((this.mask >> i) & 1) === 1);
     });
     this.onMute(this.mask);
   }
@@ -96,23 +107,25 @@ export class Channels {
     }
     this.rows.forEach((r, c) => {
       if (r.el.hidden) return;
-      r.el.classList.toggle('unused', !((this.used >>> c) & 1));
-      const prog = s ? 'P' + s.channels[c * CH_STRIDE] : '—';
+      r.el.classList.toggle("unused", !((this.used >>> c) & 1));
+      const prog = s ? "P" + s.channels[c * CH_STRIDE] : "—";
       if (r.prog.textContent !== prog) r.prog.textContent = prog;
       const lv = Math.min(1, Math.sqrt(level[c]));
-      r.meter.style.transform = 'scaleX(' + lv.toFixed(3) + ')';
+      r.meter.style.transform = "scaleX(" + lv.toFixed(3) + ")";
       const pan = s ? s.channels[c * CH_STRIDE + 3] / 127 : 0.5;
-      r.pan.style.left = (pan * 100).toFixed(1) + '%';
-      r.sus.classList.toggle('on', !!s && s.channels[c * CH_STRIDE + 5] === 1);
+      r.pan.style.left = (pan * 100).toFixed(1) + "%";
+      r.sus.classList.toggle("on", !!s && s.channels[c * CH_STRIDE + 5] === 1);
       const bend = s ? s.channels[c * CH_STRIDE + 4] / 8192 : 0;
       const bs = bend.toFixed(2);
       if (r.bend.dataset.v !== bs) {
         r.bend.dataset.v = bs;
         // bar grows from the centre line: up for bend up, down for bend down
-        r.bend.style.top = (50 - Math.max(0, bend) * 50).toFixed(1) + '%';
-        r.bend.style.height = (Math.abs(bend) * 50).toFixed(1) + '%';
-        r.bendWheel.classList.toggle('on', bend !== 0);
-        r.bendWheel.title = 'Pitch bend: ' + (bend === 0 ? 'centre' : (bend > 0 ? '+' : '') + Math.round(bend * 100) + '% of range');
+        r.bend.style.top = (50 - Math.max(0, bend) * 50).toFixed(1) + "%";
+        r.bend.style.height = (Math.abs(bend) * 50).toFixed(1) + "%";
+        r.bendWheel.classList.toggle("on", bend !== 0);
+        r.bendWheel.title =
+          "Pitch bend: "
+          + (bend === 0 ? "centre" : (bend > 0 ? "+" : "") + Math.round(bend * 100) + "% of range");
       }
       this.drawKeys(r.kb, c, keys);
     });
@@ -128,7 +141,7 @@ export class Channels {
     for (let n = LO; n <= HI; n++) {
       const x = (n - LO) * kw;
       const black = isBlack(n);
-      ctx.fillStyle = black ? '#1a1f27' : '#2b333f';
+      ctx.fillStyle = black ? "#1a1f27" : "#2b333f";
       ctx.fillRect(x, 0, Math.max(1, kw - 0.5), hh);
       const lv = keys.get(c * 128 + n);
       if (lv) {

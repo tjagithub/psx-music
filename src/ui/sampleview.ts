@@ -1,6 +1,6 @@
-import { decodeSample } from '../spu/adpcm';
-import { Envelope, OFF, SUSTAIN } from '../spu/envelope';
-import { fit, fmtBytes, h } from './dom';
+import {decodeSample} from "../spu/adpcm";
+import {Envelope, OFF, SUSTAIN} from "../spu/envelope";
+import {fit, fmtBytes, h} from "./dom";
 
 export interface SampleInfo {
   title: string;
@@ -12,15 +12,19 @@ export interface SampleInfo {
 
 /** Waveform (with loop region) and ADSR curve for one SPU-ADPCM sample. */
 export class SampleView {
-  readonly el = h('div', { class: 'sample' });
-  private wave = h('canvas', { class: 'wave' });
-  private env = h('canvas', { class: 'env' });
-  private info = h('div', { class: 'sample-info' });
-  private titleEl = h('div', { class: 'sample-title' }, 'Select a tone or sample');
+  readonly el = h("div", {class: "sample"});
+  private wave = h("canvas", {class: "wave"});
+  private env = h("canvas", {class: "env"});
+  private info = h("div", {class: "sample-info"});
+  private titleEl = h("div", {class: "sample-title"}, "Select a tone or sample");
   private cur: SampleInfo | null = null;
   private pcm: Int16Array = new Int16Array(0);
   private loopStart = -1;
-  private playBtn = h('button', { class: 'btn play', onclick: () => (this.timer ? this.stop() : this.play()) }, '▶ Play sample');
+  private playBtn = h(
+    "button",
+    {class: "btn play", onclick: () => (this.timer ? this.stop() : this.play())},
+    "▶ Play sample",
+  );
   private timer = 0;
   onPlay: (data: Uint8Array, rate: number) => void = () => {};
   onStop: () => void = () => {};
@@ -28,14 +32,17 @@ export class SampleView {
 
   constructor() {
     const exp = h(
-      'button',
-      { class: 'btn', onclick: () => this.cur && this.onExport(this.pcm, this.cur.rate, this.cur.title) },
-      '⤓ WAV',
+      "button",
+      {
+        class: "btn",
+        onclick: () => this.cur && this.onExport(this.pcm, this.cur.rate, this.cur.title),
+      },
+      "⤓ WAV",
     );
     this.el.append(
-      h('div', { class: 'sample-head' }, this.titleEl, this.playBtn, exp),
+      h("div", {class: "sample-head"}, this.titleEl, this.playBtn, exp),
       this.wave,
-      h('div', { class: 'sample-foot' }, this.info, this.env),
+      h("div", {class: "sample-foot"}, this.info, this.env),
     );
   }
 
@@ -56,7 +63,7 @@ export class SampleView {
   private setPlaying(ms: number): void {
     clearTimeout(this.timer);
     this.timer = ms > 0 ? window.setTimeout(() => this.setPlaying(0), ms) : 0;
-    this.playBtn.textContent = this.timer ? '■ Stop' : '▶ Play sample';
+    this.playBtn.textContent = this.timer ? "■ Stop" : "▶ Play sample";
   }
 
   show(s: SampleInfo | null): void {
@@ -64,8 +71,8 @@ export class SampleView {
     this.cur = s;
     if (!s) {
       this.pcm = new Int16Array(0);
-      this.titleEl.textContent = 'Select a tone or sample';
-      this.info.textContent = '';
+      this.titleEl.textContent = "Select a tone or sample";
+      this.info.textContent = "";
       this.draw();
       return;
     }
@@ -75,10 +82,22 @@ export class SampleView {
     this.titleEl.textContent = s.title;
     const secs = d.pcm.length / s.rate;
     this.info.replaceChildren(
-      h('div', {}, d.pcm.length + ' samples · ' + secs.toFixed(3) + ' s @ ' + s.rate + ' Hz · ' + fmtBytes(s.data.length)),
-      h('div', {}, d.loopStart >= 0 ? 'Loops from sample ' + d.loopStart : 'One-shot (no loop)'),
-      s.adsr ? h('div', {}, 'ADSR ' + s.adsr.map((v) => v.toString(16).padStart(4, '0')).join(' ')) : '',
-      s.detail ? h('div', {}, s.detail) : '',
+      h(
+        "div",
+        {},
+        d.pcm.length
+          + " samples · "
+          + secs.toFixed(3)
+          + " s @ "
+          + s.rate
+          + " Hz · "
+          + fmtBytes(s.data.length),
+      ),
+      h("div", {}, d.loopStart >= 0 ? "Loops from sample " + d.loopStart : "One-shot (no loop)"),
+      s.adsr
+        ? h("div", {}, "ADSR " + s.adsr.map((v) => v.toString(16).padStart(4, "0")).join(" "))
+        : "",
+      s.detail ? h("div", {}, s.detail) : "",
     );
     this.draw();
   }
@@ -92,20 +111,20 @@ export class SampleView {
     const ctx = fit(this.wave);
     const W = this.wave.clientWidth;
     const H = this.wave.clientHeight;
-    ctx.fillStyle = '#0d1117';
+    ctx.fillStyle = "#0d1117";
     ctx.fillRect(0, 0, W, H);
     const pcm = this.pcm;
     if (!pcm.length) return;
     if (this.loopStart >= 0) {
-      ctx.fillStyle = 'rgba(105,219,124,0.10)';
+      ctx.fillStyle = "rgba(105,219,124,0.10)";
       const x = (this.loopStart / pcm.length) * W;
       ctx.fillRect(x, 0, W - x, H);
-      ctx.fillStyle = '#69db7c';
+      ctx.fillStyle = "#69db7c";
       ctx.fillRect(x, 0, 1, H);
     }
-    ctx.fillStyle = '#273040';
+    ctx.fillStyle = "#273040";
     ctx.fillRect(0, H / 2, W, 1);
-    ctx.fillStyle = '#7aa2f7';
+    ctx.fillStyle = "#7aa2f7";
     const per = pcm.length / W;
     for (let x = 0; x < W; x++) {
       let lo = 32767;
@@ -126,7 +145,7 @@ export class SampleView {
     const ctx = fit(this.env);
     const W = this.env.clientWidth;
     const H = this.env.clientHeight;
-    ctx.fillStyle = '#0d1117';
+    ctx.fillStyle = "#0d1117";
     ctx.fillRect(0, 0, W, H);
     const adsr = this.cur?.adsr;
     if (!adsr) return;
@@ -146,12 +165,18 @@ export class SampleView {
       if (e.phase === OFF) break;
     }
     const dx = W / Math.max(1, pts.length);
-    ctx.strokeStyle = '#ffa94d';
+    ctx.strokeStyle = "#ffa94d";
     ctx.beginPath();
-    pts.forEach((v, i) => (i ? ctx.lineTo(i * dx, H - 4 - v * (H - 8)) : ctx.moveTo(0, H - 4 - v * (H - 8))));
+    pts.forEach((v, i) =>
+      i ? ctx.lineTo(i * dx, H - 4 - v * (H - 8)) : ctx.moveTo(0, H - 4 - v * (H - 8)),
+    );
     ctx.stroke();
-    ctx.fillStyle = '#6b7280';
-    ctx.font = '10px system-ui, sans-serif';
-    ctx.fillText('ADSR · ' + (n / 44100).toFixed(2) + ' s (key off after sustain + 0.5 s)', 6, H - 8);
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.fillText(
+      "ADSR · " + (n / 44100).toFixed(2) + " s (key off after sustain + 0.5 s)",
+      6,
+      H - 8,
+    );
   }
 }

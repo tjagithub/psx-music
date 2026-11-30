@@ -64,6 +64,8 @@ export class ZipWriter {
     ev.setUint16(10, this.count, true);
     ev.setUint32(12, size, true);
     ev.setUint32(16, this.offset, true);
-    return new Blob([...this.parts, ...(this.central as BlobPart[]), end], { type: 'application/zip' });
+    return new Blob([...this.parts, ...(this.central as BlobPart[]), end], {
+      type: "application/zip",
+    });
   }
 }

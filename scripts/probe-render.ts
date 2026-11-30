@@ -1,19 +1,23 @@
-import type { Sequence } from '../src/formats/seq';
-import { Engine } from '../src/player/engine';
-import type { Bank } from '../src/player/types';
-import { RATE } from '../src/spu/spu';
+import type {Sequence} from "../src/formats/seq";
+import {Engine} from "../src/player/engine";
+import type {Bank} from "../src/player/types";
+import {RATE} from "../src/spu/spu";
 
 /** Plays a song headless and reports how each voice ended. */
 export function renderStats(seq: Sequence, bank: Bank, sec = 60): void {
   const e = new Engine();
-  e.handle({ t: 'load', seq, bank });
-  e.handle({ t: 'play' });
+  e.handle({t: "load", seq, bank});
+  e.handle({t: "play"});
   const block = 64;
   const l = new Float32Array(block);
   const r = new Float32Array(block);
-  const voices = (e as unknown as { spu: { voices: { on: boolean; keyed: boolean; env: { phase: number; level: number } }[] } }).spu.voices;
-  const prev = voices.map((v) => ({ on: v.on, keyed: v.keyed }));
-  const ends = { keyOffRelease: 0, endFlag: 0, stolen: 0 };
+  const voices = (
+    e as unknown as {
+      spu: {voices: {on: boolean; keyed: boolean; env: {phase: number; level: number}}[]};
+    }
+  ).spu.voices;
+  const prev = voices.map((v) => ({on: v.on, keyed: v.keyed}));
+  const ends = {keyOffRelease: 0, endFlag: 0, stolen: 0};
   let heldMax = 0;
   let peak = 0;
   let clipped = 0;
@@ -38,5 +42,5 @@ export function renderStats(seq: Sequence, bank: Bank, sec = 60): void {
     });
     heldMax = Math.max(heldMax, held);
   }
-  console.log({ ends, heldMax, peak, clippedPct: +((100 * clipped) / total).toFixed(3) });
+  console.log({ends, heldMax, peak, clippedPct: +((100 * clipped) / total).toFixed(3)});
 }

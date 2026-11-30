@@ -1,7 +1,7 @@
-import type { Program, Tone } from '../formats/vab';
-import { decodeBlock, FLAG_END, FLAG_REPEAT, FLAG_START } from './adpcm';
-import { Envelope, OFF, RELEASE } from './envelope';
-import { GAUSS } from './gauss';
+import type {Program, Tone} from "../formats/vab";
+import {decodeBlock, FLAG_END, FLAG_REPEAT, FLAG_START} from "./adpcm";
+import {Envelope, OFF, RELEASE} from "./envelope";
+import {GAUSS} from "./gauss";
 
 /** One of the 24 hardware voices: ADPCM decoder, pitch counter, Gaussian interpolation and ADSR. */
 export class Voice {
@@ -42,7 +42,10 @@ export class Voice {
   lfoRate = 0;
   lfoDepth = 0;
   lfoSemis = 0;
-  /** AKAO pitch slide the sequencer runs: semitones aimed for, 16.16 offset, step per song tick, ticks left. */
+  /**
+   * AKAO pitch slide the sequencer runs: semitones aimed for, 16.16 offset, step per song tick,
+   * ticks left.
+   */
   glide = 0;
   glideAcc = 0;
   glideStep = 0;
@@ -111,10 +114,10 @@ export class Voice {
     const i = (this.counter >> 4) & 0xff;
     const G = GAUSS;
     let out =
-      ((G[0xff - i] * this.h3) >> 15) +
-      ((G[0x1ff - i] * this.h2) >> 15) +
-      ((G[0x100 + i] * this.h1) >> 15) +
-      ((G[i] * this.h0) >> 15);
+      ((G[0xff - i] * this.h3) >> 15)
+      + ((G[0x1ff - i] * this.h2) >> 15)
+      + ((G[0x100 + i] * this.h1) >> 15)
+      + ((G[i] * this.h0) >> 15);
     out = (out * this.env.level) >> 15;
     this.env.tick();
     if (this.env.phase === OFF) this.on = false;

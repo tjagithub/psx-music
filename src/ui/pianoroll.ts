@@ -1,28 +1,42 @@
-import type { Meter } from '../player/meter';
-import type { Timeline } from '../player/timeline';
-import { chColor, fit, h, isBlack, noteName } from './dom';
+import type {Meter} from "../player/meter";
+import type {Timeline} from "../player/timeline";
+import {chColor, fit, h, isBlack, noteName} from "./dom";
 
 const GUTTER = 34;
 const OVERVIEW = 30;
 const RULER = 16;
 
-/** Scrolling piano roll of the whole song, a bar ruler on top, and a clickable overview strip for seeking. */
+/**
+ * Scrolling piano roll of the whole song, a bar ruler on top, and a clickable overview strip for
+ * seeking.
+ */
 /** Bar choices: name, beat length in quarter notes, beats per bar. */
 const METERS: [string, number, number][] = [
-  ['2/4', 1, 2], ['3/4', 1, 3], ['4/4', 1, 4], ['3/8', 0.5, 3], ['6/8', 1.5, 2], ['12/8', 1.5, 4],
-  ['5/8', 0.5, 5], ['7/8', 0.5, 7], ['11/8', 0.5, 11],
+  ["2/4", 1, 2],
+  ["3/4", 1, 3],
+  ["4/4", 1, 4],
+  ["3/8", 0.5, 3],
+  ["6/8", 1.5, 2],
+  ["12/8", 1.5, 4],
+  ["5/8", 0.5, 5],
+  ["7/8", 0.5, 7],
+  ["11/8", 0.5, 11],
 ];
 
 const quarter = (m: Meter): number => (m.beat * m.note) / 4;
 
 export class PianoRoll {
-  private readonly cv = h('canvas', { class: 'roll' });
-  private readonly meterSel = h('select', { class: 'roll-meter', hidden: true, title: 'Bars. Click a beat on the ruler to make it a downbeat.' });
-  readonly el = h('div', { class: 'roll-wrap' }, this.cv, this.meterSel);
-  private key = '';
+  private readonly cv = h("canvas", {class: "roll"});
+  private readonly meterSel = h("select", {
+    class: "roll-meter",
+    hidden: true,
+    title: "Bars. Click a beat on the ruler to make it a downbeat.",
+  });
+  readonly el = h("div", {class: "roll-wrap"}, this.cv, this.meterSel);
+  private key = "";
   private auto: Meter | null = null;
   private meter: Meter | null = null;
-  private grid: { t: number; bar: number; beat: number }[] = [];
+  private grid: {t: number; bar: number; beat: number}[] = [];
   private tl: Timeline | null = null;
   private overview: HTMLCanvasElement | null = null;
   private overviewW = 0;
@@ -31,34 +45,38 @@ export class PianoRoll {
   onSeek: (sec: number) => void = () => {};
 
   constructor() {
-    this.meterSel.addEventListener('change', () => this.pickMeter(this.meterSel.value));
-    this.cv.addEventListener('pointerdown', (e) => {
+    this.meterSel.addEventListener("change", () => this.pickMeter(this.meterSel.value));
+    this.cv.addEventListener("pointerdown", (e) => {
       const r = this.cv.getBoundingClientRect();
       const y = e.clientY - r.top;
-      if (this.tl && y < RULER && e.clientX - r.left > GUTTER) return this.setDownbeat(e.clientX - r.left, r.width);
+      if (this.tl && y < RULER && e.clientX - r.left > GUTTER)
+        return this.setDownbeat(e.clientX - r.left, r.width);
       if (!this.tl || y < r.height - OVERVIEW) return;
       const frac = (e.clientX - r.left - GUTTER) / (r.width - GUTTER);
       this.onSeek(Math.max(0, Math.min(1, frac)) * this.tl.duration);
     });
     this.cv.addEventListener(
-      'wheel',
+      "wheel",
       (e) => {
         e.preventDefault();
-        this.windowSec = Math.max(2, Math.min(60, this.windowSec * (e.deltaY > 0 ? 1.15 : 1 / 1.15)));
+        this.windowSec = Math.max(
+          2,
+          Math.min(60, this.windowSec * (e.deltaY > 0 ? 1.15 : 1 / 1.15)),
+        );
       },
-      { passive: false },
+      {passive: false},
     );
   }
 
-  /** key names the song, so a bar setting you choose is kept for it. */
-  setTimeline(tl: Timeline | null, key = ''): void {
+  /** Key names the song, so a bar setting you choose is kept for it. */
+  setTimeline(tl: Timeline | null, key = ""): void {
     this.tl = tl;
     this.overview = null;
     this.key = key;
     this.auto = tl?.meter ?? null;
     let saved: Meter | null = null;
     try {
-      saved = key ? JSON.parse(localStorage.getItem('meter:' + key) ?? 'null') : null;
+      saved = key ? JSON.parse(localStorage.getItem("meter:" + key) ?? "null") : null;
     } catch {}
     this.meter = saved ?? this.auto;
     this.rebuild();
@@ -66,18 +84,24 @@ export class PianoRoll {
 
   private save(): void {
     if (!this.key) return;
-    if (this.meter === this.auto) localStorage.removeItem('meter:' + this.key);
-    else localStorage.setItem('meter:' + this.key, JSON.stringify(this.meter));
+    if (this.meter === this.auto) localStorage.removeItem("meter:" + this.key);
+    else localStorage.setItem("meter:" + this.key, JSON.stringify(this.meter));
   }
 
   private pickMeter(v: string): void {
     const a = this.auto;
     if (!a) return;
-    if (v === 'auto') this.meter = a;
-    else if (v === 'off') this.meter = { ...a, perBar: 0 };
+    if (v === "auto") this.meter = a;
+    else if (v === "off") this.meter = {...a, perBar: 0};
     else {
       const [, len, n] = METERS[Number(v)];
-      this.meter = { ...(this.meter ?? a), beat: Math.round(quarter(a) * len), perBar: n, note: len === 1 ? 4 : 8, guessed: false };
+      this.meter = {
+        ...(this.meter ?? a),
+        beat: Math.round(quarter(a) * len),
+        perBar: n,
+        note: len === 1 ? 4 : 8,
+        guessed: false,
+      };
     }
     this.save();
     this.rebuild();
@@ -89,11 +113,14 @@ export class PianoRoll {
     if (!m?.perBar) return;
     const pps = (W - GUTTER) / this.windowSec;
     const t = this.lastT0 + (x - GUTTER) / pps;
-    const near = this.grid.reduce((a, g) => (Math.abs(g.t - t) < Math.abs(a.t - t) ? g : a), this.grid[0]);
+    const near = this.grid.reduce(
+      (a, g) => (Math.abs(g.t - t) < Math.abs(a.t - t) ? g : a),
+      this.grid[0],
+    );
     if (!near) return;
     const k = Math.round((this.tickAt(near.t) - m.offset) / m.beat);
     const bar = m.beat * m.perBar;
-    this.meter = { ...m, offset: (((m.offset + k * m.beat) % bar) + bar) % bar, guessed: false };
+    this.meter = {...m, offset: (((m.offset + k * m.beat) % bar) + bar) % bar, guessed: false};
     this.save();
     this.rebuild();
   }
@@ -112,14 +139,23 @@ export class PianoRoll {
     const tl = this.tl;
     const m = this.meter;
     const q = this.auto ? quarter(this.auto) : 1;
-    const cur = m && m !== this.auto ? METERS.findIndex(([, len, n]) => n === m.perBar && Math.abs(m.beat - Math.round(q * len)) < 1) : -1;
-    const autoName = this.auto ? this.auto.perBar + '/' + this.auto.note : '';
+    const cur =
+      m && m !== this.auto
+        ? METERS.findIndex(
+            ([, len, n]) => n === m.perBar && Math.abs(m.beat - Math.round(q * len)) < 1,
+          )
+        : -1;
+    const autoName = this.auto ? this.auto.perBar + "/" + this.auto.note : "";
     this.meterSel.replaceChildren(
-      h('option', { value: 'auto', selected: m === this.auto }, autoName + (this.auto?.guessed ? ' (guess)' : ' (file)')),
-      ...METERS.map(([name], i) => h('option', { value: String(i), selected: cur === i }, name)),
-      h('option', { value: 'off', selected: m !== null && m.perBar === 0 }, 'no bars'),
+      h(
+        "option",
+        {value: "auto", selected: m === this.auto},
+        autoName + (this.auto?.guessed ? " (guess)" : " (file)"),
+      ),
+      ...METERS.map(([name], i) => h("option", {value: String(i), selected: cur === i}, name)),
+      h("option", {value: "off", selected: m !== null && m.perBar === 0}, "no bars"),
     );
-    if (m && m !== this.auto && m.perBar && cur < 0) this.meterSel.value = 'auto';
+    if (m && m !== this.auto && m.perBar && cur < 0) this.meterSel.value = "auto";
     this.meterSel.hidden = !tl;
     if (!tl || !m || !m.perBar || m.beat <= 0) return;
     const map = tl.tempoMap;
@@ -130,16 +166,20 @@ export class PianoRoll {
       while (i + 1 < map.length && map[i + 1].tick <= tick) i++;
       const t = map[i].t + (tick - map[i].tick) * map[i].spt;
       if (t > tl.duration) break;
-      this.grid.push({ t, bar: Math.floor(k / m.perBar) + 1, beat: ((k % m.perBar) + m.perBar) % m.perBar });
+      this.grid.push({
+        t,
+        bar: Math.floor(k / m.perBar) + 1,
+        beat: ((k % m.perBar) + m.perBar) % m.perBar,
+      });
     }
   }
 
   private buildOverview(w: number): HTMLCanvasElement {
-    const cv = document.createElement('canvas');
+    const cv = document.createElement("canvas");
     const tl = this.tl as Timeline;
     cv.width = Math.max(1, Math.round(w));
     cv.height = OVERVIEW;
-    const ctx = cv.getContext('2d') as CanvasRenderingContext2D;
+    const ctx = cv.getContext("2d") as CanvasRenderingContext2D;
     const span = Math.max(1, tl.maxNote - tl.minNote + 1);
     const dur = Math.max(0.001, tl.duration);
     for (const n of tl.notes) {
@@ -157,13 +197,13 @@ export class PianoRoll {
     const ctx = fit(this.cv);
     const W = this.cv.clientWidth;
     const H = this.cv.clientHeight;
-    ctx.fillStyle = '#0d1117';
+    ctx.fillStyle = "#0d1117";
     ctx.fillRect(0, 0, W, H);
     const tl = this.tl;
     if (!tl) {
-      ctx.fillStyle = '#4b5563';
-      ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText('Piano roll — select a song', GUTTER + 12, 24);
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("Piano roll — select a song", GUTTER + 12, 24);
       return;
     }
     const lo = Math.max(0, tl.minNote - 2);
@@ -174,18 +214,18 @@ export class PianoRoll {
     const t0 = time - this.windowSec * 0.25;
     const t1 = t0 + this.windowSec;
     this.lastT0 = t0;
-    ctx.font = '10px ui-monospace, Menlo, monospace';
+    ctx.font = "10px ui-monospace, Menlo, monospace";
     for (let n = lo; n <= hi; n++) {
       const y = RULER + (hi - n) * rowH;
       if (isBlack(n)) {
-        ctx.fillStyle = '#10151c';
+        ctx.fillStyle = "#10151c";
         ctx.fillRect(GUTTER, y, W - GUTTER, rowH);
       }
       if (n % 12 === 0) {
-        ctx.fillStyle = '#273040';
+        ctx.fillStyle = "#273040";
         ctx.fillRect(GUTTER, y + rowH - 1, W - GUTTER, 1);
         if (rowH * 12 > 24) {
-          ctx.fillStyle = '#6b7280';
+          ctx.fillStyle = "#6b7280";
           ctx.fillText(noteName(n), 4, y + rowH - 1);
         }
       }
@@ -200,17 +240,22 @@ export class PianoRoll {
       const muted = (this.mute >> n.ch) & 1;
       ctx.globalAlpha = muted ? 0.12 : on ? 1 : 0.35 + (0.4 * n.vel) / 127;
       ctx.fillStyle = chColor(n.ch);
-      ctx.fillRect(Math.max(GUTTER, x), y + 0.5, w - Math.max(0, GUTTER - x), Math.max(1.5, rowH - 1));
+      ctx.fillRect(
+        Math.max(GUTTER, x),
+        y + 0.5,
+        w - Math.max(0, GUTTER - x),
+        Math.max(1.5, rowH - 1),
+      );
       if (on && !muted) {
-        ctx.strokeStyle = '#fff';
+        ctx.strokeStyle = "#fff";
         ctx.strokeRect(Math.max(GUTTER, x) + 0.5, y + 0.5, w - 1, Math.max(1.5, rowH - 1));
       }
     }
     ctx.globalAlpha = 1;
     const px = GUTTER + (time - t0) * pps;
-    ctx.fillStyle = '#e6edf3';
+    ctx.fillStyle = "#e6edf3";
     ctx.fillRect(px, 0, 1.5, RULER + rollH);
-    ctx.fillStyle = '#0a0d12';
+    ctx.fillStyle = "#0a0d12";
     ctx.fillRect(0, RULER + rollH, W, OVERVIEW);
     const ow = W - GUTTER;
     if (!this.overview || this.overviewW !== ow) {
@@ -221,40 +266,53 @@ export class PianoRoll {
     ctx.drawImage(this.overview, GUTTER, oy, ow, OVERVIEW);
     const dur = Math.max(0.001, tl.duration);
     if (tl.fadeAt >= 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
       ctx.fillRect(GUTTER + (tl.fadeAt / dur) * ow, oy, ow - (tl.fadeAt / dur) * ow, OVERVIEW);
     }
-    ctx.fillStyle = 'rgba(122,162,247,0.25)';
+    ctx.fillStyle = "rgba(122,162,247,0.25)";
     ctx.fillRect(GUTTER + (t0 / dur) * ow, oy, (this.windowSec / dur) * ow, OVERVIEW);
-    ctx.fillStyle = '#7aa2f7';
+    ctx.fillStyle = "#7aa2f7";
     ctx.fillRect(GUTTER + (time / dur) * ow, oy, 2, OVERVIEW);
   }
 
-  /** Ruler with bar numbers along the top, and bar/beat lines through the roll (seconds if there is no grid). */
-  private drawGrid(ctx: CanvasRenderingContext2D, tl: Timeline, t0: number, t1: number, pps: number, W: number, rollH: number): void {
-    ctx.fillStyle = '#0a0d12';
+  /**
+   * Ruler with bar numbers along the top, and bar/beat lines through the roll (seconds if there is
+   * no grid).
+   */
+  private drawGrid(
+    ctx: CanvasRenderingContext2D,
+    tl: Timeline,
+    t0: number,
+    t1: number,
+    pps: number,
+    W: number,
+    rollH: number,
+  ): void {
+    ctx.fillStyle = "#0a0d12";
     ctx.fillRect(GUTTER, 0, W - GUTTER, RULER);
-    ctx.fillStyle = '#273040';
+    ctx.fillStyle = "#273040";
     ctx.fillRect(GUTTER, RULER - 1, W - GUTTER, 1);
     if (!this.grid.length) {
-      ctx.fillStyle = '#1b2230';
-      for (let s = Math.ceil(t0); s < t1; s++) ctx.fillRect(GUTTER + (s - t0) * pps, RULER, 1, rollH);
+      ctx.fillStyle = "#1b2230";
+      for (let s = Math.ceil(t0); s < t1; s++)
+        ctx.fillRect(GUTTER + (s - t0) * pps, RULER, 1, rollH);
       return;
     }
     // label every bar unless bars are packed tighter than the labels
     const downs = this.grid.filter((g) => g.beat === 0);
     const barW = (downs.length > 1 ? downs[1].t - downs[0].t : tl.duration) * pps;
     const every = barW >= 28 ? 1 : 2 ** Math.ceil(Math.log2(28 / Math.max(1, barW)));
-    ctx.font = '10px ui-monospace, Menlo, monospace';
+    ctx.font = "10px ui-monospace, Menlo, monospace";
     for (const g of this.grid) {
       if (g.t < t0 || g.t > t1) continue;
       const x = GUTTER + (g.t - t0) * pps;
       const down = g.beat === 0;
-      ctx.fillStyle = down ? '#2a3445' : '#161c26';
+      ctx.fillStyle = down ? "#2a3445" : "#161c26";
       ctx.fillRect(x, RULER, 1, rollH);
-      ctx.fillStyle = down ? '#6b7280' : '#3a4352';
+      ctx.fillStyle = down ? "#6b7280" : "#3a4352";
       ctx.fillRect(x, down ? 0 : RULER - 5, 1, down ? RULER : 4);
-      if (down && g.bar >= 1 && (g.bar - 1) % every === 0) ctx.fillText(String(g.bar), x + 3, RULER - 4);
+      if (down && g.bar >= 1 && (g.bar - 1) % every === 0)
+        ctx.fillText(String(g.bar), x + 3, RULER - 4);
     }
   }
 }

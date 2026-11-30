@@ -1,4 +1,4 @@
-import { BitReader, crc16 } from './bits';
+import {BitReader, crc16} from "./bits";
 
 // CHD v5 hunk map, as MAME's chd.cpp writes it (BSD-3-Clause format, reimplemented).
 export const Hunk = {
@@ -19,7 +19,7 @@ export const Hunk = {
 export interface HunkMap {
   type: Uint8Array;
   length: Uint32Array;
-  /** byte offset in the file, or the source hunk for Self */
+  /** Byte offset in the file, or the source hunk for Self */
   offset: Float64Array;
   crc: Uint16Array;
 }
@@ -28,7 +28,7 @@ export interface HunkMap {
 function huffman(br: BitReader, numCodes: number, maxBits: number): () => number {
   const lens = new Uint8Array(numCodes);
   const nb = maxBits >= 16 ? 5 : maxBits >= 8 ? 4 : 3;
-  for (let cur = 0; cur < numCodes; ) {
+  for (let cur = 0; cur < numCodes;) {
     const v = br.read(nb);
     if (v !== 1) {
       lens[cur++] = v;
@@ -38,7 +38,7 @@ function huffman(br: BitReader, numCodes: number, maxBits: number): () => number
     if (w === 1) lens[cur++] = 1;
     else {
       let rep = br.read(nb) + 3;
-      if (cur + rep > numCodes) throw new Error('CHD map: bad Huffman tree');
+      if (cur + rep > numCodes) throw new Error("CHD map: bad Huffman tree");
       while (rep--) lens[cur++] = w;
     }
   }
@@ -47,7 +47,7 @@ function huffman(br: BitReader, numCodes: number, maxBits: number): () => number
   let cur = 0;
   for (let len = 32; len > 0; len--) {
     const next = (cur + start[len]) >>> 1;
-    if (len !== 1 && next * 2 !== cur + start[len]) throw new Error('CHD map: bad Huffman lengths');
+    if (len !== 1 && next * 2 !== cur + start[len]) throw new Error("CHD map: bad Huffman lengths");
     start[len] = cur;
     cur = next;
   }
@@ -66,16 +66,30 @@ function huffman(br: BitReader, numCodes: number, maxBits: number): () => number
   };
 }
 
-const u48 = (d: Uint8Array, o: number): number => ((d[o] << 8) | d[o + 1]) * 2 ** 32 + ((d[o + 2] << 24) | (d[o + 3] << 16) | (d[o + 4] << 8) | d[o + 5]) >>> 0;
+const u48 = (d: Uint8Array, o: number): number =>
+  (((d[o] << 8) | d[o + 1]) * 2 ** 32
+    + ((d[o + 2] << 24) | (d[o + 3] << 16) | (d[o + 4] << 8) | d[o + 5]))
+  >>> 0;
 
 /** Decodes a compressed map: `head` is its 16-byte header, `body` the bits after it. */
-export function decodeMap(head: Uint8Array, body: Uint8Array, hunks: number, hunkBytes: number, unitBytes: number): HunkMap {
+export function decodeMap(
+  head: Uint8Array,
+  body: Uint8Array,
+  hunks: number,
+  hunkBytes: number,
+  unitBytes: number,
+): HunkMap {
   const first = u48(head, 4);
   const mapCrc = (head[10] << 8) | head[11];
   const [lengthBits, selfBits, parentBits] = [head[12], head[13], head[14]];
   const br = new BitReader(body);
   const next = huffman(br, 16, 8);
-  const m: HunkMap = { type: new Uint8Array(hunks), length: new Uint32Array(hunks), offset: new Float64Array(hunks), crc: new Uint16Array(hunks) };
+  const m: HunkMap = {
+    type: new Uint8Array(hunks),
+    length: new Uint32Array(hunks),
+    offset: new Float64Array(hunks),
+    crc: new Uint16Array(hunks),
+  };
   let last = 0;
   for (let h = 0, rep = 0; h < hunks; h++) {
     if (rep > 0) {
@@ -113,9 +127,9 @@ export function decodeMap(head: Uint8Array, body: Uint8Array, hunks: number, hun
       if (t === Hunk.Parent1) lastParent += hunkBytes / unitBytes;
       m.type[h] = Hunk.Parent;
       m.offset[h] = lastParent;
-    } else throw new Error('CHD map: bad hunk type ' + t);
+    } else throw new Error("CHD map: bad hunk type " + t);
   }
-  if (rawMapCrc(m) !== mapCrc) throw new Error('CHD map: checksum mismatch');
+  if (rawMapCrc(m) !== mapCrc) throw new Error("CHD map: checksum mismatch");
   return m;
 }
 
@@ -129,7 +143,23 @@ function rawMapCrc(m: HunkMap): number {
     const off = m.offset[h];
     const hi = Math.floor(off / 2 ** 32);
     const lo = off >>> 0;
-    raw.set([m.type[h], len >> 16, len >> 8, len, hi >> 8, hi, lo >>> 24, lo >> 16, lo >> 8, lo, m.crc[h] >> 8, m.crc[h]], o);
+    raw.set(
+      [
+        m.type[h],
+        len >> 16,
+        len >> 8,
+        len,
+        hi >> 8,
+        hi,
+        lo >>> 24,
+        lo >> 16,
+        lo >> 8,
+        lo,
+        m.crc[h] >> 8,
+        m.crc[h],
+      ],
+      o,
+    );
   }
   return crc16(raw);
 }

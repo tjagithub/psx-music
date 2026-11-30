@@ -9,12 +9,12 @@ Vandal Hearts 2 keeps its music and sound effects in `SD_BULK.BIN`. This page re
 
 ## SDSQ block
 
-| Offset | Content |
-| --- | --- |
-| 0x00 | `SDSQ`, u32 16, u32 size (only the low 16 bits), u32 song id |
-| 0x10 | `KCET`, u32 size of the rest (use this one) |
-| 0x18 | `TSDB`, u32 size, u32 entry count |
-| 0x24 | entries: `KDT2`, u32 size, u32 index (from 1), u32 0, then a KDT1. The next entry starts at entry + 16 + size. |
+| Offset | Content                                                                                                        |
+| ------ | -------------------------------------------------------------------------------------------------------------- |
+| 0x00   | `SDSQ`, u32 16, u32 size (only the low 16 bits), u32 song id                                                   |
+| 0x10   | `KCET`, u32 size of the rest (use this one)                                                                    |
+| 0x18   | `TSDB`, u32 size, u32 entry count                                                                              |
+| 0x24   | entries: `KDT2`, u32 size, u32 index (from 1), u32 0, then a KDT1. The next entry starts at entry + 16 + size. |
 
 Music blocks hold 1 to 5 entries (the main song plus short variants). Sound-effect blocks hold up to 49.
 
@@ -24,16 +24,16 @@ The header is `KDT1`, u32 size, u32 timebase (480), u32 track count, then one u1
 
 An event is [varlen delta] status [param]. When a param byte has bit 7 set, the next event has no delta.
 
-| Status | Meaning |
-| --- | --- |
-| < 0x80 | Note: key = status, param = velocity. Velocity 0 releases that key. |
+| Status      | Meaning                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| < 0x80      | Note: key = status, param = velocity. Velocity 0 releases that key.                         |
 | 0xca / 0xcb | Release the last key played on the track. No param; after 0xcb the next event has no delta. |
-| 0xc6 | Channel = param & 15. Tracks can share a channel. |
-| 0xc7 | Tempo step = param * 2 + 2, for every track (driver 0x800ebf30). See "Timing". |
-| 0xc8 | Pitch bend, MSB only. |
-| 0xc9 | Program. |
-| 0xff | End of track. |
-| other | MIDI controller (status & 0x7f) with param as its value. |
+| 0xc6        | Channel = param & 15. Tracks can share a channel.                                           |
+| 0xc7        | Tempo step = param * 2 + 2, for every track (driver 0x800ebf30). See "Timing".              |
+| 0xc8        | Pitch bend, MSB only.                                                                       |
+| 0xc9        | Program.                                                                                    |
+| 0xff        | End of track.                                                                               |
+| other       | MIDI controller (status & 0x7f) with param as its value.                                    |
 
 The track reader is at 0x800ebe60. Controllers go through 0x800eb8bc to the table at 0x8009ae84.
 
