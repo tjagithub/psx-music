@@ -128,8 +128,8 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
     banks.forEach((b, j) => {
       if (!fits(s, b)) return;
       let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40 - misuse(s, b);
-      if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
       if (s.tag !== undefined && s.tag === b.tag) sc += 50;
+      else if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
       if (layout.get(i) === j) sc += 30;
       if (b.origin === s.origin) {
         sc += 10 - Math.min(5, Math.abs(b.offset - s.offset) / (1 << 20));

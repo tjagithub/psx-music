@@ -135,6 +135,7 @@ export class Library {
     }));
     const bm = mergeDuplicates(allBanks, (b) => b.hash);
     // A song that refers to a dropped bank refers to its identical twin instead.
+    for (const [gone, keep] of bm.removed) keep.tag ??= gone.tag;
     const twin = new Map(
       [...bm.removed]
         .filter(([gone, keep]) => gone.tag !== undefined && keep.tag !== undefined)
