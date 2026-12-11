@@ -64,7 +64,7 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   song = s;
   const entry = lib.bank(s.bankId) ?? null;
   const bank = entry?.bank ?? null;
-  const follow = inst.following;
+  const follow = inst.following && libView.selected?.kind !== "vag";
   inst.setSong(entry, s.timeline.notes, s.seq.instruments);
   if (follow && tab === "inst") inst.showSong();
   player.send({t: "load", seq: s.seq, bank});
@@ -304,7 +304,9 @@ for (const [id, label] of [
   ["spec", "Spectrogram"],
 ] as const) {
   const onclick = () => {
-    if (id === "inst") inst.showSong();
+    // A bank or sample picked in the sidebar stays; a click on the open tab returns to the song.
+    const picked = libView.selected?.kind === "bank" || libView.selected?.kind === "vag";
+    if (id === "inst" && (tab === "inst" || !picked)) inst.showSong();
     setTab(id);
   };
   const b = h("button", {class: "tab", onclick}, label);
