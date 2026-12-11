@@ -9,6 +9,7 @@ import {encodeRender, encodeWav, pcmToFloat} from "./export/wav";
 import {ZipWriter} from "./export/zip";
 import type {ExportFormat} from "./export/wav";
 import {Library, type SongEntry} from "./library/library";
+import {loadSerials} from "./library/serials";
 import {playedKeys} from "./player/song-bank";
 import type {Options, Snapshot} from "./player/types";
 import type {ScanReply} from "./scan/worker";
@@ -327,6 +328,7 @@ const header = h(
 const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, specEl);
 const drop = h("div", {class: "drop"}, "Drop to scan");
 document.getElementById("app")?.append(header, libView.el, main, drop);
+void loadSerials().then((ok) => ok && libView.render());
 setTab("viz");
 libView.render();
 

@@ -58,6 +58,24 @@ function skipMedia(src: Source, files: IsoFile[]): Source {
   };
 }
 
+/** The serial and region of a disc's boot executable, from its SYSTEM.CNF. */
+async function readBoot(src: Source, files: IsoFile[]): Promise<Record<string, string> | null> {
+  const cnf = files.find((x) => /^SYSTEM\.CNF(;1)?$/i.test(x.path));
+  if (!cnf) return null;
+  const text = new TextDecoder("latin1").decode(
+    await src.read(cnf.lba * 2048, Math.min(cnf.size, 2048)),
+  );
+  return bootSerial(text);
+}
+
+/** A disc image's boot serial without scanning it; null for other files. */
+export async function discSerial(b: Blob): Promise<Record<string, string> | null> {
+  const disc = await openDisc(b);
+  if (!disc) return null;
+  const files = await listIso((o, n) => disc.src.read(o, n)).catch(() => [] as IsoFile[]);
+  return readBoot(disc.src, files);
+}
+
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
 async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileScan | null> {
   const disc = await openDisc(f);
@@ -78,12 +96,7 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
     }
     return null;
   };
-  const cnf = files.find((x) => /^SYSTEM\.CNF(;1)?$/i.test(x.path));
-  const boot = cnf
-    ? bootSerial(
-        new TextDecoder("latin1").decode(await src.read(cnf.lba * 2048, Math.min(cnf.size, 2048))),
-      )
-    : null;
+  const boot = await readBoot(src, files);
   const lvl = new Map<string, LvlEntry[]>();
   const lvlFiles = files.filter((x) => ext(x.path) === "LVL" && x.size >= 0x800);
   const heads = await Promise.all(

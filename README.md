@@ -65,6 +65,7 @@ bun test           # unit + integration tests (synthetic fixtures)
 bun run build      # static site in dist/ — host anywhere or open via a local server
 bun run demo       # writes demo.bin, a tiny synthetic disc to try the app with
 bun scripts/probe.ts FILE... [--render N]   # lists what a scan finds and the pairing; renders song N headless
+bun scripts/serials.ts DIR... [--refresh]  # names your discs by serial (api.serialstation.com) into public/serials.local.json
 ```
 
 The code is laid out as Bun workspaces. Each package only imports the ones listed above it, and `bun run lint:deps` enforces that:
