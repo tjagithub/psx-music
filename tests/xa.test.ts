@@ -114,6 +114,18 @@ describe("XA-ADPCM", () => {
     expect(first.length).toBe(200 * 2016 * 4);
   });
 
+  test("keeps a movie's only soundtrack when it is short, as for a company logo", async () => {
+    const secs: Uint8Array[] = [];
+    for (let i = 0; i < 60; i++) secs.push(video(i + 1), sector(1, 1, 1, 0, 0x11));
+    const img = new Uint8Array(secs.length * RAW);
+    for (const [i, s] of secs.entries()) img.set(s, i * RAW);
+    const raw = async (lba: number, n: number) => img.slice(lba * RAW, (lba + n) * RAW);
+    const blob = new File([img as BlobPart], "disc.bin");
+    const file = {path: "LOGO.STR", lba: 0, size: secs.length * 2048} as never;
+    const t = await findXa(raw, [file], blob, "disc.bin", false);
+    expect(t.map((x) => [x.name, x.sectors])).toEqual([["LOGO.STR", 60]]);
+  });
+
   test("splits movies packed in one file where the video frames count from 1 again", async () => {
     const secs: Uint8Array[] = [];
     for (const fill of [0x11, 0x22])

@@ -9,6 +9,8 @@ const CHUNK = 2048;
 const HEAD = 32;
 /** Shorter streams are speech or sound effects. */
 const MIN_SEC = 10;
+/** A movie's only soundtrack is worth listing even when short: company logos run 5 to 10 s. */
+const MIN_MOVIE_SEC = 2;
 
 /**
  * Mode 2 Form 2 with the audio flag: games also pad interleaves with audio-flagged Form 1 filler
@@ -130,15 +132,15 @@ interface Place {
   origin: string;
   chd: boolean;
   guess: boolean;
+  /** The file starts with STR video frames. */
+  video: boolean;
 }
 
-/**
- * Tracks for a file's streams of 10 s or more: named after the file when it has one, else by
- * channel.
- */
+/** Tracks for a file's long enough streams: named after the file when it has one, else by channel. */
 function name(streams: Open[], p: Place, first: number): FoundTrack[] {
+  const min = p.video && streams.length === 1 ? MIN_MOVIE_SEC : MIN_SEC;
   const keep = streams
-    .filter((e) => seconds(e) >= MIN_SEC)
+    .filter((e) => seconds(e) >= min)
     .sort((a, b) => a.channel - b.channel || a.from - b.from);
   const perChannel = new Map<number, number>();
   for (const e of keep) perChannel.set(e.channel, (perChannel.get(e.channel) ?? 0) + 1);
@@ -191,13 +193,17 @@ export async function findXa(
     // optilint-disable-next-line await-in-loop -- files are read one at a time
     const head = await raw(f.lba, Math.min(n, HEAD));
     let audio = 0;
-    for (let o = 0; o < head.length; o += RAW) if (isAudio(head, o)) audio++;
+    let video = false;
+    for (let o = 0; o < head.length; o += RAW) {
+      if (isAudio(head, o)) audio++;
+      else if (strFrame(head, o) >= 0) video = true;
+    }
     if (!audio) continue;
     // Decompressing a whole movie from a CHD to find its audio costs seconds: its length is estimated instead.
     const guess = chd && audio < head.length / RAW / 2;
     // optilint-disable-next-line await-in-loop -- files are read one at a time
     const streams = guess ? estimate(head, f, n) : await walk(raw, f.lba, n);
-    out.push(...name(streams, {f, blob, origin, chd, guess}, out.length + 1));
+    out.push(...name(streams, {f, blob, origin, chd, guess, video}, out.length + 1));
   }
   return out;
 }
