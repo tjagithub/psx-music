@@ -25,6 +25,8 @@ export const SLUR = 12;
  * (summed per note) over b song ticks.
  */
 export const GLIDE = 13;
+/** The channel's volume and pan reach its sounding notes (`latched` songs: only then). */
+export const REFRESH = 14;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;
@@ -65,6 +67,8 @@ export interface Sequence {
   reverb?: {type: number; depth: number};
   /** Instruments the song defines itself from the bank's programs, by program number. */
   instruments?: Record<number, SongRegion[]>;
+  /** Crystal Dynamics' mix: pan falls with the square, CC 7/10/11 reach sounding notes on REFRESH. */
+  latched?: boolean;
   /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
   driverHz?: number;
 }

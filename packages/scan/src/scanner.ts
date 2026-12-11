@@ -5,6 +5,7 @@ import {mpk} from "./finders/mpk";
 import {sony} from "./finders/sony";
 import {sss} from "./finders/sss";
 import {wess} from "./finders/wess";
+import {aad} from "./finders/aad";
 import type {Finder} from "./finder";
 import type {Source} from "./sources";
 import {findHits} from "./sweep";
@@ -13,7 +14,7 @@ import type {ScanCtx, ScanResult} from "./types";
 export type {Found, FoundBank, FoundSeq, FoundVag, Place, ScanCtx, ScanResult} from "./types";
 
 /** Every supported format family. Finishing runs in this order (AKAO pairing must come last). */
-export const FINDERS: Finder[] = [sony, fft, sss, mpk, konami, wess, akao];
+export const FINDERS: Finder[] = [sony, fft, sss, mpk, konami, wess, aad, akao];
 
 /** Finds and parses every sequence, bank and sample the given finders support in a source. */
 export async function scanSource(

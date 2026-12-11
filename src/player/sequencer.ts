@@ -10,6 +10,7 @@ import {
   NOTE_OFF,
   NOTE_ON,
   PROGRAM,
+  REFRESH,
   type SeqEvent,
   SLUR,
 } from "@psx/formats/seq";
@@ -79,6 +80,16 @@ const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > 
 /** Pitch register for semitones above a tone's root (0x1000 plays the sample at its own rate). */
 const register = (semis: number): number => Math.round(0x1000 * 2 ** (semis / 12));
 
+/** Crystal Dynamics' pan: channel, then tone; a pan to the right sets left from what right has. */
+function squarePan(...pans: number[]): [left: number, right: number] {
+  let [l, r] = [1, 1];
+  for (const p of pans) {
+    if (p > 64) l = (r * ((128 - p) ** 2 - 1)) / 4096;
+    else if (p < 63) r = (l * ((p + 1) ** 2 + 1)) / 4096;
+  }
+  return [l, r];
+}
+
 /** Libsnd-style MIDI interpretation: channels, programs, tone layering and voice allocation. */
 export class Sequencer {
   readonly ch: Channel[] = Array.from({length: CHANNELS + 1}, freshChannel);
@@ -87,6 +98,8 @@ export class Sequencer {
   /** Driver formats (FFT…) use linear volumes; libsnd squares the final voice volume. */
   linear = false;
   gain = 1;
+  /** Crystal Dynamics' mix (see Sequence.latched). */
+  latched = false;
   reverbMode: ReverbMode = "tone";
   private clock = 0;
 
@@ -126,6 +139,9 @@ export class Sequencer {
         this.ch[e.ch].bend = e.a;
         this.refresh(e.ch);
         break;
+      case REFRESH:
+        this.latch(e.ch);
+        break;
       case ADSR:
         if (e.a === 0) this.ch[e.ch].adsr.fill(-1);
         else this.ch[e.ch].adsr[e.a - 1] = e.b;
@@ -161,6 +177,7 @@ export class Sequencer {
       v.slurred = false;
       v.startedAt = ++this.clock;
       v.glide = v.glideAcc = v.glideLeft = 0;
+      v.latch = {...this.ch[c]};
       this.apply(v);
     }
   }
@@ -281,25 +298,35 @@ export class Sequencer {
     for (const v of this.spu.voices) if (v.on && (c < 0 || v.ch === c)) this.apply(v);
   }
 
+  /** Gives a channel's sounding notes its present volume and pan. */
+  private latch(c: number): void {
+    for (const v of this.spu.voices) if (v.on && v.ch === c) v.latch = {...this.ch[c]};
+    this.refresh(c);
+  }
+
   /** Recomputes volume, pan, pitch and reverb send for a sounding voice. */
   apply(v: Voice): void {
     const t = v.tone;
     const p = v.prog;
     if (!t || !p) return;
     const c = this.ch[v.ch];
+    const mix = this.latched ? v.latch : c;
     const muted = v.ch < CHANNELS && (this.mute >>> v.ch) & 1;
     const lin = muted
       ? 0
       : (v.vel / 127)
         * (t.vol / 127)
         * (p.mvol / 127)
-        * (c.vol / 127)
-        * (c.expr / 127)
+        * (mix.vol / 127)
+        * (mix.expr / 127)
         * v.bankGain;
     const g = (this.linear ? lin : lin * lin) * this.gain * tremolo(c.lfo[LFO_TREM]);
     const pan = clamp(c.pan + panSwing(c.lfo[LFO_PAN]) + (t.pan - 64) + (p.mpan - 64), 0, 127);
-    v.volL = g * (pan <= 64 ? 1 : (127 - pan) / 63);
-    v.volR = g * (pan >= 64 ? 1 : pan / 64);
+    const [l, r] = this.latched
+      ? squarePan(mix.pan, t.pan)
+      : [pan <= 64 ? 1 : (127 - pan) / 63, pan >= 64 ? 1 : pan / 64];
+    v.volL = g * l;
+    v.volR = g * r;
     v.pitch = clamp(
       vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))) + Math.floor(v.glideAcc / 65536),
       0,

@@ -36,6 +36,8 @@ export class Voice {
   tone: Tone | null = null;
   prog: Program | null = null;
   vag = 0;
+  /** The channel's volume and pan when a `latched` song last set them on this note. */
+  latch = {vol: 127, expr: 127, pan: 64};
   /** Driver vibrato: wave (null = off), phase 0..239, step per 60 Hz tick, depth, current offset. */
   lfoWave: Uint8Array | null = null;
   lfoPhase = 0;
