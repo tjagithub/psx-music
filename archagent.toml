@@ -1,0 +1,36 @@
+# The layers of .dependency-cruiser.cjs, checked while an agent works (.claude/settings.json).
+# Keep both files in step. A layer may import itself and what may_import names.
+
+[[layer]]
+name = "disc"
+paths = ["packages/disc/**"]
+
+[[layer]]
+name = "formats"
+paths = ["packages/formats/**"]
+may_import = ["disc"]
+
+[[layer]]
+name = "spu"
+paths = ["packages/spu/**"]
+may_import = ["formats", "disc"]
+
+[[layer]]
+name = "scan"
+paths = ["packages/scan/**"]
+may_import = ["formats", "disc"]
+
+[[layer]]
+name = "ui"
+paths = ["src/ui/**", "src/main.ts"]
+may_import = ["app", "scan", "spu", "formats", "disc"]
+
+[[layer]]
+name = "app"
+paths = ["src/scan/**", "src/player/**", "src/library/**", "src/export/**", "src/audio/**"]
+may_import = ["scan", "spu", "formats", "disc"]
+
+[[layer]]
+name = "tests"
+paths = ["tests/**"]
+may_import = ["ui", "app", "scan", "spu", "formats", "disc"]
