@@ -5,6 +5,8 @@ import {Library} from "../src/library/library";
 import {Sequencer} from "../src/player/sequencer";
 import {Spu} from "@psx/spu/spu";
 import {scanFile} from "@psx/scan/files";
+import {sss} from "@psx/scan/finders/sss";
+import type {ScanCtx, ScanResult} from "@psx/scan/types";
 import {encodeAdpcm, sine} from "./fixtures";
 
 const s1 = encodeAdpcm(sine(28 * 200, 56));
@@ -19,6 +21,51 @@ const tag = (d: Uint8Array, o: number, s: string) =>
     [...s].map((c) => c.charCodeAt(0)),
     o,
   );
+
+test("a pack's directory gives each bank its samples, and each song the bank after it", async () => {
+  const [song, bank] = [makeSSsq(), makeSShd()];
+  const at = 0x200 + ((song.length + 3) & ~3);
+  // The bank's entry is padded, so the samples start later than the header ends.
+  const data = at + 0x100;
+  const d = new Uint8Array(data + body.length);
+  [0x200, at, data, d.length].forEach((v, i) => le(d, 0x100 + 4 * i, v));
+  d.set(song, 0x200);
+  d.set(bank, at);
+  d.set(body, data);
+  const file = "GAME/DATA/PACK0.PAK";
+  const ctx = {
+    origin: "disc",
+    place: () => ({name: file, file, inner: 0}),
+    files: () => [{path: file, offset: 0, size: d.length}],
+  };
+  const src = {read: async (o: number, n: number) => d.subarray(o, o + n)};
+  const out: ScanResult = {banks: [], seqs: [], vags: []};
+  const run = sss.start(src as never, ctx as unknown as ScanCtx, out);
+  await run.hit(0x200 + 12, "SSsq");
+  await run.hit(at + 12, "SShd");
+  await run.finish?.();
+  expect(out.banks[0].vb).toEqual(body);
+  expect(out.banks[0].tag).toBeDefined();
+  expect(out.seqs[0].tag).toBe(out.banks[0].tag);
+});
+
+test("songs take the reverb their game's executable sets", async () => {
+  // SetReverbModeType(4); SetReverbDepth(48, 48)
+  const words = [0x0c000000, 0x24040004, 0x24040030, 0x0c000000, 0x00802821];
+  const exe = new Uint8Array(words.length * 4);
+  words.forEach((w, i) => le(exe, i * 4, w));
+  const seqs = ["GAME/DATA/PACK0.PAK", "OTHER/SONG.BIN"].map((file) => ({
+    file,
+    family: "sss",
+    tag: 1,
+    seq: {reverb: {type: 4, depth: 0x0a00}},
+  }));
+  const out = {banks: [], seqs, vags: []} as unknown as ScanResult;
+  const ctx = {files: () => [{path: "GAME/GAME.EXE", offset: 0, size: exe.length}]};
+  const src = {read: async (o: number, n: number) => exe.subarray(o, o + n)};
+  await sss.start(src as never, ctx as unknown as ScanCtx, out).finish?.();
+  expect(seqs.map((s) => s.seq.reverb.depth)).toEqual([0x3000, 0x0a00]);
+});
 
 /** Two one-tone programs: 0 plays sample 1, 1 plays sample 2. */
 function makeSShd(): Uint8Array {
@@ -193,6 +240,20 @@ describe("Sony SShd/SSsq", () => {
     ]);
     expect(ev[3].a).toBe(400000);
     expect(ev[4].a).toBe(16 * 128);
+  });
+
+  test("finds a body right after the header, with or without a size word before it", async () => {
+    const silent = new Uint8Array([...new Uint8Array(16), ...body]);
+    const shd = makeSShd();
+    le(shd, 4, silent.length);
+    const pad = new Uint8Array((4 - (shd.length % 4)) % 4);
+    const size = new Uint8Array(4);
+    le(size, 0, silent.length);
+    for (const between of [[...pad], [...pad, ...size]]) {
+      const disc = new Uint8Array([...shd, ...between, ...silent]);
+      const r = await scanFile(new File([disc], "PACK.PAK"), [], () => {});
+      expect(r.banks.map((b) => b.vb)).toEqual([silent]);
+    }
   });
 
   test("songs pair with the bank of their entry; embedded copies merge into the original", async () => {

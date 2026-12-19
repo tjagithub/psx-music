@@ -3,7 +3,7 @@ import {u32} from "@psx/disc/bytes";
 import {parseSShd, parseSSsq} from "@psx/formats/sss";
 import {vbFit} from "@psx/formats/vab";
 import type {FoundSeq, Place, ScanCtx, ScanResult} from "../types";
-import {type Finder, fnv, found} from "../finder";
+import {type DiscFile, type Finder, fnv, found, gamePrograms} from "../finder";
 import type {Source} from "../sources";
 type Scan = (src: Source, off: number, ctx: ScanCtx, out: ScanResult) => Promise<void>;
 
@@ -47,6 +47,35 @@ async function siblingBody(
   return null;
 }
 
+// Alundra 2 packs put the body right after the header, padded to 4: bare, or behind its size.
+async function packedBody(src: Source, end: number, size: number): Promise<number | null> {
+  const at = end + ((4 - (end % 4)) % 4);
+  const d = await src.read(at, 20);
+  if (d.length < 20) return null;
+  if (u32(d, 0) === size) return at + 4;
+  // A bare body opens on the silent ADPCM block.
+  return d.subarray(0, 16).every((x) => x === 0) ? at : null;
+}
+
+// A pack's directory lists each header and then its samples; the header's entry may be padded.
+async function tableBody(
+  src: Source,
+  ctx: ScanCtx,
+  where: Place,
+  start: number,
+  headerSize: number,
+): Promise<number | null> {
+  const f = ctx.files?.().find((x) => x.path === where.file);
+  if (!f) return null;
+  const d = await src.read(f.offset, Math.min(f.size, 0x10000));
+  const rel = start - f.offset;
+  for (let o = 0; o + 8 <= d.length; o += 4) {
+    const gap = u32(d, o + 4) - rel - headerSize;
+    if (u32(d, o) === rel && gap >= 0 && gap < 2048) return f.offset + u32(d, o + 4);
+  }
+  return null;
+}
+
 async function scanSsBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   const start = off - 12;
   const head = await src.read(start, 8);
@@ -56,7 +85,9 @@ async function scanSsBank(src: Source, off: number, ctx: ScanCtx, out: ScanResul
   const dir = await findSsDir(src, start);
   const body =
     dir?.blocks.find((x) => x.size === b.bodySize && x.off !== start)?.off
-    ?? (await siblingBody(src, ctx, where, b.bodySize));
+    ?? (await siblingBody(src, ctx, where, b.bodySize))
+    ?? (await tableBody(src, ctx, where, start, b.headerSize))
+    ?? (await packedBody(src, start + b.headerSize, b.bodySize));
   if (body === null) return;
   // optilint-disable-next-line typed-array-subarray -- own buffer, so it can be transferred
   const vb = (await src.read(body, b.bodySize)).slice();
@@ -101,6 +132,47 @@ async function scanSsSeq(src: Source, off: number, ctx: ScanCtx, out: ScanResult
   out.seqs.push(song);
 }
 
+// Outside a directory block, a song's own bank is the one that starts where the song ends.
+function tagNeighbours(out: ScanResult): void {
+  for (const s of out.seqs) {
+    if (s.family !== "sss" || s.tag !== undefined) continue;
+    const end = s.offset + s.seq.byteLength;
+    const bank = out.banks.find(
+      (b) => b.family === "sss" && b.file === s.file && b.offset >= end && b.offset - end < 2048,
+    );
+    if (bank && bank.tag === undefined) bank.tag = s.tag = bank.offset;
+  }
+}
+
+// The game's sound setup: SetReverbModeType(mode), then SetReverbDepth(depth, depth).
+function setupReverb(exe: Uint8Array): {type: number; depth: number} | null {
+  for (let o = 0; o + 20 <= exe.length; o += 4) {
+    const [jal, mode, depth, jal2, move] = [0, 4, 8, 12, 16].map((k) => u32(exe, o + k));
+    if (jal >>> 26 !== 3 || jal2 >>> 26 !== 3 || move !== 0x00802821) continue;
+    if (mode >>> 16 !== 0x2404 || depth >>> 16 !== 0x2404) continue;
+    const [type, d] = [mode & 0xffff, depth & 0xffff];
+    if (type < 10 && d < 128) return {type, depth: d << 8};
+  }
+  return null;
+}
+
+const folder = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+
+// Each song takes the setting of the closest program above it; compilation discs hold several games.
+async function setReverb(src: Source, programs: DiscFile[], songs: FoundSeq[]): Promise<void> {
+  const setups = await Promise.all(
+    programs.map(async (f) => ({
+      dir: folder(f.path),
+      reverb: setupReverb(await src.read(f.offset, f.size)),
+    })),
+  );
+  setups.sort((a, b) => b.dir.length - a.dir.length);
+  for (const s of songs) {
+    const own = setups.find((x) => x.reverb && s.file.startsWith(x.dir));
+    if (own?.reverb) s.seq.reverb = own.reverb;
+  }
+}
+
 const BY_SIG: Record<string, Scan> = {SShd: scanSsBank, SSsq: scanSsSeq};
 
 export const sss: Finder = {
@@ -108,6 +180,11 @@ export const sss: Finder = {
   sigs: Object.keys(BY_SIG),
   start: (src, ctx, out) => ({
     hit: (off, sig) => BY_SIG[sig](src, off, ctx, out),
-    finish: () => tagCopies(out.seqs),
+    finish: async () => {
+      tagCopies(out.seqs);
+      tagNeighbours(out);
+      const songs = out.seqs.filter((s) => s.family === "sss");
+      if (songs.length) await setReverb(src, gamePrograms(ctx.files?.() ?? []), songs);
+    },
   }),
 };

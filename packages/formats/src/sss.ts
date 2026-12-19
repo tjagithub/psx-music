@@ -106,7 +106,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
 }
 
 const MAX_EVENTS = 400000;
-/** Ape Escape's sound setup: Studio Large at depth 10 (register 0x0a00). */
+/** Used when the scan finds no setup in the game's code: Ape Escape's Studio Large at depth 10. */
 const GAME_REVERB = {type: 4, depth: 0x0a00};
 
 /**

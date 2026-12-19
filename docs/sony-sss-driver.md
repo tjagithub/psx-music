@@ -16,6 +16,11 @@ The addresses are for the USA executable (the text loads at 0x80010000). The dri
 | 0x14   | u32 velocity table offset: 2 zero bytes, then 0..127 (linear)                                     |
 | 0x18   | u32 LFO table offset: u16 highest wave (7, so 8 waves), u16 offsets from the table, 64-byte waves with a 0x80 centre |
 
+Where the sample body is depends on the game. Ape Escape lists it in the archive's block directory, or in a sibling file (minigames). Alundra 2 (TGS '99 Aki demo) puts it after the header, padded to 4 bytes: either bare, or behind a u32 copy of the body size.
+Its sound-effect banks have 0xffffffff as the program table offset; we do not read them.
+
+Alundra 2's PACK0.PAK has a directory of file offsets, with song, bank header and samples as consecutive entries. A header's entry can be padded, so the samples start at the next offset, not where the header ends.
+
 Program table: u16 highest program, then u16 offsets from the table (0xffff = none).
 
 Program (8 bytes, then 16-byte tones):
@@ -70,7 +75,7 @@ Loops use NRPN: CC99 = 20 with CC6 = loop count, then CC99 = 30 for the loop end
   - 16 reverb depth
   - 17 feedback
   - 18/19 delay
-- **Reverb:** SetReverbMode (0x800a2030) reads 33 halfwords per mode from 0x800b41d0. The table matches the psx-spx presets. SetReverbDepth (0x800a20f4) writes v << 8 to 0x1d84/0x1d86. The game sets mode 4 (Studio Large) at depth 10 (0x0a00) at 0x800860e4 and 0x80086d38.
+- **Reverb:** SetReverbMode (0x800a2030) reads 33 halfwords per mode from 0x800b41d0. The table matches the psx-spx presets. SetReverbDepth (0x800a20f4) writes v << 8 to 0x1d84/0x1d86. The game sets mode 4 (Studio Large) at depth 10 (0x0a00) at 0x800860e4 and 0x80086d38. Alundra 2 (ALUN2/AL2.EXE, TGS '99 Aki) makes the same two calls with depth 48 (0x3000); a DuckStation save state confirms those registers. The scanner reads the call pair from the executable closest to the song.
 - **Vibrato** (LFO tick 0x8009ce18, on VBlank at 60 Hz):
   - At note-on, vibrato is on if the tone has flag 0x20 and the channel's CC1 is not 0. Depth = CC1, rate = channel byte 12, phase = 0.
   - Each tick: phase += rate; if phase >= 240, phase = rate >> 1. Then w = wave[phase >> 2].
