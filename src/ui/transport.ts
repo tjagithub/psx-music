@@ -1,10 +1,10 @@
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
-import {fits} from "../library/pairing";
 import {REVERB_PRESETS} from "@psx/spu/presets";
 import {fmtTime, h} from "./dom";
 import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";
 import {pickDir} from "../export/album";
+import {MediaKeys} from "./media-keys";
 
 export interface TransportEvents {
   play(): void;
@@ -12,7 +12,8 @@ export interface TransportEvents {
   prev(): void;
   next(): void;
   seek(sec: number): void;
-  bank(id: number): void;
+  /** Opens the bank board. */
+  banks(): void;
   opts(o: Options): void;
   retime(loops: number, fade: number): void;
   exportWav(): void;
@@ -49,8 +50,13 @@ export class Transport {
     value: 0,
     class: "seek",
   });
-  private bankSel = h("select", {class: "bank-sel"});
+  private bankBtn = h(
+    "button",
+    {class: "btn bank-btn", title: "Choose the sound bank"},
+    "— none —",
+  );
   private dragging = false;
+  private keys: MediaKeys;
   autoNext = h("input", {type: "checkbox", checked: true});
   loops = h("input", {type: "number", min: 1, max: 16, value: 2, class: "num"});
   fade = h("input", {type: "number", min: 0, max: 60, value: 8, class: "num"});
@@ -60,6 +66,7 @@ export class Transport {
   showReverb: (type: number, depth: number) => void = () => {};
 
   constructor(ev: TransportEvents) {
+    this.keys = new MediaKeys(ev);
     const reverb = h(
       "select",
       {},
@@ -89,7 +96,7 @@ export class Transport {
       );
     this.loops.onchange = retime;
     this.fade.onchange = retime;
-    this.bankSel.onchange = () => ev.bank(Number(this.bankSel.value));
+    this.bankBtn.onclick = () => ev.banks();
     this.playBtn.onclick = () => ev.play();
     this.seekEl.oninput = () => {
       this.dragging = true;
@@ -115,7 +122,7 @@ export class Transport {
       h(
         "div",
         {class: "tp-row opts"},
-        field("Bank", this.bankSel),
+        h("div", {class: "field"}, h("span", {}, "Bank"), this.bankBtn),
         field("Loops", this.loops),
         field("Fade s", this.fade),
         field("Reverb", reverb),
@@ -233,7 +240,7 @@ export class Transport {
     return menu;
   }
 
-  setSong(s: SongEntry | null, banks: BankEntry[]): void {
+  setSong(s: SongEntry | null, bank: BankEntry | null): void {
     this.title.textContent = s
       ? s.label + (s.title && s.title !== s.short ? " — " + s.title : "")
       : "Nothing loaded";
@@ -247,23 +254,12 @@ export class Transport {
         ].join(" · ")
       : "";
     this.seekEl.max = String(Math.max(1, s?.timeline.duration ?? 1));
-    const groups = new Map<string, BankEntry[]>();
-    const oneOrigin = new Set(banks.map((b) => b.origin)).size <= 1;
-    for (const b of banks) {
-      if (s && !fits(s, b)) continue;
-      const k = oneOrigin ? b.group || b.origin : b.origin + " › " + (b.group || "");
-      groups.set(k, [...(groups.get(k) ?? []), b]);
-    }
-    const opt = (b: BankEntry) =>
-      h(
-        "option",
-        {value: b.id, selected: s?.bankId === b.id},
-        b.short + (s?.autoId === b.id ? " (auto)" : "") + (b.fit < 0.5 ? " ⚠" : ""),
-      );
-    this.bankSel.replaceChildren(
-      h("option", {value: -1}, "— none —"),
-      ...[...groups].map(([g, list]) => h("optgroup", {label: g}, ...list.map(opt))),
-    );
+    this.bankBtn.disabled = false;
+    this.bankBtn.textContent = bank
+      ? (bank.fit < 0.5 ? "⚠ " : "") + bank.label + (s?.autoId === bank.id ? " (auto)" : "")
+      : "— none —";
+    this.keys.own = false;
+    this.keys.show(this.title.textContent ?? "", s?.origin ?? "");
   }
 
   setTrack(t: TrackEntry): void {
@@ -297,12 +293,16 @@ export class Transport {
             ]
     ).join(" · ");
     this.seekEl.max = String(Math.max(1, t.duration));
-    this.bankSel.replaceChildren(h("option", {value: -1}, "— CD audio —"));
+    this.bankBtn.disabled = true;
+    this.bankBtn.textContent = "— CD audio —";
+    this.keys.own = true;
+    this.keys.show(t.label, t.origin);
   }
 
   update(time: number, duration: number, playing: boolean): void {
     this.playBtn.textContent = playing ? "⏸" : "▶";
     this.timeEl.textContent = fmtTime(time) + " / " + fmtTime(duration);
     if (!this.dragging) this.seekEl.value = String(time);
+    this.keys.update(time, duration, playing);
   }
 }

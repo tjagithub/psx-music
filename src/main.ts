@@ -14,6 +14,7 @@ import {playedKeys} from "./player/song-bank";
 import type {Options, Snapshot} from "./player/types";
 import type {ScanReply} from "./scan/worker";
 import ScanWorker from "./scan/worker.ts?worker";
+import {Banks} from "./ui/banks";
 import {Channels} from "./ui/channels";
 import {download, fmtTime, h} from "./ui/dom";
 import {droppedFiles} from "./ui/files";
@@ -33,6 +34,7 @@ const roll = new PianoRoll();
 const channels = new Channels();
 const voices = new VoiceScopes();
 const inst = new Instruments();
+const board = new Banks();
 const spec = new Spectrogram();
 const opts: Options = {reverbType: 3, reverbDepth: 0x3000, reverbMode: "tone", master: 1};
 let song: SongEntry | null = null;
@@ -41,7 +43,7 @@ let userReverb = {reverbType: 3, reverbDepth: 0x3000};
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-type Tab = "viz" | "inst" | "spec";
+type Tab = "viz" | "inst" | "banks" | "spec";
 let tab: Tab = "viz";
 
 const status = h("span", {class: "status"});
@@ -71,7 +73,8 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   if (at > 0) player.send({t: "seek", sec: at});
   if (autoplay) player.send({t: "play"});
   roll.setTimeline(s.timeline, songKey(s));
-  transport.setSong(s, lib.banks);
+  transport.setSong(s, entry);
+  board.setSong(s, lib.banks, lib.songs);
   channels.used = s.timeline.channels;
   libView.playing = s.id;
   libView.render();
@@ -80,7 +83,7 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
     setStatus(
       s.family === "fft"
         ? "No FFT sample set (WAVESET.WD or the .psflib) is loaded — drop it too"
-        : "No sound bank matched this song — pick one in the Bank menu",
+        : "No sound bank matched this song — pick one on the Banks tab",
     );
   await player.ensure();
 }
@@ -117,12 +120,7 @@ const transport = new Transport({
   prev: () => step(-1),
   next: () => step(1),
   seek: (sec) => seekTo(sec),
-  bank: (id) => {
-    if (!song) return;
-    song.bankId = id;
-    song.manual = true;
-    void loadSong(song, !!snap?.playing, snap?.time ?? 0);
-  },
+  banks: () => setTab("banks"),
   opts: (o) => {
     if (o.master !== undefined) deck.audio.volume = o.master;
     Object.assign(opts, o);
@@ -135,7 +133,7 @@ const transport = new Transport({
     player.send({t: "opts", loops, fadeSec});
     if (song) {
       roll.setTimeline(song.timeline, songKey(song));
-      transport.setSong(song, lib.banks);
+      transport.setSong(song, lib.bank(song.bankId) ?? null);
     }
     libView.render();
   },
@@ -235,6 +233,15 @@ channels.onMute = (mask) => {
   player.send({t: "opts", mute: mask});
 };
 roll.onSeek = (sec) => player.send({t: "seek", sec});
+/** Swaps the playing song's bank and goes on from the same place. */
+function pickBank(id: number, manual: boolean): void {
+  if (!song) return;
+  song.bankId = id;
+  song.manual = manual;
+  void loadSong(song, !!snap?.playing, snap?.time ?? 0);
+}
+board.onPick = (id) => pickBank(id, true);
+board.onAuto = () => song && pickBank(song.autoId, false);
 inst.onBank = (b) => player.send({t: "audition", bank: b?.bank ?? null});
 inst.usageFor = (b) =>
   playedKeys(
@@ -264,6 +271,7 @@ const deck = new CdDeck(worker, {
     player.send({t: "stop"});
     song = null;
     inst.setSong(null);
+    board.setSong(null, lib.banks, lib.songs);
     showRoll(false);
     transport.setTrack(t);
     libView.playing = t.id;
@@ -293,14 +301,17 @@ const setTab = (t: Tab) => {
   tab = t;
   vizEl.hidden = t !== "viz";
   inst.el.hidden = t !== "inst";
+  board.el.hidden = t !== "banks";
   specEl.hidden = t !== "spec";
   if (t === "spec") void player.ensure();
   for (const b of tabs.children) b.classList.toggle("sel", (b as HTMLElement).dataset.tab === t);
   if (t === "inst") inst.sample.draw();
+  if (t === "banks") board.show();
 };
 for (const [id, label] of [
   ["viz", "Visualizer"],
   ["inst", "Instruments"],
+  ["banks", "Banks"],
   ["spec", "Spectrogram"],
 ] as const) {
   const onclick = () => {
@@ -327,7 +338,7 @@ const header = h(
   album.zipBtn,
   album.jobs.el,
 );
-const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, specEl);
+const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl);
 const drop = h("div", {class: "drop"}, "Drop to scan");
 document.getElementById("app")?.append(header, libView.el, main, drop);
 void loadSerials().then((ok) => ok && libView.render());
@@ -344,6 +355,7 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
     lib.add(m.file, m.kind, m, m.error, m.tags);
     welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
     libView.render();
+    board.setSong(song, lib.banks, lib.songs);
     if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
   } else if (m.t === "done" && --pending <= 0) {
     pending = 0;
@@ -390,7 +402,7 @@ libView.onPick = (p) => {
     const t = lib.track(p.id);
     if (s) void loadSong(s, true);
     if (t) void player.ensure().then(() => deck.load(t, true));
-    if (t && tab === "inst") setTab("viz");
+    if (t && (tab === "inst" || tab === "banks")) setTab("viz");
     return;
   }
   if (p.kind === "bank") inst.setBank(lib.bank(p.id) ?? null);
@@ -457,7 +469,7 @@ function frame(): void {
     channels.update(snap);
     voices.draw(snap);
   } else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
-  else inst.update(snap);
+  else if (tab === "inst") inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
   requestAnimationFrame(frame);
 }
