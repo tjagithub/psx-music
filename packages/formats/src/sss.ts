@@ -20,7 +20,7 @@ import {makeTone, type Program, sampleSpans} from "./vab";
 /**
  * Concise-ignore: undocumented format, the layout notes are the reference. Block: u32 header size,
  * u32 sample body size, u32 0, "SShd", u32 program table offset, u32 velocity table offset, u32 LFO
- * table offset (u16 count, u16 offsets from the table, 64-byte waves). Program table: u16 highest
+ * table offset (u16 highest wave, u16 offsets from the table, 64-byte waves). Program table: u16 highest
  * program, then u16 offsets from the table (0xffff = none). Program: tones-1 (bit 7: layered),
  * volume, pan, 0, 12, 3 more bytes. Tone: min, max, root, s8 fine (1/16 semitone), u16 sample/8,
  * ADSR1, ADSR2, 0, vol, pan, bend range, LFO waveform, flags (0x80 reverb, 0x20 vibrato).
@@ -88,7 +88,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
   const lfo: Uint8Array[] = [];
   const wt = u32(d, o + 0x18);
   if (wt >= 0x20 && wt + 2 <= hdr && u16(d, o + wt) <= 16) {
-    for (let k = 0; k < u16(d, o + wt); k++) {
+    for (let k = 0; k <= u16(d, o + wt); k++) {
       const w = o + wt + u16(d, o + wt + 2 + 2 * k);
       lfo.push(w + 64 <= o + hdr ? d.slice(w, w + 64) : new Uint8Array(64).fill(0x80));
     }

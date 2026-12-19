@@ -66,7 +66,7 @@ function withLfo(d: Uint8Array): Uint8Array {
   b.set(d);
   le(b, 0, b.length);
   le(b, 0x18, d.length);
-  le(b, d.length, 2, 2);
+  le(b, d.length, 1, 2); // highest wave index
   le(b, d.length + 2, 16, 2);
   le(b, d.length + 4, 80, 2);
   for (let i = 0; i < 64; i++) {

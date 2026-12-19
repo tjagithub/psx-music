@@ -14,7 +14,7 @@ The addresses are for the USA executable (the text loads at 0x80010000). The dri
 | 0x0c   | "SShd"                                                                                            |
 | 0x10   | u32 program table offset                                                                          |
 | 0x14   | u32 velocity table offset: 2 zero bytes, then 0..127 (linear)                                     |
-| 0x18   | u32 LFO table offset: u16 count (7), u16 offsets from the table, 64-byte waves with a 0x80 centre |
+| 0x18   | u32 LFO table offset: u16 highest wave (7, so 8 waves), u16 offsets from the table, 64-byte waves with a 0x80 centre |
 
 Program table: u16 highest program, then u16 offsets from the table (0xffff = none).
 
