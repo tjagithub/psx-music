@@ -1,6 +1,7 @@
-# Metal Gear Solid stream audio (PAL)
+# Metal Gear Solid audio (PAL)
 
-Worked out from the PAL discs (`SLES_013.70` on disc 1) with the scripts in `scripts/re/mgs`. The game code was not read.
+Worked out from the PAL discs (`SLES_013.70` on disc 1) with the scripts in `scripts/re/mgs`. The stream formats were read from the data alone; the music formats also use the
+[mgs_reversing](https://github.com/FoxdieTeam/mgs_reversing) decompilation (`module/sound`) and psx-spx.
 
 ## Movies: `MGS/ZMOVIE.STR`
 
@@ -55,6 +56,21 @@ Every clip is listed, however short. `VOX.DAT` folds by frequency (named from th
 Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
 Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
 
+## Music data: `MGS/STAGE.DIR`
+
+A per-stage archive. A u32 gives the size of the folder list; each entry is [name, 8 bytes][sector u32]. A folder is [u16][sectors u16], then [id u16][family][type][size u32] entries up to family 0.
+Data follows the table sector, each file padded to a sector. Family `c` files are packed together: their entries hold offsets, and the `c` 0xFF entry their total size.
+Disc 1 has 94 folders and, without repeats, 50 wave banks (`sw`), 32 sequence files (`sm`) and 35 effect files (`se`).
+
+### Wave banks (`.sw`)
+
+[first instrument x16, u32 BE][table size u32 BE][8 zeros], then 16-byte instruments, then [SPU load address u32 BE][body size u32 BE][8 zeros] and the SPU-ADPCM body.
+The common bank loads at instrument 0, stage banks at 128 or 192. An instrument is the driver's `WAVE_W`: SPU address (u32 LE), root note, fine tune, attack mode and rate, decay, sustain mode, rate and level, release mode and rate, pan, volume cut.
+The stored rates are the SPU rates inverted. Note n plays at `freq_tbl[n + root]` (fine tune in 1/256 notes), so a sample plays at 44100 Hz at note 47.21 - root.
+
+The scan lists each bank once, named after the first folder that has it (`packages/scan/src/finders/mgs.ts`).
+
 ## Not done
 
+- Songs (`.sm`) and sound effects (`.se`) are not decoded, so the banks have no song to play.
 - The NTSC releases were not checked.
