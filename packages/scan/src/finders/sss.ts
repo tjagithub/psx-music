@@ -183,6 +183,8 @@ export const sss: Finder = {
     finish: async () => {
       tagCopies(out.seqs);
       tagNeighbours(out);
+      // again: an identical song may only now have a tag to share
+      tagCopies(out.seqs);
       const songs = out.seqs.filter((s) => s.family === "sss");
       if (songs.length) await setReverb(src, gamePrograms(ctx.files?.() ?? []), songs);
     },

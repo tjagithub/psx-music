@@ -27,11 +27,14 @@ test("a pack's directory gives each bank its samples, and each song the bank aft
   const at = 0x200 + ((song.length + 3) & ~3);
   // The bank's entry is padded, so the samples start later than the header ends.
   const data = at + 0x100;
-  const d = new Uint8Array(data + body.length);
-  [0x200, at, data, d.length].forEach((v, i) => le(d, 0x100 + 4 * i, v));
+  // A second copy of the song with no bank after it takes the first one's.
+  const copy = data + body.length + 0x40;
+  const d = new Uint8Array(copy + song.length);
+  [0x200, at, data, data + body.length].forEach((v, i) => le(d, 0x100 + 4 * i, v));
   d.set(song, 0x200);
   d.set(bank, at);
   d.set(body, data);
+  d.set(song, copy);
   const file = "GAME/DATA/PACK0.PAK";
   const ctx = {
     origin: "disc",
@@ -43,10 +46,11 @@ test("a pack's directory gives each bank its samples, and each song the bank aft
   const run = sss.start(src as never, ctx as unknown as ScanCtx, out);
   await run.hit(0x200 + 12, "SSsq");
   await run.hit(at + 12, "SShd");
+  await run.hit(copy + 12, "SSsq");
   await run.finish?.();
   expect(out.banks[0].vb).toEqual(body);
   expect(out.banks[0].tag).toBeDefined();
-  expect(out.seqs[0].tag).toBe(out.banks[0].tag);
+  expect(out.seqs.map((s) => s.tag)).toEqual([out.banks[0].tag, out.banks[0].tag]);
 });
 
 test("songs take the reverb their game's executable sets", async () => {
