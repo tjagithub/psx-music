@@ -93,6 +93,21 @@ describe("AKAO", () => {
     expect([d?.center, d?.vol, d?.pan, d?.vag]).toEqual([72 + 24 - 60, 100, 20, t.vag]);
   });
 
+  test("sample set: copies of the last articulation only fill the table", () => {
+    const one = setBytes();
+    const entry = one.subarray(0x40, 0x80);
+    const d = Uint8Array.from([
+      ...one.subarray(0, 0x80),
+      ...entry,
+      ...entry,
+      ...one.subarray(0x80),
+    ]);
+    d[0x1c] = 35;
+    expect(parseAkaoSet(d, 0)?.arts.map(Boolean)).toEqual([true]);
+    d[0x80 + 0x11] = 0x20;
+    expect(parseAkaoSet(d, 0)?.arts.map(Boolean)).toEqual([true, true, true]);
+  });
+
   test("programs a song uses: song instruments count as the programs their regions copy", () => {
     const kit = {
       384: [
@@ -120,6 +135,46 @@ describe("AKAO", () => {
       align([{top: 43}, {top: 40}, {top: 38}], [{top: 43}, {top: 44}, {top: 40}, {top: 38}]),
     ).toEqual([0, 2, 3]);
     expect(align([{top: 40}, {top: 43}], [{top: 43}, {top: 40}])).toEqual([1, 0]);
+  });
+
+  test("an older build with another song's number goes with the song it matches", async () => {
+    const song = (id: number, year: number, track: number[]) => {
+      const d = seqBytes(track);
+      d[4] = id;
+      d[10] = year;
+      return d;
+    };
+    /** A set whose n articulations each have a sample of their own. */
+    const set = (n: number) => {
+      const one = setBytes();
+      const arts = Array.from({length: n}, (_, i) => {
+        const e = one.slice(0x40, 0x80);
+        e[0] = e[4] = i * 0x10;
+        return [...e];
+      });
+      const d = Uint8Array.from([...one.subarray(0, 0x40), ...arts.flat(), ...one.subarray(0x80)]);
+      d[0x1c] = 32 + n;
+      return d;
+    };
+    const plain = [0xfc, 0x00, 0x00, 0x60, 0xa1, 32, 0x03, 0x92, 0xa0];
+    const blocks = [
+      set(1),
+      set(3),
+      song(7, 0x97, TRACK),
+      song(7, 0x98, plain),
+      song(7, 0x98, plain),
+      song(8, 0x99, TRACK),
+    ];
+    const disc = new Uint8Array(blocks.length * 0x800);
+    for (let i = 0; i < blocks.length; i++) disc.set(blocks[i], i * 0x800);
+    const f = new File([disc], "PE.IMG");
+    const r = await scanFile(f, [f], () => {});
+    expect(r.seqs.map((s) => [s.part?.name, s.tag])).toEqual([
+      ["Song 8 (1997-02-24 build)", 1],
+      ["Song 7", 0],
+      ["Song 7", 0],
+      ["Song 8", 1],
+    ]);
   });
 
   test("a disc file with a set and a song plays the song from that set", async () => {

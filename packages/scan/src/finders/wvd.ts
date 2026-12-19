@@ -4,9 +4,8 @@ import {hex, u32} from "@psx/disc/bytes";
 import type {ScanCtx, ScanResult} from "../types";
 import {vbFit} from "@psx/formats/vab";
 import type {Source} from "../sources";
-import {type Finder, found} from "../finder";
+import {type DiscFile, type Finder, found, gamePrograms} from "../finder";
 
-type DiscFile = {path: string; offset: number; size: number};
 export interface AreaReverb {
   modes: number[];
   /** Depth bytes of each area, one for each sub-area. */
@@ -141,8 +140,7 @@ async function finish(src: Source, ctx: ScanCtx, out: ScanResult): Promise<void>
   const files = ctx.files?.() ?? [];
   if (!files.some((f) => isWvd(f.path))) return;
   await readBodies(src, files, out);
-  for (const f of files) {
-    if (!/\.EXE(;1)?$|S[A-Z]{3}_\d{3}\.\d{2}/i.test(f.path) || f.size > 1 << 21) continue;
+  for (const f of gamePrograms(files)) {
     // optilint-disable-next-line await-in-loop -- stops at the first program that has the table
     const exe = await src.read(f.offset, f.size);
     const pairs = songBanks(exe, files);

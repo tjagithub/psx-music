@@ -1,6 +1,12 @@
 import type {Source} from "./sources";
 import type {Found, Place, ScanCtx, ScanResult} from "./types";
 
+export type DiscFile = {path: string; offset: number; size: number};
+
+/** The files of a disc that can be game programs (the boot program and overlays). */
+export const gamePrograms = (files: DiscFile[]): DiscFile[] =>
+  files.filter((f) => /\.EXE(;1)?$|S[A-Z]{3}_\d{3}\.\d{2}/i.test(f.path) && f.size <= 1 << 21);
+
 /** One scan's use of a finder: it gets each sweep hit in disc order, then may finish. */
 export interface FinderRun {
   hit(off: number, sig: string): Promise<void>;

@@ -60,6 +60,18 @@ A4 `len key` (FF7 handler 0x8003252c, Parasite Eve 0x8008fc28) stores a length (
 - The glide is linear in pitch-register units. It ends at the target and holds there until the next note.
 - FF7 disc 1 has it in 14 songs (keys −24 to +65, lengths 2–256); Parasite Eve disc 1 in 2. ASERI2.SND Song 71 bends four held notes down 2 semitones at 1:15.
 
+## Songs and sample sets (Parasite Eve)
+
+A song does not name its sample set, but its room does. Both discs hold the same `PE.IMG`: a shared set (articulations from 0) and 56 music sets (from 32).
+
+- A room starts on a sector. The u32 at +4 points to its sound header, whose u32 at +0x30 is the song list: offset from the room start (low 22 bits) and count (top 10).
+- A list entry has 12 bytes: size and flags (low 24 bits are the song's size), offset of the song from the room start (low 24 bits), u16 set slot, u16 song number (the game's own, not the id in the AKAO header).
+- The slots' starts are a u16 table at 0x80093180 in `SLUS_006.62`, in sectors after the shared set at sector 0x8B0 (the u32 just before it). Slot 0 is the shared set, slots 8–48 are Banks 1–41 and 55–69 are Banks 42–56. An empty slot starts where the next one does. The loader is 0x8006CDA4.
+- All 528 songs in rooms have an entry, and a song has the same slot in every room. 49 of the 51 songs use exactly the articulations their set has; the other two use fewer.
+- No room uses Banks 2, 44, 48, 50 and 56. One more song sits outside the rooms: a 1997-12-25 build with id 5. It is an early Song 35 (same phrases, same drum kit), so it gets Song 35's set and shows as "Song 35 (1997-12-25 build)".
+- The articulations after a set's last one are copies of it, so the parser drops them.
+- Banks 15 and 20 hold the same sample bytes, but their articulations differ (root pitches and loops), so they are two banks.
+
 ## Not checked
 
 - Version 2's LFO tick: its handlers match FF7's, so the player assumes the same step maths.

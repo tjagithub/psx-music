@@ -21,7 +21,7 @@ export interface AkaoSet {
   first: number;
   arts: (AkaoArt | null)[];
   samples: Uint8Array;
-  /** Last articulation with a sample of its own (the rest of the table repeats it). */
+  /** Last articulation with a sample of its own. */
   top: number;
 }
 
@@ -58,6 +58,17 @@ function parseArt(d: Uint8Array, e: number, dest: number, size: number): AkaoArt
   };
 }
 
+/** Entries in use: the rest of a table is filled with copies of its last one. */
+function usedArts(d: Uint8Array, at: number, n: number): number {
+  const copy = (i: number): boolean => {
+    const e = at + i * 0x40;
+    for (let k = 0; k < 0x40; k++) if (d[e + k] !== d[e + k - 0x40]) return false;
+    return true;
+  };
+  while (n > 1 && copy(n - 1)) n--;
+  return n;
+}
+
 function artTable(
   d: Uint8Array,
   at: number,
@@ -69,7 +80,8 @@ function artTable(
   const arts: (AkaoArt | null)[] = [];
   let top = -1;
   const seen = new Set<number>();
-  for (let i = 0; i < n; i++) {
+  const used = usedArts(d, at, n);
+  for (let i = 0; i < used; i++) {
     const a = parseArt(d, at + i * 0x40, dest, size);
     arts.push(a);
     if (!a) continue;

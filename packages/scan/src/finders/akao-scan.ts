@@ -3,6 +3,7 @@ import {type AkaoSet, akaoBank, parseAkaoSet} from "@psx/formats/akao-set";
 import {u16, u32} from "@psx/disc/bytes";
 import {NOTE_ON, PROGRAM, type Sequence} from "@psx/formats/seq";
 import type {FoundSeq, Place, ScanCtx, ScanResult} from "../types";
+import type {RoomSong} from "./akao-rooms";
 import type {Source} from "../sources";
 
 interface SetHit {
@@ -14,6 +15,7 @@ interface SetHit {
 interface SongHit {
   found: FoundSeq;
   id: number;
+  size: number;
   stamp: string;
   top: number;
   v1: boolean;
@@ -83,6 +85,7 @@ export function addAkaoSong(
   pend(out).songs.push({
     found,
     id: song.id,
+    size: u16(d, o + 6) + 0x10,
     stamp,
     top: [...song.arts].reduce((m, a) => Math.max(m, a), -1),
     v1: song.version === 1,
@@ -110,29 +113,50 @@ function byId(songs: SongHit[]): {copies: SongHit[]; stamp: string; top: number}
     for (const c of copies) n.set(c.stamp, (n.get(c.stamp) ?? 0) + 1);
     let stamp = copies[0].stamp;
     for (const [s, c] of n) if (c > (n.get(stamp) ?? 0)) stamp = s;
-    return {copies, stamp, top: copies.reduce((m, c) => Math.max(m, c.top), -1)};
+    const main = copies.filter((c) => c.stamp === stamp);
+    return {copies, stamp, top: main.reduce((m, c) => Math.max(m, c.top), -1)};
   });
   return out.sort((a, b) => a.stamp.localeCompare(b.stamp));
 }
+
+const buildName = (id: number, stamp: string): string =>
+  `Song ${id} (19${stamp.slice(0, 2)}-${stamp.slice(2, 4)}-${stamp.slice(4, 6)} build)`;
 
 function label(ids: ReturnType<typeof byId>, pick: number[]): void {
   for (let i = 0; i < ids.length; i++) {
     for (const c of ids[i].copies) {
       if (pick[i] >= 0) c.found.tag = pick[i];
-      const name =
-        `Song ${c.id}`
-        + (c.stamp === ids[i].stamp
-          ? ""
-          : ` (19${c.stamp.slice(0, 2)}-${c.stamp.slice(2, 4)}-${c.stamp.slice(4, 6)} build)`);
+      const name = c.stamp === ids[i].stamp ? `Song ${c.id}` : buildName(c.id, c.stamp);
       c.found.part = {set: name, name};
     }
   }
 }
 
 /**
- * Nothing on disc links songs to sets, but both come from one sorted file list: build order matches
- * disc order.
+ * An older build can have a number another song has now: it takes the name and set of the song it
+ * matches.
  */
+function renumbered(ids: ReturnType<typeof byId>, pick: number[]): void {
+  // Builds differ in the volumes of their drum kits, but not in the samples and keys.
+  const kit = (s: SongHit): string =>
+    Object.entries(s.found.seq.instruments ?? {})
+      .flatMap(([i, rs]) => rs.map((r) => [i, r.prog, r.min, r.max, r.key].join()))
+      .join(" ");
+  const kits = ids.map((g) => kit(g.copies.find((c) => c.stamp === g.stamp) ?? g.copies[0]));
+  for (let i = 0; i < ids.length; i++) {
+    for (const c of ids[i].copies) {
+      const own = kit(c);
+      if (c.stamp === ids[i].stamp || !own || own === kits[i]) continue;
+      const k = kits.indexOf(own);
+      if (k < 0) continue;
+      const name = buildName(ids[k].copies[0].id, c.stamp);
+      c.found.part = {set: name, name};
+      if (pick[k] >= 0) c.found.tag = pick[k];
+    }
+  }
+}
+
+/** The guess for a source without the game's own pairing: build order mostly matches disc order. */
 export function align(songs: {top: number}[], sets: {top: number}[]): number[] {
   const score = (s: number, k: number): number => {
     const d = sets[k].top - songs[s].top;
@@ -165,19 +189,40 @@ export function align(songs: {top: number}[], sets: {top: number}[]): number[] {
   return pick;
 }
 
-/**
- * Builds a bank per music set (on top of the shared set at articulation 0) and tags each song with
- * its set.
- */
-export function finishAkao(out: ScanResult): void {
+const musicSets = (p: Pending): SetHit[] =>
+  p.sets.filter((h) => h.set.first > 0 && h.set.first < MUSIC_FIRST);
+
+/** The set a music set plays on top of: the last one at articulation 0 before it. */
+function sharedSet(p: Pending, music: SetHit): SetHit | undefined {
+  const all = p.sets.filter((g) => g.set.first === 0);
+  return all.filter((g) => g.off < music.off).at(-1) ?? all[0];
+}
+
+/** What the game's own pairing needs: the sectors of the sets in their file, and the songs. */
+export function musicSongs(
+  out: ScanResult,
+): {shared: number; sets: number[]; songs: RoomSong[]} | undefined {
+  const p = pending.get(out);
+  const music = p ? musicSets(p) : [];
+  const shared = p && music.length ? sharedSet(p, music[0]) : undefined;
+  if (!p || !shared) return undefined;
+  const sector = (h: SetHit): number => h.place.inner / 2048;
+  const songs = p.songs
+    .filter((s) => !s.v1)
+    .map(({id, size, found}) => ({id, size, offset: found.offset, inner: found.inner}));
+  return {shared: sector(shared), sets: music.map(sector), songs};
+}
+
+/** Builds a bank per music set, on top of the shared set at articulation 0. */
+// Each song gets the set the game gives it (`game`: song id → set), else the best guess.
+export function finishAkao(out: ScanResult, game = new Map<number, number>()): void {
   const p = pending.get(out);
   if (!p) return;
   pending.delete(out);
-  const music = p.sets.filter((h) => h.set.first > 0 && h.set.first < MUSIC_FIRST);
-  const shared = p.sets.filter((g) => g.set.first === 0);
+  const music = musicSets(p);
   for (let k = 0; k < music.length; k++) {
     const h = music[k];
-    const base = shared.filter((g) => g.off < h.off).at(-1) ?? shared[0];
+    const base = sharedSet(p, h);
     const b = akaoBank(base ? [base.set, h.set] : [h.set]);
     out.banks.push({
       ...at(h.place, h.origin, h.off),
@@ -201,13 +246,13 @@ export function finishAkao(out: ScanResult): void {
     });
   }
   const v2 = byId(p.songs.filter((s) => !s.v1));
-  label(
+  const guess = align(
     v2,
-    align(
-      v2,
-      music.map((h) => h.set),
-    ),
+    music.map((h) => h.set),
   );
+  const pick = v2.map((s, i) => game.get(s.copies[0].id) ?? guess[i]);
+  label(v2, pick);
+  renumbered(v2, pick);
   const v1 = byId(p.songs.filter((s) => s.v1));
   const base = p.globals.findIndex((g) => g.set.first === 0);
   const over = p.globals.findIndex((g) => g.set.first > 0);
