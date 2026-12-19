@@ -3,7 +3,6 @@ import {fmtBytes, fmtTime, h} from "./dom";
 import {type SerialInfo, serialInfo} from "../library/serials";
 import {
   buildTree,
-  commonBank,
   type DirNode,
   type DiscNode,
   type FileNode,
@@ -204,7 +203,7 @@ export class LibraryView {
               key + k,
               "sec",
               [title, count(all.length)],
-              () => this.fileRows(key + k, files, -1),
+              () => this.fileRows(key + k, files),
               this.opens(all),
             ),
           ]
@@ -227,7 +226,7 @@ export class LibraryView {
             ),
           ]
         : []),
-      ...this.fileRows(key + "/", d.root.files, d.root.common),
+      ...this.fileRows(key + "/", d.root.files),
       ...d.dirs.map((x) => this.dir(key, x)),
       ...sec("/banks", "Sound banks", d.banks),
       ...sec("/vags", "Samples", d.vags),
@@ -247,31 +246,26 @@ export class LibraryView {
     const sum = [x.songs && plural(x.songs, "song"), x.streams && x.streams + " XA"]
       .filter(Boolean)
       .join(" · ");
-    const common = this.lib.bank(x.common);
     const k = key + "/" + x.name;
     return this.fold(
       k,
       "dir",
       [x.name, h("span", {class: "lib-sum"}, sum)],
-      () => this.fileRows(k, x.files, x.common),
+      () => this.fileRows(k, x.files),
       this.opens(all),
-      common ? "Most songs here use " + common.label : "",
     );
   }
 
-  /**
-   * A file with one item is a row named after the file; a file with several is a fold, measured
-   * against its own usual bank.
-   */
-  private fileRows(key: string, files: FileNode[], common: number): HTMLElement[] {
+  /** A file with one item is a row named after the file; a file with several is a fold. */
+  private fileRows(key: string, files: FileNode[]): HTMLElement[] {
     return files.map((f) =>
       f.leaves.length === 1
-        ? this.leaf(f.leaves[0], common, undefined, !!f.path)
+        ? this.leaf(f.leaves[0], undefined, !!f.path)
         : this.fold(
             key + "/" + f.path,
             "file",
             [f.title, count(f.leaves.length)],
-            () => this.rows(key + "/" + f.path, f.leaves, commonBank(f.leaves, common)),
+            () => this.rows(key + "/" + f.path, f.leaves),
             this.opens(f.leaves),
             f.path,
           ),
@@ -282,7 +276,7 @@ export class LibraryView {
    * Rows of one file. A set nests under its first entry when that entry is the set's song, else in
    * a closed fold.
    */
-  private rows(key: string, list: Leaf[], common: number): HTMLElement[] {
+  private rows(key: string, list: Leaf[]): HTMLElement[] {
     const part = (l: Leaf) => (l.kind === "song" || l.kind === "track" ? l.e.part : undefined);
     const out: HTMLElement[] = [];
     for (let i = 0; i < list.length;) {
@@ -291,11 +285,11 @@ export class LibraryView {
       while (p && j < list.length && part(list[j])?.set === p.set) j++;
       const set = list.slice(i, j);
       const head = list[i].e as SongEntry;
-      if (!p || set.length === 1) out.push(this.leaf(list[i], common));
+      if (!p || set.length === 1) out.push(this.leaf(list[i]));
       else if (p.name === p.set)
         out.push(
-          this.leaf(list[i], common),
-          h("div", {class: "lib-parts"}, ...set.slice(1).map((x) => this.leaf(x, common, head))),
+          this.leaf(list[i]),
+          h("div", {class: "lib-parts"}, ...set.slice(1).map((x) => this.leaf(x, head))),
         );
       else
         out.push(
@@ -305,8 +299,8 @@ export class LibraryView {
             [p.set, count(set.length)],
             () =>
               set.some((x) => x.kind === "track" && x.e.part?.call)
-                ? this.calls(key + "/" + p.set, set, common)
-                : set.map((x) => this.leaf(x, common, x.e as SongEntry)),
+                ? this.calls(key + "/" + p.set, set)
+                : set.map((x) => this.leaf(x, x.e as SongEntry)),
             this.holds(set),
           ),
         );
@@ -316,7 +310,7 @@ export class LibraryView {
   }
 
   /** Clips of one codec frequency, folded per call (runs of the same call). */
-  private calls(key: string, list: Leaf[], common: number): HTMLElement[] {
+  private calls(key: string, list: Leaf[]): HTMLElement[] {
     const call = (l: Leaf) => (l.kind === "track" ? l.e.part?.call : undefined);
     const out: HTMLElement[] = [];
     for (let i = 0; i < list.length;) {
@@ -330,10 +324,10 @@ export class LibraryView {
               key + "/" + c,
               "set",
               [c, count(run.length)],
-              () => run.map((x) => this.leaf(x, common)),
+              () => run.map((x) => this.leaf(x)),
               this.holds(run),
             )
-          : this.leaf(list[i], common),
+          : this.leaf(list[i]),
       );
       i = j;
     }
@@ -341,8 +335,8 @@ export class LibraryView {
   }
 
   /** Label: name the row after its file too (it stands alone in a folder). */
-  private leaf(l: Leaf, common: number, under?: SongEntry, label = false): HTMLElement {
-    if (l.kind === "song") return this.songRow(l.e, common, under, label);
+  private leaf(l: Leaf, under?: SongEntry, label = false): HTMLElement {
+    if (l.kind === "song") return this.songRow(l.e, under, label);
     if (l.kind === "track") return this.trackRow(l.e, label);
     if (l.kind === "bank") return this.bankRow(l.e, label);
     return this.item(
@@ -353,10 +347,9 @@ export class LibraryView {
     );
   }
 
-  /** The bank shows under a song only when it is not the one most songs of its folder use. */
+  /** The bank shows under a song only when there is none or you chose it; the tooltip names it. */
   private songRow(
     s: SongEntry,
-    common: number,
     under: SongEntry | undefined,
     label: boolean,
   ): HTMLElement {
@@ -372,10 +365,7 @@ export class LibraryView {
     ]
       .filter(Boolean)
       .join("\n");
-    const same =
-      (under && under !== s && under.bankId === s.bankId)
-      || (!s.manual && b && s.bankId === common);
-    const sub = same
+    const sub = b && !s.manual
       ? undefined
       : h(
           "span",

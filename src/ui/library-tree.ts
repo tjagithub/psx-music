@@ -30,8 +30,6 @@ export interface DirNode {
   files: FileNode[];
   songs: number;
   streams: number;
-  /** The bank most of its songs use (-1: none shared by two), so rows only name the others. */
-  common: number;
 }
 export interface DiscNode {
   name: string;
@@ -52,7 +50,7 @@ export interface TreeOpts {
 
 const OUTSIDE = "Outside the file system";
 const topDir = (p: string): string => (p.includes("/") ? p.slice(0, p.indexOf("/")) : "");
-const newDir = (name: string): DirNode => ({name, files: [], songs: 0, streams: 0, common: -1});
+const newDir = (name: string): DirNode => ({name, files: [], songs: 0, streams: 0});
 
 /**
  * The heading a source's items go under: its disc, its PSF game, or one heading for all loose
@@ -61,17 +59,6 @@ const newDir = (name: string): DirNode => ({name, files: [], songs: 0, streams: 
 export function shelfOf(s: SourceEntry): string {
   if (s.kind.startsWith("PSF")) return s.tags?.game || "PSF rips";
   return /(^| )file$/.test(s.kind) ? "Loose files" : s.name;
-}
-
-/** The bank most of these songs use, if at least two share it, else `fallback`. */
-export function commonBank(leaves: Leaf[], fallback = -1): number {
-  const n = new Map<number, number>();
-  for (const l of leaves)
-    if (l.kind === "song" && l.e.bankId >= 0) n.set(l.e.bankId, (n.get(l.e.bankId) ?? 0) + 1);
-  let best = fallback;
-  let most = 1;
-  for (const [id, c] of n) if (c > most) [best, most] = [id, c];
-  return best;
 }
 
 export const leafCount = (d: DiscNode): number =>
@@ -145,8 +132,6 @@ export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; sh
   };
   for (const b of lib.banks) if (o.match(b)) side("banks", b, {kind: "bank", e: b});
   for (const v of lib.vags) if (o.match(v)) side("vags", v, {kind: "vag", e: v});
-  for (const d of discs.values())
-    for (const x of [d.root, ...d.dirs]) x.common = commonBank(x.files.flatMap((f) => f.leaves));
   const keep = (d: DiscNode) => leafCount(d) > 0 || (!o.filtering && d.sources.length > 0);
   return {discs: [...discs.values()].filter(keep), short};
 }

@@ -108,22 +108,6 @@ describe("sidebar tree", () => {
     ]);
   });
 
-  test("a bank only counts as the folder default when two songs share it", () => {
-    const {discs} = buildTree(
-      lib({
-        sources: [src("a.bin")],
-        songs: [
-          song("a.bin", "X/1", 60, 7),
-          song("a.bin", "X/2", 60, 7),
-          song("a.bin", "X/3", 60, 8),
-          song("a.bin", "Y/1", 60, 9),
-        ],
-      }),
-      all,
-    );
-    expect(discs[0].dirs.map((x) => x.common)).toEqual([7, -1]);
-  });
-
   test("a filter leaves out discs where nothing matches", () => {
     const l = lib({sources: [src("a.bin"), src("b.bin")], songs: [song("a.bin", "X/1")]});
     expect(buildTree(l, all).discs.length).toBe(2);
