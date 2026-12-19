@@ -413,6 +413,14 @@ main {
 .pad small {
   font-size: 10px;
 }
+/* How many banks the pad stands in for. */
+.pad i {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 9px;
+  font-style: normal;
+}
 /* The share of the song's notes the bank plays. */
 .pad::after {
   content: "";

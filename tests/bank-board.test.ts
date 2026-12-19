@@ -2,8 +2,20 @@ import {describe, expect, test} from "bun:test";
 import {bankSongs, noteShare, padSections, songNotes} from "../src/library/bank-board";
 import type {BankEntry, SongEntry} from "../src/library/library";
 
+let ids = 0;
 const bank = (file: string, short: string, p: Partial<BankEntry> = {}) =>
-  ({origin: "a.bin", file, short, label: file + " · " + short, name: file, ...p}) as BankEntry;
+  ({
+    id: ++ids,
+    origin: "a.bin",
+    file,
+    short,
+    label: file + " · " + short,
+    name: file,
+    programs: [],
+    vagOffsets: [],
+    vagSizes: [],
+    ...p,
+  }) as BankEntry;
 const song = (notes: [prog: number, note: number][], instruments?: object) =>
   ({
     timeline: {notes: notes.map(([prog, note]) => ({prog, note}))},

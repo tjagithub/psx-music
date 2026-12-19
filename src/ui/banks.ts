@@ -11,6 +11,7 @@ export class Banks {
   private filter = h("input", {type: "search", placeholder: "Filter banks…"});
   private board = h("div", {class: "pad-board"});
   private pads = new Map<number, HTMLElement>();
+  private holds = new Map<number, BankEntry[]>();
   private song: SongEntry | null = null;
   private banks: BankEntry[] = [];
   private songs: SongEntry[] = [];
@@ -52,6 +53,7 @@ export class Banks {
       this.none.classList.remove("on");
       this.built = "";
       this.pads.clear();
+      this.holds.clear();
       this.board.replaceChildren();
       this.note.textContent = "Play a song to choose its bank. CD audio and movies use none.";
       return;
@@ -62,6 +64,7 @@ export class Banks {
     if (key !== this.built || !ids.length) {
       this.built = key;
       this.pads.clear();
+      this.holds.clear();
       this.board.replaceChildren(
         ...sections.flatMap((x) => [
           x.title && h("h3", {}, x.title),
@@ -73,7 +76,7 @@ export class Banks {
                 "div",
                 {class: "pad-group"},
                 h("div", {class: "pad-title", title: g.path}, g.title),
-                h("div", {class: "pads"}, ...g.pads.map((p) => this.pad(p.bank, p.name))),
+                h("div", {class: "pads"}, ...g.pads.map((p) => this.pad(p.bank, p.name, p.holds))),
               ),
             ),
           ),
@@ -83,13 +86,15 @@ export class Banks {
     this.mark(s);
   }
 
-  private pad(b: BankEntry, name: string): HTMLElement {
+  private pad(b: BankEntry, name: string, holds: BankEntry[]): HTMLElement {
     const el = h(
       "button",
       {class: name.length > 3 ? "pad named" : "pad", onclick: () => this.onPick(b.id)},
       h("b", {}, name),
       h("small", {}),
+      holds.length > 0 && h("i", {}, "+" + holds.length),
     );
+    this.holds.set(b.id, holds);
     this.pads.set(b.id, el);
     return el;
   }
@@ -103,15 +108,20 @@ export class Banks {
       const el = this.pads.get(b.id);
       if (!el) continue;
       const share = noteShare(notes, b.programs);
-      const songs = users.get(b.id) ?? [];
+      const holds = this.holds.get(b.id) ?? [];
+      const ids = [b.id, ...holds.map((x) => x.id)];
+      const songs = [...new Set(ids.flatMap((id) => users.get(id) ?? []))];
+      const auto = ids.includes(s.autoId);
+      const sel = ids.includes(s.bankId);
       if (share === 1) full++;
       el.classList.toggle("full", share === 1);
-      el.classList.toggle("sel", b.id === s.bankId);
-      el.classList.toggle("auto", b.id === s.autoId);
+      el.classList.toggle("sel", sel);
+      el.classList.toggle("auto", auto);
       el.style.setProperty("--share", String(share));
-      el.setAttribute("aria-pressed", String(b.id === s.bankId));
-      el.title = padTip(b, share, b.id === s.autoId, songs);
-      if (el.lastElementChild) el.lastElementChild.textContent = padNote(b, songs);
+      el.setAttribute("aria-pressed", String(sel));
+      el.title = padTip(b, share, auto, songs, holds);
+      const small = el.querySelector("small");
+      if (small) small.textContent = padNote(b, songs);
     }
     const auto = this.banks.find((b) => b.id === s.autoId);
     this.auto.classList.toggle("on", !s.manual);
@@ -132,7 +142,13 @@ function padNote(b: BankEntry, songs: string[]): string {
   return warn + songs[0] + (songs.length > 1 ? " +" + (songs.length - 1) : "");
 }
 
-function padTip(b: BankEntry, share: number, auto: boolean, songs: string[]): string {
+function padTip(
+  b: BankEntry,
+  share: number,
+  auto: boolean,
+  songs: string[],
+  holds: BankEntry[],
+): string {
   const pct = share > 0.99 ? "over 99" : String(Math.round(share * 100));
   return [
     b.label + (auto ? " (automatic pick)" : ""),
@@ -145,6 +161,7 @@ function padTip(b: BankEntry, share: number, auto: boolean, songs: string[]): st
         + songs.slice(0, 8).join(", ")
         + (songs.length > 8 ? " and " + (songs.length - 8) + " more" : "")
       : "No song picks it automatically",
+    holds.length ? "Stands in for " + holds.map((x) => x.label).join(", ") : "",
     share === 1 ? "Plays every note of the song" : "Plays " + pct + "% of the song's notes",
     b.fit < 0.5 ? "⚠ Its sample data was not found: it will sound wrong" : "",
   ]

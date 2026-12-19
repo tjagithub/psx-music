@@ -1,11 +1,14 @@
 import {bankProgram} from "../player/song-bank";
 import type {BankEntry, SongEntry} from "./library";
+import {foldBanks} from "./bank-fold";
 import {fits} from "./pairing";
 
 export interface Pad {
   bank: BankEntry;
   /** The bank's number in its file, or its archive entry name. */
   name: string;
+  /** Banks this one can stand in for, which get no pad of their own. */
+  holds: BankEntry[];
 }
 /** The banks of one container file. */
 export interface PadGroup {
@@ -45,8 +48,12 @@ export function padSections(
   const oneDisc = new Set(usable.map((b) => b.origin)).size <= 1;
   const sections = new Map<string, PadSection>();
   const groups = new Map<string, PadGroup>();
+  const folded = foldBanks(usable);
+  const matches = (b: BankEntry) =>
+    (b.label + " " + b.name + " " + b.origin).toLowerCase().includes(q);
   for (const b of usable) {
-    if (q && !(b.label + " " + b.name + " " + b.origin).toLowerCase().includes(q)) continue;
+    const holds = folded.get(b.id);
+    if (!holds || (q && ![b, ...holds].some(matches))) continue;
     const dir = dirName(b.file);
     const title = oneDisc ? dir : b.origin + (dir ? " › " + dir : "");
     let s = sections.get(title);
@@ -62,7 +69,7 @@ export function padSections(
       groups.set(key, g);
       s.groups.push(g);
     }
-    g.pads.push({bank: b, name: padName(b)});
+    g.pads.push({bank: b, name: padName(b), holds});
   }
   return [...sections.values()];
 }

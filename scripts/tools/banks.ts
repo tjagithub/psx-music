@@ -1,6 +1,7 @@
 // Reports sound banks on a disc that overlap: same samples, or wholly contained in another bank.
 // Usage: bun scripts/tools/banks.ts IMAGE [--similar 0.8]
 import {scanFile} from "@psx/scan/files";
+import {soundKeys} from "../../src/library/bank-fold";
 import {Library} from "../../src/library/library";
 
 const args = process.argv.slice(2);
@@ -14,24 +15,15 @@ const found = await scanFile(file, [file], () => {});
 const lib = new Library();
 lib.add(file.name, found.kind, found, undefined, found.tags);
 
-const banks = lib.banks.map((b) => {
-  const hashes = b.vagOffsets.map((o, i) =>
-    b.vagSizes[i] > 16 ? Bun.hash(b.vb.subarray(o, o + b.vagSizes[i])).toString(36) : "",
-  );
-  const tones = b.programs.flatMap((p) =>
-    p
-      ? [
-          JSON.stringify([
-            p.index,
-            p.mvol,
-            p.mpan,
-            p.tones.map((t) => ({...t, prog: 0, loop: 0, vag: hashes[t.vag - 1] ?? ""})),
-          ]),
-        ]
-      : [],
-  );
-  return {name: b.label, samples: new Set(hashes.filter(Boolean)), programs: new Set(tones)};
-});
+const banks = lib.banks.map((b) => ({
+  name: b.label,
+  samples: new Set(
+    b.vagOffsets.flatMap((o, i) =>
+      b.vagSizes[i] > 16 ? [Bun.hash(b.vb.subarray(o, o + b.vagSizes[i])).toString(36)] : [],
+    ),
+  ),
+  programs: soundKeys(b),
+}));
 type Info = (typeof banks)[number];
 
 const shared = (a: Set<string>, b: Set<string>): number => [...a].filter((x) => b.has(x)).length;
