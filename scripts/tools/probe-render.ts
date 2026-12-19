@@ -1,6 +1,6 @@
 import type {Sequence} from "@psx/formats/seq";
-import {Engine} from "../src/player/engine";
-import type {Bank} from "../src/player/types";
+import {Engine} from "../../src/player/engine";
+import type {Bank} from "../../src/player/types";
 import {RATE} from "@psx/spu/spu";
 
 /** Plays a song headless and reports how each voice ended. */

@@ -1,14 +1,14 @@
 // Builds public/serials.local.json (gitignored) from api.serialstation.com for each disc under DIRs.
-// Usage: bun scripts/serials.ts DIR... [--refresh]  (known serials are kept unless --refresh)
+// Usage: bun scripts/tools/serials.ts DIR... [--refresh]  (known serials are kept unless --refresh)
 import {discSerial} from "@psx/scan/files";
-import {type SerialInfo, toSerialInfo} from "../src/library/serials";
+import {type SerialInfo, toSerialInfo} from "../../src/library/serials";
 
 const API = "https://api.serialstation.com/v1";
-const OUT = new URL("../public/serials.local.json", import.meta.url).pathname;
+const OUT = new URL("../../public/serials.local.json", import.meta.url).pathname;
 const args = Bun.argv.slice(2);
 const refresh = args.includes("--refresh");
 const dirs = args.filter((a) => !a.startsWith("--"));
-if (!dirs.length) throw new Error("usage: bun scripts/serials.ts DIR... [--refresh]");
+if (!dirs.length) throw new Error("usage: bun scripts/tools/serials.ts DIR... [--refresh]");
 
 const out = Bun.file(OUT);
 const table: Record<string, SerialInfo> = (await out.exists()) ? await out.json() : {};

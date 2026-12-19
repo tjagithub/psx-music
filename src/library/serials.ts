@@ -1,4 +1,4 @@
-// Disc serial → title, type, region, developer: a table the user builds with scripts/serials.ts
+// Disc serial → title, type, region, developer: a table the user builds with scripts/tools/serials.ts
 // (from api.serialstation.com) into public/serials.local.json. It is not part of the repo.
 
 export interface SerialInfo {

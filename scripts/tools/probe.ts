@@ -1,6 +1,6 @@
 // Dev tool: scans files like the app does and prints what it found.
-// Usage: bun scripts/probe.ts FILE... [--render N] (renders song N and prints voice stats)
-import {Library} from "../src/library/library";
+// Usage: bun scripts/tools/probe.ts FILE... [--render N] (renders song N and prints voice stats)
+import {Library} from "../../src/library/library";
 import {scanFile} from "@psx/scan/files";
 
 const args = process.argv.slice(2);

@@ -1,5 +1,5 @@
 // Scans PS1 disc images headless: which music formats each top folder holds, and what nothing claimed.
-// Usage: bun scripts/census.ts DIR|IMAGE... [--json OUT]
+// Usage: bun scripts/tools/census.ts DIR|IMAGE... [--json OUT]
 import {readdir, stat} from "node:fs/promises";
 import {join} from "node:path";
 import {ascii} from "@psx/disc/bytes";

@@ -1,5 +1,5 @@
 // Writes a synthetic demo disc image (demo.bin) with a VAB bank and a looping SEQ, for trying the app.
-import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "../tests/fixtures";
+import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "../../tests/fixtures";
 
 const out = process.argv[2] ?? "demo.bin";
 const square = new Int16Array(28 * 8).map((_, i) => (i % 56 < 28 ? 9000 : -9000));

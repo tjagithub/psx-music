@@ -1,8 +1,8 @@
-// Rebuilds tests/data/tiny.chd with chdman. Usage: bun scripts/make-chd-fixture.ts WORKDIR
-import {CHD_FIXTURE, chdTracks} from "../tests/chd-fixture";
+// Rebuilds tests/data/tiny.chd with chdman. Usage: bun scripts/tools/make-chd-fixture.ts WORKDIR
+import {CHD_FIXTURE, chdTracks} from "../../tests/chd-fixture";
 
 const dir = process.argv[2];
-if (!dir) throw new Error("usage: bun scripts/make-chd-fixture.ts WORKDIR");
+if (!dir) throw new Error("usage: bun scripts/tools/make-chd-fixture.ts WORKDIR");
 const {data, audio} = chdTracks();
 const sectors = data.length / 2352;
 const msf = (f: number) =>

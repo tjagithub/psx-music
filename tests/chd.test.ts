@@ -5,7 +5,7 @@ import {scanFile} from "@psx/scan/files";
 import {openDisc} from "@psx/scan/sources";
 import {CHD_FIXTURE, chdTracks} from "./chd-fixture";
 
-// If chdTracks() changes, rebuild the fixture: bun scripts/make-chd-fixture.ts DIR
+// If chdTracks() changes, rebuild the fixture: bun scripts/tools/make-chd-fixture.ts DIR
 const {data, audio} = chdTracks();
 const blob = () => Bun.file(CHD_FIXTURE);
 

@@ -18,7 +18,7 @@
     "lint:deps": "depcruise src packages tests",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "demo": "bun scripts/make-demo.ts"
+    "demo": "bun scripts/tools/make-demo.ts"
   },
   "dependencies": {
     "@psx/disc": "workspace:*",
