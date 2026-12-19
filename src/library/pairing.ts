@@ -117,6 +117,10 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
   const use = songs.map((s) => noteUsage(s.seq));
   const layout = layoutPicks(songs, banks, use);
   return songs.map((s, i) => {
+    // A song keeps to its own disc; it borrows only when no bank there plays any of its notes.
+    const own = banks.some(
+      (b) => b.origin === s.origin && fits(s, b) && coverage(use[i], b.programs) > 0,
+    );
     // Compilation discs keep each game in its own folder: stay inside it when it has a bank.
     const home =
       top(s.file)
@@ -126,7 +130,7 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
     let best = -1;
     let bestScore = -Infinity;
     banks.forEach((b, j) => {
-      if (!fits(s, b)) return;
+      if (!fits(s, b) || (own && b.origin !== s.origin)) return;
       let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40 - misuse(s, b);
       if (s.tag !== undefined && s.tag === b.tag) sc += 50;
       else if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
