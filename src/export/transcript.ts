@@ -1,0 +1,115 @@
+// A song's notes as text: one section per channel, placed on a bar:beat:tick grid.
+import type {Meter} from "@psx/formats/meter";
+import {END, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
+
+/** Ticks: a downbeat of bar 1, bar lengths from there (the last repeats) and the beat length. */
+export interface Grid {
+  title: string;
+  first: number;
+  bars: number[];
+  beat: number;
+}
+
+/** A one-meter grid, moved back by whole bars so the song does not start at a negative bar. */
+export function gridOf(title: string, {beat, perBar, offset}: Meter): Grid {
+  const bar = perBar * beat;
+  return {title, first: offset % bar, bars: [bar], beat};
+}
+
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteName = (n: number) => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+const bpm = (usPerQuarter: number) => (60e6 / usPerQuarter).toFixed(1);
+
+function position(t: number, {first, bars, beat}: Grid): string {
+  let bar = 1;
+  let start = first;
+  if (t < first) {
+    const back = Math.ceil((first - t) / bars[0]);
+    bar -= back;
+    start -= back * bars[0];
+  }
+  for (let len = bars[0]; t >= start + len; len = bars[Math.min(bar - 1, bars.length - 1)]) {
+    start += len;
+    bar++;
+  }
+  const r = t - start;
+  return [bar, Math.floor(r / beat) + 1, String(r % beat).padStart(3, "0")].join(":");
+}
+
+interface Note {
+  t: number;
+  sec: number;
+  ch: number;
+  key: number;
+  vel: number;
+  prog: number;
+  len?: number;
+}
+
+function read(seq: Sequence, grid: Grid): {notes: Note[]; marks: string[]} {
+  const notes: Note[] = [];
+  const marks: string[] = [];
+  const open = new Map<string, Note[]>();
+  const prog = Array.from({length: 32}, () => 0);
+  let tick = 0;
+  let sec = 0;
+  let tempo = seq.tempo;
+  for (const e of seq.events) {
+    tick += e.delta;
+    sec += (e.delta * tempo) / seq.resolution / 1e6;
+    const key = e.ch + ":" + e.a;
+    const at = () => position(tick, grid);
+    if (e.kind === PROGRAM) prog[e.ch] = e.a;
+    else if (e.kind === TEMPO) {
+      if (e.a !== tempo) marks.push(at() + "  tempo " + bpm(e.a) + " bpm");
+      tempo = e.a;
+    } else if (e.kind === LOOP_START) marks.push(at() + "  loop start");
+    else if (e.kind === LOOP_END) marks.push(at() + "  loop end");
+    else if (e.kind === END) marks.push(at() + "  end (" + sec.toFixed(1) + " s)");
+    else if (e.kind === NOTE_ON) {
+      const n = {t: tick, sec, ch: e.ch, key: e.a, vel: e.b, prog: prog[e.ch]};
+      notes.push(n);
+      open.set(key, [...(open.get(key) ?? []), n]);
+    } else if (e.kind === NOTE_OFF) {
+      const n = open.get(key)?.shift();
+      if (n) n.len = tick - n.t;
+    }
+  }
+  return {notes, marks};
+}
+
+const row = (n: Note, grid: Grid) =>
+  [
+    position(n.t, grid).padEnd(10),
+    n.sec.toFixed(2).padStart(8),
+    noteName(n.key).padEnd(4),
+    String(n.len ?? "held").padStart(8),
+    String(n.vel).padStart(12),
+  ].join("  ");
+
+export function transcript(seq: Sequence, grid: Grid): string {
+  const {notes, marks} = read(seq, grid);
+  const channels = [...new Set(notes.map((n) => n.ch))].sort((a, b) => a - b);
+  const sections = channels.flatMap((ch) => {
+    const own = notes.filter((n) => n.ch === ch);
+    const programs = [...new Set(own.map((n) => n.prog))].join(", ");
+    return [
+      "",
+      "CHANNEL " + (ch + 1) + "  program " + programs + "  (" + own.length + " notes)",
+      "position    seconds  note  length(ticks)  velocity",
+      ...own.map((n) => row(n, grid)),
+    ];
+  });
+  return [
+    grid.title,
+    "Start tempo " + bpm(seq.tempo) + " bpm, " + seq.resolution + " ticks per quarter.",
+    "Position is bar:beat:tick on the chosen bar grid, which may be a guess. Middle C is C4.",
+    "Notes are MIDI keys as written; the sample each one triggers may sound in another octave.",
+    "Pitch bends are not listed. Loops are written once, not repeated.",
+    "",
+    "MARKERS",
+    ...marks,
+    ...sections,
+    "",
+  ].join("\n");
+}

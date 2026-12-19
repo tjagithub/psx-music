@@ -44,6 +44,11 @@ export class PianoRoll {
   mute = 0;
   onSeek: (sec: number) => void = () => {};
 
+  /** The bar grid shown now: the guess, or what was picked. */
+  get bars(): Meter | null {
+    return this.meter;
+  }
+
   constructor() {
     this.meterSel.addEventListener("change", () => this.pickMeter(this.meterSel.value));
     this.cv.addEventListener("pointerdown", (e) => {

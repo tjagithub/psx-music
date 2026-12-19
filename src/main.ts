@@ -4,6 +4,8 @@ import {fileSafe} from "./export/album";
 import {AlbumExport} from "./ui/album-export";
 import {seqToMidi} from "./export/midi";
 import {bankToSf2} from "./export/sf2";
+import {gridOf, transcript} from "./export/transcript";
+import {meterOf} from "@psx/formats/meter";
 import {renderSong} from "./export/render";
 import {encodeRender, encodeWav, pcmToFloat} from "./export/wav";
 import {ZipWriter} from "./export/zip";
@@ -196,6 +198,14 @@ const transport = new Transport({
     download(new Blob([mid as BlobPart], {type: "audio/midi"}), fileSafe(song.label) + ".mid");
   },
   exportAlbum: () => void album.run(),
+  exportNotes: () => {
+    if (!song) return setStatus("Select a song first");
+    const title = song.title || song.label;
+    // The roll's grid, so a downbeat or meter picked there carries over.
+    const m = roll.bars?.perBar ? roll.bars : meterOf(song.seq);
+    const text = transcript(song.seq, gridOf(title, m));
+    download(new Blob([text], {type: "text/plain"}), fileSafe(song.label) + " (notes).txt");
+  },
   exportSf2: () => {
     const b = song && lib.bank(song.bankId);
     if (!song || !b) return setStatus("Select a song with a sound bank first");

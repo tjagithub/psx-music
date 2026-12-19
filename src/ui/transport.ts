@@ -21,6 +21,7 @@ export interface TransportEvents {
   exportSf2(): void;
   exportStems(): void;
   exportAlbum(): void;
+  exportNotes(): void;
 }
 
 const field = (label: string, el: HTMLElement) =>
@@ -217,6 +218,7 @@ export class Transport {
             "One track per channel, loops and fade as set in the player",
             run(ev.exportMidi),
           ),
+          btn("Notes", "The song's notes as text, on the piano roll's bars", run(ev.exportNotes)),
           btn(
             "SF2",
             "The song's sound bank as a SoundFont, to play the MIDI with the real samples",
