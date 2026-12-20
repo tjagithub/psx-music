@@ -1,125 +1,165 @@
-// Metal Gear Solid wave banks: .sw files inside STAGE.DIR, which has no signature to sweep for.
+// Metal Gear Solid sound: the wave banks and songs inside STAGE.DIR, which has no signature.
+import {parseSm} from "@psx/formats/mgs-song";
 import {
   type MgsWaves,
   parseStageFolder,
   parseSe,
   parseStageList,
   parseSw,
-  silent,
   STAGE_SECTOR,
   stageListSize,
 } from "@psx/formats/mgs-sound";
-import {type Program, vbFit} from "@psx/formats/vab";
+import {PROGRAM, type Sequence} from "@psx/formats/seq";
+import {vbFit} from "@psx/formats/vab";
 import type {Source} from "../sources";
-import type {ScanCtx, ScanResult} from "../types";
+import type {FoundBank, ScanCtx, ScanResult} from "../types";
 import {type DiscFile, type Finder, fnv, found} from "../finder";
+import {merge} from "./mgs-bank";
 
-const program = ({offset: _, ...inst}: MgsWaves["entries"][number], i: number): Program => ({
-  index: i,
-  mvol: 127,
-  prior: 0,
-  mode: 0,
-  mpan: 64,
-  tones: [
-    Object.assign(
-      {prior: 0, mode: 0, min: 0, max: 127, vibW: 0, vibT: 0, porW: 0, porT: 0},
-      {pbmin: 2, pbmax: 2, prog: i, vag: i + 1},
-      inst,
-    ),
-  ],
-});
+const MGS = {format: "MGS wave bank", family: "mgs"};
+const SONG = {format: "MGS song", family: "mgs"};
 
-/** The notes effects play on the bank's programs; program i is driver instrument first + i. */
-function keysOf(first: number, programs: (Program | null)[], played: Map<number, number[]>) {
-  const keys = new Map<number, number[]>();
-  programs.forEach((p, i) => {
-    const notes = p && played.get(first + i);
-    if (notes) keys.set(i, notes);
-  });
-  return keys;
+interface Wave {
+  waves: MgsWaves;
+  key: number;
+  offset: number;
 }
 
-/** A bank with one program per audible instrument, numbered as in the game; null if none is. */
-function layout({entries, body}: MgsWaves) {
-  const starts = [...new Set(entries.map((e) => e.offset)), body.length].sort((a, b) => a - b);
-  const sizes = entries.map((e) => {
-    const end = starts[starts.indexOf(e.offset) + 1];
-    return silent(body.subarray(e.offset, end)) ? 0 : end - e.offset;
-  });
-  if (!sizes.some(Boolean)) return null;
-  const vagOffsets = [0, ...entries.map((e) => e.offset)];
-  const vagSizes = [0, ...sizes];
-  const programs = Array.from({length: 128}, (_, i) => (sizes[i] ? program(entries[i], i) : null));
-  return {programs, vagOffsets, vagSizes};
+interface Stage {
+  name: string;
+  waves: Wave[];
+  songs: {data: Uint8Array; offset: number}[];
+  /** Notes the stage's effects play, per instrument. */
+  played: Map<number, number[]>;
+}
+
+async function readStage(
+  src: Source,
+  dir: DiscFile,
+  folder: {name: string; offset: number},
+  all: Map<number, number[]>,
+): Promise<Stage> {
+  const table = await src.read(dir.offset + folder.offset, STAGE_SECTOR);
+  const stage: Stage = {name: folder.name, waves: [], songs: [], played: new Map()};
+  for (const f of parseStageFolder(table, folder.offset)) {
+    if (f.offset + f.size > dir.size || !["se", "sm", "sw"].includes(f.kind)) continue;
+    const offset = dir.offset + f.offset;
+    // optilint-disable-next-line await-in-loop -- one file at a time, in disc order
+    const data = await src.read(offset, f.size);
+    if (f.kind === "se") {
+      parseSe(data, stage.played);
+      parseSe(data, all);
+    } else if (f.kind === "sm") stage.songs.push({data, offset});
+    else {
+      const waves = parseSw(data);
+      if (waves) stage.waves.push({waves, key: fnv(data), offset});
+    }
+  }
+  return stage;
 }
 
 interface Listed {
-  bank: ScanResult["banks"][number];
-  first: number;
-  /** Effect notes of every stage that loads this bank. */
+  bank: FoundBank;
+  /** Effect notes of every stage that has this set of banks loaded. */
   played: Map<number, number[]>;
+}
+
+/** The bank for a stage: the common waves plus its own, listed once per distinct set. */
+function stageBank(
+  stage: Stage,
+  common: Wave,
+  seen: Map<string, Listed>,
+  place: {ctx: ScanCtx; path: string; out: ScanResult},
+): Listed | null {
+  const own = stage.waves.filter((w) => w.waves.first).sort((a, b) => a.waves.first - b.waves.first);
+  const set = [common, ...own];
+  const key = set.map((w) => w.key).join();
+  const known = seen.get(key);
+  if (known) return known;
+  const samples = merge(set.map((w) => w.waves));
+  if (!samples) return null;
+  const {ctx, path, out} = place;
+  const {offset} = own[0] ?? common;
+  const where = {...ctx.place(offset), entry: own.length ? stage.name : "init"};
+  const bank: FoundBank = {
+    ...found(where, MGS, ctx.origin, offset),
+    ...samples,
+    mvol: 127,
+    vbFrom: path,
+    fit: vbFit(samples.vb, 0, samples),
+    tag: offset,
+  };
+  out.banks.push(bank);
+  const listed = {bank, played: new Map<number, number[]>()};
+  seen.set(key, listed);
+  return listed;
+}
+
+/** What a song sounds like: its events and the banks of the instruments it uses. */
+function songKey(seq: Sequence, waves: Wave[]): string {
+  const used = waves.filter((w) =>
+    seq.events.some(
+      (e) =>
+        e.kind === PROGRAM && e.a >= w.waves.first && e.a < w.waves.first + w.waves.entries.length,
+    ),
+  );
+  const events = fnv(new TextEncoder().encode(JSON.stringify(seq.events)));
+  return [events, ...used.map((w) => w.key)].join();
+}
+
+function addSongs(
+  stage: Stage,
+  tag: number,
+  taken: Set<string>,
+  waves: Wave[],
+  place: {ctx: ScanCtx; out: ScanResult},
+) {
+  const {ctx, out} = place;
+  for (const {data, offset} of stage.songs)
+    parseSm(data).forEach((seq, i) => {
+      if (!seq) return;
+      const key = songKey(seq, waves);
+      if (taken.has(key)) return;
+      taken.add(key);
+      const where = {...ctx.place(offset), entry: stage.name};
+      const part = {set: stage.name, name: "Song " + (i + 1)};
+      out.seqs.push({...found(where, SONG, ctx.origin, offset), seq, tag, part});
+    });
 }
 
 async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanResult) {
   const size = stageListSize(await src.read(dir.offset, 4));
   if (!size) return;
-  const seen = new Map<number, Listed | null>();
   // the common bank stays loaded, so every stage's effects reach it
   const all = new Map<number, number[]>();
-  for (const folder of parseStageList(await src.read(dir.offset, size))) {
+  const stages: Stage[] = [];
+  for (const folder of parseStageList(await src.read(dir.offset, size)))
     // optilint-disable-next-line await-in-loop -- folders are read in disc order
-    const table = await src.read(dir.offset + folder.offset, STAGE_SECTOR);
-    const files = parseStageFolder(table, folder.offset).filter(
-      (f) => f.offset + f.size <= dir.size,
-    );
-    const played = new Map<number, number[]>();
-    for (const f of files.filter((f) => f.kind === "se")) {
-      // optilint-disable-next-line await-in-loop -- one file at a time
-      const data = await src.read(dir.offset + f.offset, f.size);
-      parseSe(data, played);
-      parseSe(data, all);
-    }
-    for (const f of files.filter((f) => f.kind === "sw")) {
-      // optilint-disable-next-line await-in-loop -- one bank at a time
-      const data = await src.read(dir.offset + f.offset, f.size);
-      // stages repeat each other's banks
-      const key = fnv(data);
-      let listed = seen.get(key);
-      if (listed === undefined) {
-        listed = addBank(data, folder.name, dir.offset + f.offset, dir.path, ctx, out);
-        seen.set(key, listed);
-      }
-      for (const [i, notes] of played)
-        listed?.played.set(i, [...(listed.played.get(i) ?? []), ...notes]);
-    }
+    stages.push(await readStage(src, dir, folder, all));
+  const common = stages.flatMap((s) => s.waves).find((w) => !w.waves.first);
+  if (!common) return;
+  const seen = new Map<string, Listed>();
+  const taken = new Set<string>();
+  const place = {ctx, path: dir.path, out};
+  for (const stage of stages) {
+    if (!stage.waves.length && !stage.songs.length) continue;
+    const listed = stageBank(stage, common, seen, place);
+    if (!listed) continue;
+    for (const [i, notes] of stage.played)
+      listed.played.set(i, [...(listed.played.get(i) ?? []), ...notes]);
+    addSongs(stage, listed.bank.tag!, taken, [common, ...stage.waves], place);
   }
-  for (const l of seen.values())
-    if (l) l.bank.keys = keysOf(l.first, l.bank.programs, l.first ? l.played : all);
+  for (const {bank, played} of seen.values()) bank.keys = keysOf(bank, played, all);
 }
 
-function addBank(
-  data: Uint8Array,
-  folder: string,
-  offset: number,
-  path: string,
-  ctx: ScanCtx,
-  out: ScanResult,
-): Listed | null {
-  const waves = parseSw(data);
-  if (!waves || waves.entries.length > 128) return null;
-  const samples = layout(waves);
-  if (!samples) return null;
-  const where = {...ctx.place(offset), entry: folder + " " + waves.first};
-  const bank = {
-    ...found(where, {format: "MGS wave bank", family: "mgs"}, ctx.origin, offset),
-    ...samples,
-    mvol: 127,
-    vb: waves.body,
-    vbFrom: path,
-    fit: vbFit(waves.body, 0, samples),
-  };
-  out.banks.push(bank);
-  return {bank, first: waves.first, played: new Map()};
+/** The notes effects play on the bank's programs: any stage's for the common ones. */
+function keysOf(bank: FoundBank, own: Map<number, number[]>, all: Map<number, number[]>) {
+  const keys = new Map<number, number[]>();
+  bank.programs.forEach((p, i) => {
+    const notes = p && (i < 128 ? all : own).get(i);
+    if (notes) keys.set(i, notes);
+  });
+  return keys;
 }
 
 export const mgs: Finder = {

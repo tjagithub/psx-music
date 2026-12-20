@@ -40,6 +40,8 @@ export class Engine {
         this.seqr.bank =
           m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
         this.seqr.linear = !!m.seq?.linear;
+        this.seqr.mono = !!m.seq?.mono;
+        this.seqr.panLevel = m.seq?.panLevel;
         this.seqr.latched = !!m.seq?.latched;
         this.seqr.gain = m.seq?.gain ?? 1;
         this.lfoWait = lfoStep(m.seq);

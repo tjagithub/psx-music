@@ -13,6 +13,8 @@ export const END = 8;
 export const NOP = 9;
 /** A = ADSR field (see ADSR_* in sequencer), b = value; applies to the channel's next notes. */
 export const ADSR = 10;
+/** ADSR field that drops the sounding notes' slow releases to rate 7 (Konami's end of a step). */
+export const RELEASE_CUT = 6;
 /** Driver LFO (AKAO): a = LFO_VIB/TREM/PAN · 8 + LFO_* field, b = value; see player/driver-lfo. */
 export const LFO = 11;
 /**
@@ -61,6 +63,10 @@ export interface Sequence {
    * law.
    */
   linear?: boolean;
+  /** One hardware voice per channel: a new note cuts whatever the channel still sounds. */
+  mono?: boolean;
+  /** Level of both sides for each CC 10 value, 1 at centre, when the driver's pan boosts the sides. */
+  panLevel?: number[];
   /** Extra amplitude factor for the whole song (driver master volume, headroom). */
   gain?: number;
   /** Reverb the game code sets for this driver: libspu mode and depth register. */

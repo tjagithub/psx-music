@@ -73,9 +73,24 @@ The stored rates are the SPU rates inverted. Note n plays at `freq_tbl[n + root]
 A 0x800 table of 16-byte effects, then events of [velocity, gate, step, note]. Command D2 picks the instrument (the third byte), DF transposes, and notes from 0x48 are drums (instrument 0x4F + note - 0x48, played at 36).
 The scan reads only which notes play each instrument, so the sample preview runs at the game's rate: `s07b` instruments 192 and up play at note 23, about 11 kHz.
 
-The scan lists each bank once, named after the first folder that has it (`packages/scan/src/finders/mgs.ts`).
+### Songs (`.sm`)
+
+[song count u32] and a u32 offset per song, each to 13 track offsets; a track is events of [velocity, gate, step, note] (`packages/formats/src/mgs-track.ts`).
+The driver steps on an SPU interrupt every 448 samples, and tempo 256 would advance one step each time.
+A note lasts `step` steps and keys off after `gate` percent of them; after a gate of 100 or more the next note slurs.
+A track is one hardware voice, so a new note cuts the last. On a step's final tick, gate under 100, a release rate of 8 or slower becomes 7.
+D5/D6 volume is 0-255.
+The pan table gives 80 to each side at centre and 127 to one side at the end, so a panned note is up to 4 dB louder.
+D0 tempo, D2-D4 instrument, D5/D6 volume, D7-D9 envelope (linear), DD/DE pan, DF transpose, E0 detune, E4 sweep, E7-EA counted loops, EB/EC song loop, ED/EE repeat bracket, F2 rest, F3 tie.
+Songs use reverb "studio C" at depth 0x4000. Bar lines assume 48 steps per quarter note, which the files do not say.
+
+The player lists one bank per set a stage loads (common plus its 128 and 192 banks), numbered as in the game, and each distinct song once, under the first stage that has it.
 
 ## Not done
 
-- Songs (`.sm`) and sound effects (`.se`) are not decoded, so the banks have no song to play.
+- Skipped song commands: vibrato (E1, E2), random pitch (E5) and portamento (E6). Few songs use them.
+- Note 96 in some songs is drum instrument 103, one past the common bank, and is silent here.
+- A song pan without its hold flag should give way to the next instrument's pan; it does not.
+- SF2 and MIDI export drop instruments above 127.
+- Sound effects (`.se`) are not decoded.
 - The NTSC releases were not checked.

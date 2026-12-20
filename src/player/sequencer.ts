@@ -11,9 +11,11 @@ import {
   NOTE_ON,
   PROGRAM,
   REFRESH,
+  RELEASE_CUT,
   type SeqEvent,
   SLUR,
 } from "@psx/formats/seq";
+import {LINEAR} from "@psx/formats/mgs-track";
 import type {Spu} from "@psx/spu/spu";
 import type {Voice} from "@psx/spu/voice";
 import {
@@ -70,6 +72,10 @@ const freshChannel = (): Channel => ({
 /** Replaces ADSR register fields with the overrides that are set. */
 export function overrideAdsr(a1: number, a2: number, o: number[]): [number, number] {
   if (o[0] >= 0) a1 = (a1 & ~0x7f00) | ((o[0] & 0x7f) << 8);
+  // MGS overrides also set the curve: linear attack, linear falling sustain, linear release
+  if (o[0] >= 0 && o[0] & LINEAR) a1 &= ~0x8000;
+  if (o[3] >= 0 && o[3] & LINEAR) a2 = (a2 & ~0xe000) | 0x4000;
+  if (o[4] >= 0 && o[4] & LINEAR) a2 &= ~0x20;
   if (o[1] >= 0) a1 = (a1 & ~0xf0) | ((o[1] & 0xf) << 4);
   if (o[2] >= 0) a1 = (a1 & ~0xf) | (o[2] & 0xf);
   if (o[3] >= 0) a2 = (a2 & ~0x1fc0) | ((o[3] & 0x7f) << 6);
@@ -97,6 +103,8 @@ export class Sequencer {
   mute = 0;
   /** Driver formats (FFT…) use linear volumes; libsnd squares the final voice volume. */
   linear = false;
+  mono = false;
+  panLevel: number[] | undefined;
   gain = 1;
   /** Crystal Dynamics' mix (see Sequence.latched). */
   latched = false;
@@ -143,7 +151,8 @@ export class Sequencer {
         this.latch(e.ch);
         break;
       case ADSR:
-        if (e.a === 0) this.ch[e.ch].adsr.fill(-1);
+        if (e.a === RELEASE_CUT) this.cutRelease(e.ch);
+        else if (e.a === 0) this.ch[e.ch].adsr.fill(-1);
         else this.ch[e.ch].adsr[e.a - 1] = e.b;
         break;
     }
@@ -152,6 +161,7 @@ export class Sequencer {
   noteOn(c: number, note: number, vel: number, bank: Bank | null = this.bank): void {
     if (!bank) return;
     if (this.ch[c].slur && this.slurTo(c, note, vel)) return;
+    this.cutMono(c);
     const prog = bank.programs[this.ch[c].program];
     if (!prog) return;
     this.restartLfos(c);
@@ -233,6 +243,18 @@ export class Sequencer {
     const l = this.ch[c].lfo;
     for (const x of l) restartLfo(x);
     l[LFO_VIB].value = l[LFO_TREM].value = 0;
+  }
+
+  /** The driver's voice restarts even when the new note's instrument is empty. */
+  private cutMono(c: number): void {
+    if (!this.mono || c >= CHANNELS) return;
+    for (const v of this.spu.voices) if (v.ch === c) v.kill();
+  }
+
+  /** Release rates of 8 and slower (the envelope keeps them times 4) become 7. */
+  private cutRelease(c: number): void {
+    for (const v of this.spu.voices)
+      if (v.on && v.ch === c && v.env.releaseRate >= 8 << 2) v.env.releaseRate = 7 << 2;
   }
 
   releaseChannel(c: number): void {
@@ -325,8 +347,9 @@ export class Sequencer {
     const [l, r] = this.latched
       ? squarePan(mix.pan, t.pan)
       : [pan <= 64 ? 1 : (127 - pan) / 63, pan >= 64 ? 1 : pan / 64];
-    v.volL = g * l;
-    v.volR = g * r;
+    const boost = this.panLevel?.[Math.round(pan)] ?? 1;
+    v.volL = g * boost * l;
+    v.volR = g * boost * r;
     v.pitch = clamp(
       vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))) + Math.floor(v.glideAcc / 65536),
       0,
