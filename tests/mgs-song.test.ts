@@ -68,7 +68,7 @@ describe(".sm song", () => {
   test("plays drum notes on their own instrument and follows a sweep", () => {
     const seq = song(ev(0x49, 12, 50, 90), ev(0xd2, 7), ev(60, 48, 100, 90), ev(0xe4, 12, 6, 67));
     expect(of(seq, PROGRAM)).toEqual([
-      [0, PROGRAM, 0x50],
+      [0, PROGRAM, 0x4f],
       [12, PROGRAM, 7],
     ]);
     expect(of(seq, NOTE_ON)[0]).toEqual([0, NOTE_ON, 36]);

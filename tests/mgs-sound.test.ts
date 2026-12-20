@@ -101,6 +101,6 @@ test("collects the notes effects play per instrument", () => {
   // the drum note needs no program; a note after the block end has none
   expect([...played]).toEqual([
     [192, [23]],
-    [0x50, [36]],
+    [0x4f, [36]],
   ]);
 });

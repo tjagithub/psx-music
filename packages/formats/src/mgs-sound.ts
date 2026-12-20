@@ -1,6 +1,7 @@
 // Metal Gear Solid STAGE.DIR (the per-stage archive) and its .sw wave banks.
 // Layouts: psx-spx "CDROM File Archive STAGE.DIR", checked on the PAL disc (docs/konami-mgs.md).
 import {ascii, u16, u32, u32be} from "@psx/disc/bytes";
+import {DRUM_NOTE, DRUMS} from "./mgs-track";
 
 export const STAGE_SECTOR = 2048;
 
@@ -94,9 +95,6 @@ export function silent(d: Uint8Array): boolean {
 
 const PROGRAM = [0xd2, 0xd3, 0xd4];
 const TRANSPOSE = 0xdf;
-/** Notes from here up are drums: instrument DRUMS + (note - DRUM_NOTE), played at note 36. */
-const DRUM_NOTE = 0x48;
-const DRUMS = 0x4f;
 
 /**
  * Adds the notes a .se effect file plays on each instrument. Events are [velocity, gate, step,

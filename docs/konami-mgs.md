@@ -70,7 +70,7 @@ The stored rates are the SPU rates inverted. Note n plays at `freq_tbl[n + root]
 
 ### Effects (`.se`)
 
-A 0x800 table of 16-byte effects, then events of [velocity, gate, step, note]. Command D2 picks the instrument (the third byte), DF transposes, and notes from 0x48 are drums (instrument 0x4F + note - 0x48, played at 36).
+A 0x800 table of 16-byte effects, then events of [velocity, gate, step, note]. Command D2 picks the instrument (the third byte), DF transposes, and notes from 0x48 are drums (instrument 0x4E + note - 0x48, played at 36). The decompilation has 0x4F, but `MGS1.EXE` on the European disc stores 0x4E, and a DuckStation save state shows note 80 playing instrument 86.
 The scan reads only which notes play each instrument, so the sample preview runs at the game's rate: `s07b` instruments 192 and up play at note 23, about 11 kHz.
 
 ### Songs (`.sm`)
@@ -89,7 +89,6 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 ## Not done
 
 - Skipped song commands: vibrato (E1, E2), random pitch (E5) and portamento (E6). Few songs use them.
-- Note 96 in some songs is drum instrument 103, one past the common bank, and is silent here.
 - A song pan without its hold flag should give way to the next instrument's pan; it does not.
 - SF2 and MIDI export drop instruments above 127.
 - Sound effects (`.se`) are not decoded.

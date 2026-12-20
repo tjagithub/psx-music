@@ -4,8 +4,9 @@ import {ADSR, BEND, CC, GLIDE, NOTE_OFF, NOTE_ON, PROGRAM, RELEASE_CUT, SLUR} fr
 import type {Track, TrackOut} from "./tracks";
 
 /** Notes from here up are drums: instrument DRUMS + (note - DRUM_NOTE), played as note 36. */
-const DRUM_NOTE = 0x48;
-const DRUMS = 0x4f;
+export const DRUM_NOTE = 0x48;
+/** The driver's `wavs`. The European game sets 0x4E; the decompilation has 0x4F. */
+export const DRUMS = 0x4e;
 /** Marks an ADSR override as also making that part of the envelope linear. */
 export const LINEAR = 0x100;
 
