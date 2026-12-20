@@ -15,7 +15,7 @@ const bank = (id: number, progs: [index: number, byte: number][], origin = "a.bi
     programs: Array.from(programs, (p) => p ?? null),
     vagOffsets: [0, ...progs.map((_, i) => i * 16)],
     vagSizes: [0, ...progs.map(() => 16)],
-    vb: Uint8Array.from(progs.flatMap(([, byte]) => new Array<number>(16).fill(byte))),
+    vb: Uint8Array.from(progs.flatMap(([, byte]) => Array.from({length: 16}, () => byte))),
   } as BankEntry;
 };
 const folded = (banks: BankEntry[]) =>
