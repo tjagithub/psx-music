@@ -68,6 +68,11 @@ Disc 1 has 94 folders and, without repeats, 50 wave banks (`sw`), 32 sequence fi
 The common bank loads at instrument 0, stage banks at 128 or 192. An instrument is the driver's `WAVE_W`: SPU address (u32 LE), root note, fine tune, attack mode and rate, decay, sustain mode, rate and level, release mode and rate, pan, volume cut.
 The stored rates are the SPU rates inverted. Note n plays at `freq_tbl[n + root]` (fine tune in 1/256 notes), so a sample plays at 44100 Hz at note 47.21 - root.
 
+### Effects (`.se`)
+
+A 0x800 table of 16-byte effects, then events of [velocity, gate, step, note]. Command D2 picks the instrument (the third byte), DF transposes, and notes from 0x48 are drums (instrument 0x4F + note - 0x48, played at 36).
+The scan reads only which notes play each instrument, so the sample preview runs at the game's rate: `s07b` instruments 192 and up play at note 23, about 11 kHz.
+
 The scan lists each bank once, named after the first folder that has it (`packages/scan/src/finders/mgs.ts`).
 
 ## Not done

@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {parseStageFolder, parseStageList, parseSw} from "@psx/formats/mgs-sound";
+import {parseStageFolder, parseSe, parseStageList, parseSw, silent} from "@psx/formats/mgs-sound";
 
 const le = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
 const be = (n: number) => [...le(n)].reverse();
@@ -80,4 +80,27 @@ test("decodes the driver's instrument record", () => {
   expect(inst).toMatchObject({adsr1: 0x00ff, adsr2: 0x5fc6, pan: 64, vol: 127, center: 48});
   // the driver plays 44100 Hz at note 47.21
   expect(inst.center - inst.shift / 128).toBeCloseTo(47.21, 2);
+});
+
+test("knows a placeholder sample by its empty blocks", () => {
+  const d = new Uint8Array(48);
+  // filler after the end flag does not count
+  d[17] = 5;
+  d.fill(0x77, 34);
+  expect(silent(d)).toBe(true);
+  d[20] = 1;
+  expect(silent(d)).toBe(false);
+});
+
+test("collects the notes effects play per instrument", () => {
+  const d = new Uint8Array(0x800 + 24);
+  d.set([0, 0, 192, 0xd2, 0x70, 99, 80, 23, 0, 0, 0, 0xfe], 0x800);
+  d.set([0x70, 99, 80, 0x49, 0, 0, 0, 0xff, 0x70, 99, 80, 30], 0x80c);
+  const played = new Map<number, number[]>();
+  parseSe(d, played);
+  // the drum note needs no program; a note after the block end has none
+  expect([...played]).toEqual([
+    [192, [23]],
+    [0x50, [36]],
+  ]);
 });

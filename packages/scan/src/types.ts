@@ -27,6 +27,8 @@ export interface FoundBank extends Found {
   /** Driver bank number that sequences refer to. */
   tag?: number;
   lfo?: Uint8Array[];
+  /** Notes the game's effects play, per program, for banks whose songs are not decoded. */
+  keys?: Map<number, number[]>;
 }
 export interface FoundSeq extends Found {
   seq: Sequence;

@@ -83,6 +83,48 @@ function instrument(p: Uint8Array): MgsInstrument {
   };
 }
 
+/** A placeholder sample: only zero data up to the block with the end flag. */
+export function silent(d: Uint8Array): boolean {
+  for (let o = 0; o + 16 <= d.length; o += 16) {
+    if (d.subarray(o + 2, o + 16).some(Boolean)) return false;
+    if (d[o + 1] & 1) break;
+  }
+  return true;
+}
+
+const PROGRAM = [0xd2, 0xd3, 0xd4];
+const TRANSPOSE = 0xdf;
+/** Notes from here up are drums: instrument DRUMS + (note - DRUM_NOTE), played at note 36. */
+const DRUM_NOTE = 0x48;
+const DRUMS = 0x4f;
+
+/**
+ * Adds the notes a .se effect file plays on each instrument. Events are [velocity, gate, step,
+ * note].
+ */
+export function parseSe(d: Uint8Array, into: Map<number, number[]>): void {
+  let inst = -1;
+  let trans = 0;
+  const add = (i: number, note: number) => {
+    const list = into.get(i);
+    if (list) list.push(note);
+    else into.set(i, [note]);
+  };
+  // a 0x800 table of effects comes first
+  for (let p = 0x800; p + 4 <= d.length; p += 4) {
+    const [vel, , arg, note] = d.subarray(p, p + 4);
+    if (note === 0 || note === 0xff) {
+      inst = -1;
+      trans = 0;
+    } else if (PROGRAM.includes(note)) inst = arg;
+    else if (note === TRANSPOSE) trans = (arg << 24) >> 24;
+    else if (note < 0x80 && vel) {
+      if (note >= DRUM_NOTE) add(DRUMS + note - DRUM_NOTE, 36 + trans);
+      else if (inst >= 0) add(inst, note + trans);
+    }
+  }
+}
+
 export interface MgsWaves {
   /** Driver instrument number of the first entry (0 common, 128 and 192 per stage). */
   first: number;

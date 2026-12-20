@@ -253,12 +253,12 @@ function pickBank(id: number, manual: boolean): void {
 board.onPick = (id) => pickBank(id, true);
 board.onAuto = () => song && pickBank(song.autoId, false);
 inst.onBank = (b) => player.send({t: "audition", bank: b?.bank ?? null});
-inst.usageFor = (b) =>
-  playedKeys(
-    lib.songs
-      .filter((s) => s.bankId === b.id)
-      .map((s) => ({notes: s.timeline.notes, instruments: s.seq.instruments})),
-  );
+inst.usageFor = (b) => {
+  const songs = lib.songs.filter((s) => s.bankId === b.id);
+  return songs.length
+    ? playedKeys(songs.map((s) => ({notes: s.timeline.notes, instruments: s.seq.instruments})))
+    : (b.keys ?? new Map());
+};
 inst.onNote = (prog, note, on, vel) => {
   void player.ensure();
   player.send({t: "note", on, prog, note, vel});

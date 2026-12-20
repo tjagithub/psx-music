@@ -181,7 +181,7 @@ export class Instruments {
         "Keys",
         "Root",
         "Fine",
-        "Songs play",
+        "Played",
         "Vol",
         "Pan",
         "Sample",
@@ -338,7 +338,9 @@ interface Tuning {
 }
 
 function tuningNote({root, oct, rate, keys}: Tuning): string {
-  const played = keys.length ? " · songs play it around " + noteName(Math.round(median(keys))) : "";
+  const played = keys.length
+    ? " · the game plays it around " + noteName(Math.round(median(keys)))
+    : "";
   if (!oct) return "Root " + keyName(root) + " at 44100 Hz" + played;
   return (
     "Root "
@@ -359,7 +361,7 @@ function rootCell(t: Tone, oct: number): HTMLElement {
   const title =
     "Bank root "
     + noteName(t.center)
-    + " plays the sample at 44.1 kHz; songs play it "
+    + " plays the sample at 44.1 kHz; the game plays it "
     + Math.abs(oct)
     + (Math.abs(oct) > 1 ? " octaves " : " octave ")
     + (oct < 0 ? "lower" : "higher");
