@@ -31,7 +31,8 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 
 ### Subtitles (chunk 03)
 
-After the chunk header: u32 0, u32 0x7FFFFFFF, u16 0x10, then a u16 offset (from after the header) to the subtitle entries. Lip-sync data fills the space before them.
+After the chunk header: u32 window start, u32 window end (0x7FFFFFFF in the last chunk), u16 0x10, then a u16 offset (from after the header) to the subtitle entries. Lip-sync data fills the space before them.
+A long clip has a second subtitle chunk after its audio begins (6 clips in disc 1's `VOX.DAT`, 9 in `DEMO.DAT`). The scan does not read it yet.
 Each entry is [next u32][start u32][duration u32][0 u32] and NUL-terminated text, padded to 4 bytes. Next is the entry's size, or 0 on the last.
 In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, D0 02 "、", D0 06 "ー", D0 17 "〜" (by ear: Snake's held "スネーク〜", its only use).
 90 nn and 9C nn are font slots (kanji, button icons) and show as 〓. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
@@ -40,7 +41,9 @@ In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte
 
 Call scripts with their own copy of the subtitles. The scan finds a call by its header: frequency (u16 BE, 14085 = 140.85), 4 bytes, 0x80, the length of the rest (u16 BE).
 The rest is commands: [0xFF][type][length u16 BE], the length counting from itself. Type 2 plays a voice clip: the u32 BE after its length is the clip's sector offset in `VOX.DAT`.
-Types 1 (a subtitle line), 3 (a face animation) and others nest inside type 2 or stand alone. Type 0x10 is an if block.
+Types 1 (a subtitle line), 3 (a face animation) and others nest inside type 2 or stand alone. A block is 0x80, a u16 length counting from itself, commands, then 0x00.
+Type 2 holds the clip offset and a block. Type 0x10 is an if: [0x30][length u8][expression], a block, then [0xFF][0x11][block] (else) or [0xFF][0x12][expression][block] (else-if) arms, then 0x00.
+Type 0x30 picks at random: u16 total weight, then [0x31][weight u16][block] choices, then 0x00.
 Type 4 saves a contact to the codec memory: [freq u16][name, NUL], e.g. 14152 "NASTASHA". The scan names frequencies from these.
 Calls to a new contact open with an if block that plays the intro, then saves the contact. Every call repeats it; the scan lists the clips before the save once, as "first call".
 A frequency that saves no contact takes the name of the contact whose intro it plays (142.52 plays Nastasha's).
@@ -49,6 +52,10 @@ Failing that, it takes the name of the frequency it shares the most clips with, 
 - Disc 1: 217 calls, 2708 voice commands; every one lands on a clip start. 764 clips belong to calls; the other 343 are in-game speech (guards, Meryl) and the opening Q&A.
 - Calls voiced on the other disc point every line at offset 0, a blank 1 s clip: 29 calls on disc 1, 70 on disc 2. The scan leaves them out.
 - The two discs' `RADIO.DAT` files differ only in those offsets. Disc 2: 147 calls with audio, 1975 clip entries, and 40 cutscenes in `DEMO.DAT`.
+
+## Kaitai structs
+
+`docs/formats/mgs_vox.ksy` and `mgs_radio.ksy` describe these layouts. `scripts/re/mgs/ksy-check.ts` compares them with the parser.
 
 ## In the player (`packages/scan/src/mgs-voice.ts`)
 
