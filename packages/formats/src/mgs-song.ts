@@ -22,11 +22,8 @@ function firstTempo(d: Uint8Array, p: number): number {
   return 255;
 }
 
-function parseSong(d: Uint8Array, table: number): Sequence | null {
-  if (table + TRACKS * 4 > d.length) return null;
-  const starts = Array.from({length: TRACKS}, (_, t) => u32(d, table + t * 4) & 0xffffff);
-  if (starts.some((s) => s && (s % 4 || s >= d.length))) return null;
-  const used = starts.filter(Boolean);
+/** The sequence of tracks that start at these offsets; null when none has a note. */
+export function trackSeq(d: Uint8Array, used: number[]): Sequence | null {
   if (used.length === 0) return null;
   const tempo = firstTempo(d, used[0]) || 255;
   const seq = flatten(
@@ -37,6 +34,28 @@ function parseSong(d: Uint8Array, table: number): Sequence | null {
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
   return {...seq, gain: 0.6, mono: true, panLevel: PAN_LEVEL, reverb: REVERB};
+}
+
+function parseSong(d: Uint8Array, table: number): Sequence | null {
+  if (table + TRACKS * 4 > d.length) return null;
+  const starts = Array.from({length: TRACKS}, (_, t) => u32(d, table + t * 4) & 0xffffff);
+  if (starts.some((s) => s && (s % 4 || s >= d.length))) return null;
+  return trackSeq(d, starts.filter(Boolean));
+}
+
+/** Where an effect's track data starts, as the driver's `se_data`. */
+const SE_DATA = 0x800;
+const SE_SLOTS = 128;
+
+/** The effects of a .se file: a 16-byte header each (priority, track count, kind, character, 3 offsets). */
+export function parseSeEffects(d: Uint8Array): (Sequence | null)[] {
+  return Array.from({length: SE_SLOTS}, (_, i) => {
+    const h = i * 16;
+    const n = Math.min(3, d[h + 1] ?? 0);
+    const starts = Array.from({length: n}, (_v, t) => SE_DATA + u32(d, h + 4 + t * 4));
+    if (starts.some((s) => s % 4 || s + 4 > d.length)) return null;
+    return trackSeq(d, starts);
+  });
 }
 
 /** The songs of a .sm file, in file order; null for a slot without notes. */

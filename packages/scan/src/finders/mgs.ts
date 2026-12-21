@@ -1,5 +1,5 @@
 // Metal Gear Solid sound: the wave banks and songs inside STAGE.DIR, which has no signature.
-import {parseSm} from "@psx/formats/mgs-song";
+import {parseSeEffects, parseSm} from "@psx/formats/mgs-song";
 import {
   type MgsWaves,
   parseStageFolder,
@@ -18,6 +18,7 @@ import {merge} from "./mgs-bank";
 
 const MGS = {format: "MGS wave bank", family: "mgs"};
 const SONG = {format: "MGS song", family: "mgs"};
+const EFFECT = {format: "MGS effect", family: "mgs"};
 
 interface Wave {
   waves: MgsWaves;
@@ -29,6 +30,7 @@ interface Stage {
   name: string;
   waves: Wave[];
   songs: {data: Uint8Array; offset: number}[];
+  effects: {data: Uint8Array; offset: number}[];
   /** Notes the stage's effects play, per instrument. */
   played: Map<number, number[]>;
 }
@@ -40,13 +42,14 @@ async function readStage(
   all: Map<number, number[]>,
 ): Promise<Stage> {
   const table = await src.read(dir.offset + folder.offset, STAGE_SECTOR);
-  const stage: Stage = {name: folder.name, waves: [], songs: [], played: new Map()};
+  const stage: Stage = {name: folder.name, waves: [], songs: [], effects: [], played: new Map()};
   for (const f of parseStageFolder(table, folder.offset)) {
     if (f.offset + f.size > dir.size || !["se", "sm", "sw"].includes(f.kind)) continue;
     const offset = dir.offset + f.offset;
     // optilint-disable-next-line await-in-loop -- one file at a time, in disc order
     const data = await src.read(offset, f.size);
     if (f.kind === "se") {
+      stage.effects.push({data, offset});
       parseSe(data, stage.played);
       parseSe(data, all);
     } else if (f.kind === "sm") stage.songs.push({data, offset});
@@ -109,7 +112,25 @@ function songKey(seq: Sequence, waves: Wave[]): string {
   return [events, ...used.map((w) => w.key)].join();
 }
 
-function addSongs(
+interface Kind {
+  type: typeof SONG;
+  label: string;
+  /** The first slot number. */
+  first: number;
+  files: (stage: Stage) => Stage["songs"];
+  parse: (d: Uint8Array) => (Sequence | null)[];
+}
+const SONGS: Kind = {type: SONG, label: "Song", first: 1, files: (s) => s.songs, parse: parseSm};
+const EFFECTS: Kind = {
+  type: EFFECT,
+  label: "Effect",
+  first: 128,
+  files: (s) => s.effects,
+  parse: parseSeEffects,
+};
+
+function addSeqs(
+  kind: Kind,
   stage: Stage,
   tag: number,
   taken: Map<string, SongUse[]>,
@@ -117,18 +138,19 @@ function addSongs(
   place: {ctx: ScanCtx; out: ScanResult},
 ) {
   const {ctx, out} = place;
-  for (const {data, offset} of stage.songs)
-    parseSm(data).forEach((seq, i) => {
+  for (const {data, offset} of kind.files(stage))
+    kind.parse(data).forEach((seq, i) => {
       if (!seq) return;
-      const key = songKey(seq, waves);
-      const use = {stage: stage.name, slot: i + 1};
+      const key = kind.label + songKey(seq, waves);
+      const slot = kind.first + i;
+      const use = {stage: stage.name, slot};
       const known = taken.get(key);
       if (known) return void known.push(use);
       const uses = [use];
       taken.set(key, uses);
       const where = {...ctx.place(offset), entry: stage.name};
-      const part = {set: stage.name, name: "Song " + (i + 1)};
-      out.seqs.push({...found(where, SONG, ctx.origin, offset), seq, tag, part, uses});
+      const part = {set: stage.name, name: kind.label + " " + slot};
+      out.seqs.push({...found(where, kind.type, ctx.origin, offset), seq, tag, part, uses});
     });
 }
 
@@ -152,7 +174,8 @@ async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanRes
     if (!listed) continue;
     for (const [i, notes] of stage.played)
       listed.played.set(i, [...(listed.played.get(i) ?? []), ...notes]);
-    addSongs(stage, listed.bank.tag!, taken, [common, ...stage.waves], place);
+    for (const kind of [SONGS, EFFECTS])
+      addSeqs(kind, stage, listed.bank.tag!, taken, [common, ...stage.waves], place);
   }
   for (const {bank, played} of seen.values()) bank.keys = keysOf(bank, played, all);
 }

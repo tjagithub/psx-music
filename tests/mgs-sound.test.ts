@@ -1,4 +1,6 @@
 import {describe, expect, test} from "bun:test";
+import {parseSeEffects} from "@psx/formats/mgs-song";
+import {NOTE_ON} from "@psx/formats/seq";
 import {parseStageFolder, parseSe, parseStageList, parseSw, silent} from "@psx/formats/mgs-sound";
 
 const le = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
@@ -90,6 +92,15 @@ test("knows a placeholder sample by its empty blocks", () => {
   expect(silent(d)).toBe(true);
   d[20] = 1;
   expect(silent(d)).toBe(false);
+});
+
+test("reads each effect's track from the table", () => {
+  const d = new Uint8Array(0x900);
+  d.set([80, 1, 1, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], 0);
+  d.set([0, 0, 192, 0xd2, 0x70, 99, 20, 40, 0, 0, 0, 0xff], 0x800);
+  const [first, second] = parseSeEffects(d);
+  expect(first?.events.some((e) => e.kind === NOTE_ON && e.a === 40)).toBe(true);
+  expect(second).toBeNull();
 });
 
 test("collects the notes effects play per instrument", () => {
