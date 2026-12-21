@@ -85,8 +85,6 @@ export function fx(
   v1: boolean,
 ): number {
   const ev = (t: number, field: number, b: number): void => out.emit(LFO, t * 8 + field, b);
-  // Auto-pan depths are stored one bit lower than vibrato and tremolo depths.
-  const shift = (t: number): number => (t === LFO_PAN ? 7 : 8);
   switch (op) {
     case 0xa4:
       gl.arm((d[p + 1] << 24) >> 24, d[p] || 256);
@@ -110,13 +108,19 @@ export function fx(
     case 0xdb:
       lg.end();
       return p;
-    case 0xdd:
-    case 0xde:
-    case 0xdf: {
-      const t = op - 0xdd;
-      ev(t, LFO_SLIDE, (d[p] || 256) * 0x10000 + (d[p + 1] << shift(t)));
-      return p + 2;
-    }
+  }
+  return lfo(op, d, p, out);
+}
+
+/** The LFO ops: DD-DF depth slides, and the on, depth and off events. */
+function lfo(op: number, d: Uint8Array, p: number, out: TrackOut): number {
+  const ev = (t: number, field: number, b: number): void => out.emit(LFO, t * 8 + field, b);
+  // Auto-pan depths are stored one bit lower than vibrato and tremolo depths.
+  const shift = (t: number): number => (t === LFO_PAN ? 7 : 8);
+  if (op >= 0xdd && op <= 0xdf) {
+    const t = op - 0xdd;
+    ev(t, LFO_SLIDE, (d[p] || 256) * 0x10000 + (d[p + 1] << shift(t)));
+    return p + 2;
   }
   // B4-B6 vibrato, B8-BA tremolo, BC-BE auto-pan: on, depth, off.
   const t = (op - 0xb4) >> 2;

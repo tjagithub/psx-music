@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:deps": "depcruise src packages tests",
+    "lint:complexity": "cccc src packages scripts tests",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "demo": "bun scripts/tools/make-demo.ts"

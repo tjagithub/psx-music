@@ -110,13 +110,21 @@ function songInstruments(
   return instruments;
 }
 
-export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
+/** Where the song ends and which tracks it has; null unless o starts a stamped song. */
+function songHeader(d: Uint8Array, o: number): {end: number; mask: number} | null {
   if (ascii(d, o, 4) !== "AKAO") return null;
   const len = u16(d, o + 6);
   const end = o + 0x10 + len;
   const mask = u32(d, o + 0x10);
   if (len <= 0x10 || end > d.length || !mask || mask & ~0xffffff || !stamped(d, o + 10))
     return null;
+  return {end, mask};
+}
+
+export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
+  const header = songHeader(d, o);
+  if (!header) return null;
+  const {end, mask} = header;
   // Version 2 moved the track table from 0x14 to 0x20, leaving 0x1c zero.
   const v1 = u32(d, o + 0x1c) !== 0;
   const table = o + (v1 ? 0x14 : 0x20);

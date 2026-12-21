@@ -1,7 +1,7 @@
 import type {SongUse} from "@psx/scan/types";
 import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
 import {fmtBytes, fmtTime, h} from "./dom";
-import {type SerialInfo, serialInfo} from "../library/serials";
+import {discName, discSub, discTip, plural} from "./disc-info";
 import {
   buildTree,
   type DirNode,
@@ -79,23 +79,7 @@ export type Pick = {kind: "song" | "bank" | "vag" | "track"; id: number};
 
 /** Libraries with at most this many rows start with every fold open. */
 const SMALL = 60;
-const plural = (n: number, one: string): string => n + " " + one + (n === 1 ? "" : "s");
 const count = (n: number): HTMLElement => h("span", {class: "count"}, n);
-/** The serial table's line for a disc's tooltip, ending in a newline; empty when unknown. */
-const aboutSerial = (i?: SerialInfo): string =>
-  i?.name
-    ? [
-        i.game && i.game !== i.name ? i.name + " — " + i.game : i.name,
-        i.type,
-        i.regions?.join("/"),
-        i.edition,
-        i.developers && "developer: " + i.developers.join(", "),
-        i.publishers && "publisher: " + i.publishers.join(", "),
-      ]
-        .filter(Boolean)
-        .join(" · ") + "\n"
-    : "";
-const discName = (n: string): string => n.replace(/\.(bin|img|iso|chd|cue)$/i, "");
 
 /**
  * Sidebar: a fold per disc, then its folders and files; CD audio, banks and samples get folds of
@@ -209,46 +193,8 @@ export class LibraryView {
   private disc(d: DiscNode): HTMLElement {
     const key = "d:" + d.name;
     const name = discName(d.name);
-    const tags = d.sources.find((s) => s.tags?.serial)?.tags;
-    const dirs = [d.root, ...d.dirs];
-    const songs = dirs.reduce((n, x) => n + x.songs, 0);
-    const xa = dirs.reduce((n, x) => n + x.streams, 0);
-    const serial = tags?.serial && !name.includes(tags.serial) ? tags.serial : "";
-    const info = serialInfo(tags?.serial);
-    const title =
-      info?.name && !name.toLowerCase().includes(info.name.toLowerCase()) ? info.name : "";
-    const sub = [
-      title,
-      info?.type && info.type !== "Game" ? info.type : "",
-      serial,
-      tags?.region,
-      songs && plural(songs, "song"),
-      xa && xa + " XA",
-      d.cd.length && d.cd.length + " CD",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const tip =
-      aboutSerial(info)
-      + d.sources
-        .map(
-          (s) =>
-            s.name
-            + " — "
-            + (s.error
-              ? "error: " + s.error
-              : s.kind
-                + ": "
-                + [
-                  plural(s.counts[0], "song"),
-                  plural(s.counts[1], "bank"),
-                  plural(s.counts[2], "sample"),
-                  plural(s.tracks, "CD track"),
-                  plural(s.xa, "XA stream"),
-                  plural(s.voice, "voice clip"),
-                ].join(", ")),
-        )
-        .join("\n");
+    const sub = discSub(d, name);
+    const tip = discTip(d);
     const sec = (k: string, title: string, files: FileNode[]) => {
       const all = files.flatMap((f) => f.leaves);
       return all.length

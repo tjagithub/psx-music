@@ -184,14 +184,18 @@ export class KdtTrack implements Track {
   }
 }
 
+function loopMarks(d: Uint8Array, a: number, b: number) {
+  const t = new KdtTrack(d, a, b, 0, {depth: 0});
+  for (let n = 0; n < 200000 && !t.done && (t.marks.start < 0 || t.marks.end < 0); n++)
+    t.step({emit() {}});
+  return t.marks;
+}
+
 /** Finds the song loop by running each track once without looping. */
 export function songLoop(d: Uint8Array, spans: [number, number][]): SongLoop | null {
   let best: SongLoop | null = null;
   for (const [a, b] of spans) {
-    const t = new KdtTrack(d, a, b, 0, {depth: 0});
-    for (let n = 0; n < 200000 && !t.done && (t.marks.start < 0 || t.marks.end < 0); n++)
-      t.step({emit() {}});
-    const m = t.marks;
+    const m = loopMarks(d, a, b);
     if (m.start >= 0 && (!best || m.start < best.t0))
       best = {t0: m.start, t1: m.end, count: m.count};
     else if (best && m.start === best.t0 && m.end >= 0 && (best.t1 < 0 || m.end < best.t1))

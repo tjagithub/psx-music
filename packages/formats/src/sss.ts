@@ -118,20 +118,16 @@ function lfoWaves(d: Uint8Array, o: number, hdr: number): Uint8Array[] {
 /**
  * Concise-ignore: undocumented format, the layout notes are the reference. Block: u32 header size,
  * u32 sample body size, u32 0, "SShd", u32 program table offset, u32 velocity table offset, u32 LFO
- * table offset (u16 highest wave, u16 offsets from the table, 64-byte waves). Program table: u16 highest
- * program, then u16 offsets from the table (0xffff = none). Program: tones-1 (bit 7: layered),
- * volume, pan, 0, 12, 3 more bytes. Tone: min, max, root, s8 fine (1/16 semitone), u16 sample/8,
- * ADSR1, ADSR2, 0, vol, pan, bend range, LFO waveform, flags (0x80 reverb, 0x20 vibrato).
+ * table offset (u16 highest wave, u16 offsets from the table, 64-byte waves). Program table: u16
+ * highest program, then u16 offsets from the table (0xffff = none). Program: tones-1 (bit 7:
+ * layered), volume, pan, 0, 12, 3 more bytes. Tone: min, max, root, s8 fine (1/16 semitone), u16
+ * sample/8, ADSR1, ADSR2, 0, vol, pan, bend range, LFO waveform, flags (0x80 reverb, 0x20
+ * vibrato).
  */
 export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
-  if (o + 0x20 > d.length || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x64685353) return null;
-  const hdr = u32(d, o);
-  const body = u32(d, o + 4);
-  const pt = u32(d, o + 16);
-  if (hdr > d.length - o || body === 0 || body > 0x80000 || pt + 2 > hdr) return null;
-  const tbl = o + pt;
-  const max = u16(d, tbl);
-  if (max > 255 || pt + 2 + 2 * (max + 1) > hdr) return null;
+  const header = shdHeader(d, o);
+  if (!header) return null;
+  const {hdr, body, tbl, max} = header;
   const addrs = new Map<number, number>();
   const programs = shdPrograms(d, tbl, max, o + hdr, body, addrs);
   if (!programs) return null;
@@ -150,6 +146,19 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
     bodySize: body,
     lfo,
   };
+}
+
+/** The sizes and program table of an SShd header; null unless o starts a plausible one. */
+function shdHeader(d: Uint8Array, o: number) {
+  if (o + 0x20 > d.length || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x64685353) return null;
+  const hdr = u32(d, o);
+  const body = u32(d, o + 4);
+  const pt = u32(d, o + 16);
+  if (hdr > d.length - o || body === 0 || body > 0x80000 || pt + 2 > hdr) return null;
+  const tbl = o + pt;
+  const max = u16(d, tbl);
+  if (max > 255 || pt + 2 + 2 * (max + 1) > hdr) return null;
+  return {hdr, body, tbl, max};
 }
 
 const MAX_EVENTS = 400000;
@@ -205,7 +214,7 @@ function sssEvent(d: Uint8Array, p: number, s: number, push: Push): number | nul
   }
 }
 
-/** ff 2f ends the song (the byte stays, and reads as a delta); ff 51 sets the tempo. */
+/** Ff 2f ends the song (the byte stays, and reads as a delta); ff 51 sets the tempo. */
 function sssMeta(d: Uint8Array, p: number, push: Push): number | null {
   if (d[p] === 0x2f) {
     push(END, 0, 0);
@@ -222,10 +231,9 @@ function sssMeta(d: Uint8Array, p: number, push: Push): number | null {
  * MIDI events with the delta after each event. ff 51 = u16 bpm.
  */
 export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | null {
-  if (o + 16 + 256 > end || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x71735353) return null;
-  const ppq = u16(d, o + 2);
-  const bpm = u32(d, o + 4);
-  if (ppq < 24 || ppq > 1920 || bpm < 20 || bpm > 400) return null;
+  const header = ssqHeader(d, o, end);
+  if (!header) return null;
+  const {ppq, bpm} = header;
   const ev: SeqEvent[] = [];
   let delta = 0;
   const push = (kind: number, ch: number, a: number, b = 0) => {
@@ -263,4 +271,12 @@ export function parseSSsq(d: Uint8Array, o: number, end = d.length): Sequence | 
     gain: 0.4,
     reverb: GAME_REVERB,
   };
+}
+
+/** The resolution and tempo of an SSsq header; null unless o starts a plausible one. */
+function ssqHeader(d: Uint8Array, o: number, end: number) {
+  if (o + 16 + 256 > end || u32(d, o + 8) !== 0 || u32(d, o + 12) !== 0x71735353) return null;
+  const ppq = u16(d, o + 2);
+  const bpm = u32(d, o + 4);
+  return ppq < 24 || ppq > 1920 || bpm < 20 || bpm > 400 ? null : {ppq, bpm};
 }

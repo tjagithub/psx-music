@@ -65,6 +65,14 @@ function subtitleLines(d: Uint8Array, p: number, size: number): string[] {
   return lines;
 }
 
+function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
+  const pitch = u16be(d, p + 10);
+  const channels = d[p + 12];
+  if (!pitch || channels < 1 || channels > 2) return null;
+  const rate = Math.round((44100 * pitch) / 4096);
+  return {audioBytes: u32be(d, p + 4), rate, channels, lines: []};
+}
+
 /** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
 export function parseClipHead(d: Uint8Array): MgsClipHead | null {
   if (d.length < 32 || d[0] !== 0x10 || size24(d, 0) !== 8) return null;
@@ -74,15 +82,8 @@ export function parseClipHead(d: Uint8Array): MgsClipHead | null {
     const size = size24(d, p);
     if (size < 4 || t === 1 || t === 0xf0 || p + size > d.length) break;
     if (t === 2 && size === 0x14) {
-      const pitch = u16be(d, p + 10);
-      const channels = d[p + 12];
-      if (!pitch || channels < 1 || channels > 2) return null;
-      head = {
-        audioBytes: u32be(d, p + 4),
-        rate: Math.round((44100 * pitch) / 4096),
-        channels,
-        lines: [],
-      };
+      head = audioHead(d, p);
+      if (!head) return null;
     } else if (t === 3 && head) head.lines.push(...subtitleLines(d, p, size));
     p += size;
   }

@@ -129,6 +129,14 @@ export class FftTrack implements Track {
       case 0x9a:
         this.leaveRepeat();
         break;
+      default:
+        this.control(op, out);
+    }
+  }
+
+  private control(op: number, out: TrackOut): void {
+    const d = this.d;
+    switch (op) {
       case 0xa0:
         out.emit(TEMPO, Math.round(60e6 / Math.max(1, (d[this.p++] * 256) / 218)));
         break;

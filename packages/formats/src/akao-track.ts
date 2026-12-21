@@ -164,6 +164,20 @@ export class AkaoTrack implements Track {
       case 0xa7:
         this.octave += op === 0xa6 ? 1 : -1;
         return;
+      case 0xc8:
+      case 0xc9:
+      case 0xca:
+        this.repeat(op, out);
+        return;
+      default:
+        this.tone(op, out);
+    }
+  }
+
+  /** The ops that shape the sound; anything else ends the track. */
+  private tone(op: number, out: TrackOut): void {
+    const d = this.d;
+    switch (op) {
       case 0xb0:
         out.emit(ADSR, 2, d[this.p++]);
         out.emit(ADSR, 3, d[this.p++]);
@@ -178,11 +192,6 @@ export class AkaoTrack implements Track {
       case 0xc2:
       case 0xc3:
         out.emit(CC, 91, op === 0xc2 ? 127 : 0);
-        return;
-      case 0xc8:
-      case 0xc9:
-      case 0xca:
-        this.repeat(op, out);
         return;
       case 0xd8:
       case 0xd9:
@@ -270,14 +279,16 @@ export class AkaoTrack implements Track {
     if (taken) this.p = dest;
   }
 
+  /** Passes over a sub-op that isn't played, keeping the first reverb depth. */
+  private skip(op: number): void {
+    if (op === 0x02 && this.sh.depth < 0) this.sh.depth = u16(this.d, this.p);
+    this.p += SUB_SKIP[op];
+  }
+
   private sub(out: TrackOut, given?: number): void {
     const d = this.d;
     const op = given ?? d[this.p++];
-    if (op in SUB_SKIP) {
-      if (op === 0x02 && this.sh.depth < 0) this.sh.depth = u16(d, this.p);
-      this.p += SUB_SKIP[op];
-      return;
-    }
+    if (op in SUB_SKIP) return this.skip(op);
     switch (op) {
       case 0x00:
       case 0x01:
