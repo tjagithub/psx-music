@@ -3,7 +3,7 @@ import {hex, u16, u32} from "@psx/disc/bytes";
 import {END, parseSeq} from "@psx/formats/seq";
 import {parseVagHeader} from "@psx/formats/vag";
 import {parseVh, vbFit, vhSize} from "@psx/formats/vab";
-import type {Place, ScanCtx, ScanResult} from "../types";
+import type {Place, ScanCtx, ScanResult, SongUse} from "../types";
 import {endFit, VbIndex} from "../vb-search";
 import type {Source} from "../sources";
 import {type Finder, found} from "../finder";
@@ -20,7 +20,22 @@ async function scanSeq(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   }
   const where = ctx.place(off);
   const format = u32(d, 4) === 0x01000000 ? "SEQ" : "SEP";
-  for (const seq of seqs) out.seqs.push({...found(where, {format}, ctx.origin, off), seq});
+  for (const seq of seqs)
+    out.seqs.push({
+      ...found(where, {format}, ctx.origin, off),
+      seq,
+      uses: packUse(where.file, out),
+    });
+}
+
+/** Vandal Hearts has one numbered sound pack per scene; their songs are listed together. */
+const PACK = /(^|\/)SD_(S\d\d)\.BIN$/i;
+
+function packUse(file: string, out: ScanResult): SongUse[] | undefined {
+  const stage = PACK.exec(file)?.[2];
+  if (!stage) return;
+  const slot = out.seqs.filter((s) => s.file === file).length + 1;
+  return [{stage, slot, list: file.replace(PACK, "$1SD_S*.BIN")}];
 }
 
 type Vh = NonNullable<ReturnType<typeof parseVh>>;

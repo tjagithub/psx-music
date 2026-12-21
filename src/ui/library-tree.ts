@@ -132,7 +132,7 @@ function placeSongs(songs: SongEntry[], o: TreeOpts, shelf: Shelf, place: Place)
   for (const s of songs) {
     if (!o.match(s)) continue;
     if (s.timeline.duration < SHORT_SEC && (++short, !o.showShort)) continue;
-    place(shelf(s), s.file, {kind: "song", e: s}).songs++;
+    place(shelf(s), s.uses?.[0].list ?? s.file, {kind: "song", e: s}).songs++;
   }
   return short;
 }

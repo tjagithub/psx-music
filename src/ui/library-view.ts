@@ -370,7 +370,7 @@ export class LibraryView {
     const groups = stageGroups(songs);
     // a filter that names a stage shows that stage, not every stage sharing its songs
     const named = groups.filter(
-      (g) => this.filter && g.stages.some((s) => s.includes(this.filter)),
+      (g) => this.filter && g.stages.some((s) => s.toLowerCase().includes(this.filter)),
     );
     return stageRows(named.length ? named : groups, this.playing, ({song, slot}) =>
       this.songRow(song, {short: "Song " + slot}),

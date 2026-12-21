@@ -42,7 +42,8 @@ export interface FoundSeq extends Found {
 export interface SongUse {
   stage: string;
   slot: number;
-}
+  /** The one list these stages make, when they are separate files; else they share the song's file. */
+  list?: string;}
 export interface FoundVag extends Found {
   rate: number;
   data: Uint8Array;
