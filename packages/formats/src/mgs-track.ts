@@ -48,6 +48,13 @@ interface Repeat {
   pitch: number;
 }
 
+/** Songs keep reverb on for every voice; an effect starts dry and, if its kind is 0, F6/F7 switch it. */
+export interface Echo {
+  start: number;
+  toggle: boolean;
+}
+export const SONG_ECHO: Echo = {start: 127, toggle: false};
+
 export class SmTrack implements Track {
   tick = 0;
   loopTick = 0;
@@ -79,12 +86,13 @@ export class SmTrack implements Track {
     private readonly d: Uint8Array,
     private p: number,
     private readonly tempo: number,
+    private readonly echo: Echo = SONG_ECHO,
   ) {}
 
   step(out: TrackOut): void {
     if (!this.started) {
       this.started = true;
-      out.emit(CC, 91, 127);
+      out.emit(CC, 91, this.echo.start);
     }
     if (--this.wait <= 0) this.read(out);
     else this.hold(out);
@@ -233,6 +241,10 @@ export class SmTrack implements Track {
         break;
       case 0xdf:
         this.trans = signed(a);
+        break;
+      case 0xf6:
+      case 0xf7:
+        if (this.echo.toggle) out.emit(CC, 91, op === 0xf6 ? 127 : 0);
         break;
       case 0xe0:
         this.detune = signed(a) * 4;
