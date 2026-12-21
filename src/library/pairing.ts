@@ -64,6 +64,65 @@ const misuse = (s: Placed, b: Placed): number =>
 export const fits = (s: Pick<Placed, "family">, b: Pick<Placed, "family">): boolean =>
   b.family === s.family || (s.family === "kdt" && b.family === "sony");
 
+/** The bank before (dirn < 0) or after a song in its file, from banks in offset order. */
+function neighbour(
+  inFile: number[],
+  banks: BankCand[],
+  s: SongCand,
+  dirn: number,
+): number | undefined {
+  return dirn < 0
+    ? inFile.filter((j) => banks[j].offset < s.offset).at(-1)
+    : inFile.find((j) => banks[j].offset > s.offset);
+}
+
+/** The side (-1 before, 1 after) whose neighbours fit a file's songs best; 0 if neither does. */
+function bestSide(
+  idx: number[],
+  near: (i: number, dirn: number) => number | undefined,
+  banks: BankCand[],
+  use: Map<number, Set<number>>[],
+): number {
+  let best = 0;
+  let bestMean = 0.6;
+  for (const dirn of [-1, 1]) {
+    const mean =
+      idx.reduce((m, i) => {
+        const j = near(i, dirn);
+        return m + (j === undefined ? 0 : coverage(use[i], banks[j].programs));
+      }, 0) / idx.length;
+    if (mean > bestMean + 0.05) {
+      best = dirn;
+      bestMean = mean;
+    }
+  }
+  return best;
+}
+
+/** How plausible a bank is for a song; laidOut marks the neighbour its archive's order gives. */
+function score(
+  s: SongCand,
+  b: BankCand,
+  use: Map<number, Set<number>>,
+  home: string,
+  laidOut: boolean,
+): number {
+  let sc = coverage(use, b.programs) * 100 - (1 - b.fit) * 40 - misuse(s, b);
+  if (s.tag !== undefined && s.tag === b.tag) sc += 50;
+  else if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
+  if (laidOut) sc += 30;
+  if (b.origin === s.origin) {
+    sc += 10 - Math.min(5, Math.abs(b.offset - s.offset) / (1 << 20));
+    if (b.file === s.file) sc += 10;
+    else if (dir(b.file) === dir(s.file)) sc += 5;
+  }
+  const sb = base(s.file);
+  const bb = base(b.file);
+  if (bb && sb === bb) sc += 40;
+  else if (bb.length >= 2 && sb.startsWith(bb)) sc += 15;
+  return sc;
+}
+
 /**
  * Archives keep a fixed order (VAB then SEQ, or the reverse): per container, finds the neighbour
  * that fits best.
@@ -86,26 +145,11 @@ function layoutPicks(
       .filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
     if (!inFile.length) continue;
     inFile.sort((a, b) => banks[a].offset - banks[b].offset);
-    const near = (s: SongCand, dirn: number) =>
-      dirn < 0
-        ? inFile.filter((j) => banks[j].offset < s.offset).at(-1)
-        : inFile.find((j) => banks[j].offset > s.offset);
-    let best = 0;
-    let bestMean = 0.6;
-    for (const dirn of [-1, 1]) {
-      const mean =
-        idx.reduce((m, i) => {
-          const j = near(songs[i], dirn);
-          return m + (j === undefined ? 0 : coverage(use[i], banks[j].programs));
-        }, 0) / idx.length;
-      if (mean > bestMean + 0.05) {
-        best = dirn;
-        bestMean = mean;
-      }
-    }
+    const near = (i: number, dirn: number) => neighbour(inFile, banks, songs[i], dirn);
+    const best = bestSide(idx, near, banks, use);
     if (!best) continue;
     for (const i of idx) {
-      const j = near(songs[i], best);
+      const j = near(i, best);
       if (j !== undefined && coverage(use[i], banks[j].programs) > 0) picks.set(i, j);
     }
   }
@@ -131,19 +175,7 @@ export function pairAll(songs: SongCand[], banks: BankCand[]): number[] {
     let bestScore = -Infinity;
     banks.forEach((b, j) => {
       if (!fits(s, b) || (own && b.origin !== s.origin)) return;
-      let sc = coverage(use[i], b.programs) * 100 - (1 - b.fit) * 40 - misuse(s, b);
-      if (s.tag !== undefined && s.tag === b.tag) sc += 50;
-      else if (home && b.origin === s.origin && top(b.file) !== home) sc -= 100;
-      if (layout.get(i) === j) sc += 30;
-      if (b.origin === s.origin) {
-        sc += 10 - Math.min(5, Math.abs(b.offset - s.offset) / (1 << 20));
-        if (b.file === s.file) sc += 10;
-        else if (dir(b.file) === dir(s.file)) sc += 5;
-      }
-      const sb = base(s.file);
-      const bb = base(b.file);
-      if (bb && sb === bb) sc += 40;
-      else if (bb.length >= 2 && sb.startsWith(bb)) sc += 15;
+      const sc = score(s, b, use[i], home, layout.get(i) === j);
       if (sc > bestScore) {
         bestScore = sc;
         best = j;

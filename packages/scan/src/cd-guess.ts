@@ -35,11 +35,16 @@ async function audioStart(b: Blob): Promise<number> {
   return hi;
 }
 
-/** Audio tracks of a raw image read without its cue sheet, numbered from 2 and marked as guessed. */
-export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]> {
-  const start = await audioStart(b);
-  if (start < 0) return [];
-  const n = Math.floor(b.size / SECTOR);
+/** Whether sector k of a chunk is above the digital silence level. */
+function audible(d: Int16Array, k: number): boolean {
+  let peak = 0;
+  for (let i = k * 1176; i < (k + 1) * 1176 && peak <= QUIET; i++)
+    peak = Math.max(peak, Math.abs(d[i]));
+  return peak > QUIET;
+}
+
+/** Sector spans of sound from start to end n, split at stretches of silence. */
+async function soundSpans(b: Blob, start: number, n: number): Promise<[number, number][]> {
   const spans: [number, number][] = [];
   let from = -1;
   let quiet = 0;
@@ -49,11 +54,8 @@ export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]
       await b.slice(s * SECTOR, Math.min(n, s + CHUNK) * SECTOR).arrayBuffer(),
     );
     for (let k = 0; (k + 1) * 1176 <= d.length; k++) {
-      let peak = 0;
-      for (let i = k * 1176; i < (k + 1) * 1176 && peak <= QUIET; i++)
-        peak = Math.max(peak, Math.abs(d[i]));
       const sec = s + k;
-      if (peak > QUIET) {
+      if (audible(d, k)) {
         if (from < 0) from = sec;
         quiet = 0;
       } else if (++quiet === GAP && from >= 0) {
@@ -63,6 +65,14 @@ export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]
     }
   }
   if (from >= 0) spans.push([from, n - (quiet < GAP ? 0 : quiet)]);
+  return spans;
+}
+
+/** Audio tracks of a raw image read without its cue sheet, numbered from 2 and marked as guessed. */
+export async function guessTracks(b: Blob, origin: string): Promise<FoundTrack[]> {
+  const start = await audioStart(b);
+  if (start < 0) return [];
+  const spans = await soundSpans(b, start, Math.floor(b.size / SECTOR));
   return spans
     .filter(([a, z]) => z - a >= MIN_TRACK)
     .map(([a, z], i) => ({

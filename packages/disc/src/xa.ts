@@ -21,6 +21,10 @@ export const xaFormat = (coding: number): XaFormat => ({
 /** Stereo frames (or mono samples) one audio sector holds. */
 export const xaSamples = (f: XaFormat): number => (f.bits8 ? 2016 : 4032) / (f.stereo ? 2 : 1);
 
+/** A unit's sample as 16 bits: the whole byte, or the nibble that unit `b` owns. */
+const widen = (byte: number, b: number, bits8: boolean): number =>
+  bits8 ? ((byte << 24) >> 24) << 8 : (((b & 1 ? byte >> 4 : byte) << 28) >> 28) << 12;
+
 /** Decodes sectors of one stream in order, keeping each channel's filter history between them. */
 export class XaDecoder {
   private hist = new Int32Array(4);
@@ -38,31 +42,35 @@ export class XaDecoder {
     for (let p = 0; p < PORTIONS; p++) {
       const base = o + XA_DATA + p * 128;
       for (let b = 0; b < blocks; b++) {
-        const param = d[base + 4 + b];
-        const shift = (param & 15) > 12 ? 9 : param & 15;
-        const filter = (param >> 4) & 3;
-        const ch = stereo ? b & 1 : 0;
-        let old = this.hist[ch * 2];
-        let older = this.hist[ch * 2 + 1];
         const start = stereo ? frame + (b >> 1) * 28 : frame + b * 28;
-        for (let j = 0; j < 28; j++) {
-          const byte = d[base + 16 + j * 4 + (bits8 ? b : b >> 1)];
-          const raw = bits8
-            ? ((byte << 24) >> 24) << 8
-            : (((b & 1 ? byte >> 4 : byte) << 28) >> 28) << 12;
-          let v = (raw >> shift) + ((old * K0[filter] + older * K1[filter] + 32) >> 6);
-          v = Math.max(-32768, Math.min(32767, v));
-          older = old;
-          old = v;
-          const k = (start + j) * 2;
-          if (stereo) out[k + ch] = v;
-          else out[k] = out[k + 1] = v;
-        }
-        this.hist[ch * 2] = old;
-        this.hist[ch * 2 + 1] = older;
+        this.block(d, base, b, out, start);
       }
       frame += stereo ? (blocks / 2) * 28 : blocks * 28;
     }
     return frame - at;
+  }
+
+  /** Decodes sound unit `b` of the portion at d[base] into out, from frame `start`. */
+  private block(d: Uint8Array, base: number, b: number, out: Int16Array, start: number): void {
+    const {stereo, bits8} = this.fmt;
+    const param = d[base + 4 + b];
+    const shift = (param & 15) > 12 ? 9 : param & 15;
+    const filter = (param >> 4) & 3;
+    const ch = stereo ? b & 1 : 0;
+    let old = this.hist[ch * 2];
+    let older = this.hist[ch * 2 + 1];
+    for (let j = 0; j < 28; j++) {
+      const byte = d[base + 16 + j * 4 + (bits8 ? b : b >> 1)];
+      const raw = widen(byte, b, bits8);
+      let v = (raw >> shift) + ((old * K0[filter] + older * K1[filter] + 32) >> 6);
+      v = Math.max(-32768, Math.min(32767, v));
+      older = old;
+      old = v;
+      const k = (start + j) * 2;
+      if (stereo) out[k + ch] = v;
+      else out[k] = out[k + 1] = v;
+    }
+    this.hist[ch * 2] = old;
+    this.hist[ch * 2 + 1] = older;
   }
 }

@@ -75,9 +75,36 @@ export const songsIn = (discs: DiscNode[]): SongEntry[] =>
     ),
   );
 
-/** Builds the sidebar: disc → top folder → file, with CD audio, banks and samples kept apart. */
-export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; short: number} {
-  const discs = new Map<string, DiscNode>();
+type FileIn = (key: string, list: FileNode[], path: string, title: string) => FileNode;
+/** Finds or appends the node of a path in one list, told apart by key. */
+function fileFinder(): FileIn {
+  const files = new Map<string, FileNode>();
+  return (key, list, path, title) => {
+    let f = files.get(key + "\n" + path);
+    if (!f) {
+      files.set(key + "\n" + path, (f = {path, title, leaves: []}));
+      list.push(f);
+    }
+    return f;
+  };
+}
+
+/** Puts a leaf in its top folder and file, and returns the folder. */
+function placeLeaf(fileIn: FileIn, d: DiscNode, path: string, leaf: Leaf): DirNode {
+  const name = topDir(path);
+  let dir = name ? d.dirs.find((x) => x.name === name) : d.root;
+  if (!dir) d.dirs.push((dir = newDir(name)));
+  fileIn(
+    d.name + "\n" + name,
+    dir.files,
+    path,
+    path ? path.slice(name ? name.length + 1 : 0) : OUTSIDE,
+  ).leaves.push(leaf);
+  return dir;
+}
+
+/** Makes a disc per source heading and returns the lookup for an item's disc. */
+function shelveSources(sources: SourceEntry[], discs: Map<string, DiscNode>) {
   const disc = (name: string): DiscNode => {
     let d = discs.get(name);
     if (!d)
@@ -88,44 +115,44 @@ export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; sh
     return d;
   };
   const shelves = new Map<string, string>();
-  for (const s of lib.sources) {
+  for (const s of sources) {
     shelves.set(s.name, shelfOf(s));
     disc(shelfOf(s)).sources.push(s);
   }
-  const shelf = (e: {origin: string; shelf: string}): DiscNode =>
-    disc(shelves.get(e.origin) ?? e.shelf);
-  const files = new Map<string, FileNode>();
-  const fileIn = (key: string, list: FileNode[], path: string, title: string): FileNode => {
-    let f = files.get(key + "\n" + path);
-    if (!f) {
-      files.set(key + "\n" + path, (f = {path, title, leaves: []}));
-      list.push(f);
-    }
-    return f;
-  };
-  const place = (d: DiscNode, path: string, leaf: Leaf): DirNode => {
-    const name = topDir(path);
-    let dir = name ? d.dirs.find((x) => x.name === name) : d.root;
-    if (!dir) d.dirs.push((dir = newDir(name)));
-    fileIn(
-      d.name + "\n" + name,
-      dir.files,
-      path,
-      path ? path.slice(name ? name.length + 1 : 0) : OUTSIDE,
-    ).leaves.push(leaf);
-    return dir;
-  };
+  return (e: {origin: string; shelf: string}): DiscNode => disc(shelves.get(e.origin) ?? e.shelf);
+}
+
+type Shelf = ReturnType<typeof shelveSources>;
+type Place = (d: DiscNode, path: string, leaf: Leaf) => DirNode;
+
+/** Places the matching songs and returns how many of them are short. */
+function placeSongs(songs: SongEntry[], o: TreeOpts, shelf: Shelf, place: Place): number {
   let short = 0;
-  for (const s of lib.songs) {
+  for (const s of songs) {
     if (!o.match(s)) continue;
     if (s.timeline.duration < SHORT_SEC && (++short, !o.showShort)) continue;
     place(shelf(s), s.file, {kind: "song", e: s}).songs++;
   }
-  for (const t of lib.tracks) {
+  return short;
+}
+
+/** XA streams and voice clips go in folders; CD tracks in their disc's list. */
+function placeTracks(tracks: TrackEntry[], o: TreeOpts, shelf: Shelf, place: Place): void {
+  for (const t of tracks) {
     if (!o.match(t)) continue;
     if (t.xa || t.vox) place(shelf(t), t.folder ?? "", {kind: "track", e: t}).streams++;
     else shelf(t).cd.push(t);
   }
+}
+
+/** Builds the sidebar: disc → top folder → file, with CD audio, banks and samples kept apart. */
+export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; short: number} {
+  const discs = new Map<string, DiscNode>();
+  const shelf = shelveSources(lib.sources, discs);
+  const fileIn = fileFinder();
+  const place = (d: DiscNode, path: string, leaf: Leaf) => placeLeaf(fileIn, d, path, leaf);
+  const short = placeSongs(lib.songs, o, shelf, place);
+  placeTracks(lib.tracks, o, shelf, place);
   const side = (list: "banks" | "vags", e: BankEntry | VagEntry, leaf: Leaf) => {
     const d = shelf(e);
     fileIn(d.name + "\n:" + list, d[list], e.file, e.file || OUTSIDE).leaves.push(leaf);

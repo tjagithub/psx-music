@@ -264,10 +264,8 @@ export class Instruments {
     });
   }
 
-  private showVag(vag: number): void {
-    const data = this.slice(vag);
-    if (!data) return;
-    // tuned like the tone songs play it through most
+  /** The tone using a sample that songs play at the most keys. */
+  private mainTone(vag: number): {prog: number; k: number; tu: Tuning} | undefined {
     let best: {prog: number; k: number; tu: Tuning} | undefined;
     for (const [prog, p] of (this.bank?.programs ?? []).entries()) {
       for (const [k, t] of (p?.tones ?? []).entries()) {
@@ -276,6 +274,14 @@ export class Instruments {
         if (!best || tu.keys.length > best.tu.keys.length) best = {prog, k, tu};
       }
     }
+    return best;
+  }
+
+  private showVag(vag: number): void {
+    const data = this.slice(vag);
+    if (!data) return;
+    // tuned like the tone songs play it through most
+    const best = this.mainTone(vag);
     const detail = best
       ? "Used by P" + best.prog + " tone " + best.k + " · " + tuningNote(best.tu)
       : "No program uses this sample";
@@ -303,28 +309,30 @@ export class Instruments {
   update(s: Snapshot | null): void {
     this.kb.lit.clear();
     const live = new Set<number>();
-    const song = this.song && this.bank === this.song.bank ? this.song : null;
-    if (s) {
-      for (let k = 0; k < 24; k++) {
-        const o = k * VOICE_STRIDE;
-        if (!s.voices[o]) continue;
-        const ch = s.voices[o + 1];
-        const note = s.voices[o + 2];
-        if (ch === 16) this.kb.lit.set(note, s.voices[o + 3]);
-        else if (song && s.playing) {
-          const p = bankProgram(s.channels[ch * CH_STRIDE], note, song.instruments);
-          live.add(p);
-          if (p === this.prog && !this.kb.lit.has(note))
-            this.kb.lit.set(note, s.voices[o + 3] * 0.6);
-        }
-      }
-    }
+    if (s) this.lightVoices(s, live);
     const key = [...live].sort((a, b) => a - b).join();
     if (key !== this.liveKey) {
       this.liveKey = key;
       for (const [k, b] of this.progBtns) b.classList.toggle("live", live.has(k));
     }
     this.kb.draw();
+  }
+
+  /** Lights the keys of the sounding voices and collects the song's programs among them. */
+  private lightVoices(s: Snapshot, live: Set<number>): void {
+    const song = this.song && this.bank === this.song.bank ? this.song : null;
+    for (let k = 0; k < 24; k++) {
+      const o = k * VOICE_STRIDE;
+      if (!s.voices[o]) continue;
+      const ch = s.voices[o + 1];
+      const note = s.voices[o + 2];
+      if (ch === 16) this.kb.lit.set(note, s.voices[o + 3]);
+      else if (song && s.playing) {
+        const p = bankProgram(s.channels[ch * CH_STRIDE], note, song.instruments);
+        live.add(p);
+        if (p === this.prog && !this.kb.lit.has(note)) this.kb.lit.set(note, s.voices[o + 3] * 0.6);
+      }
+    }
   }
 }
 

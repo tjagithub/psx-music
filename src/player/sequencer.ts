@@ -16,6 +16,7 @@ import {
   SLUR,
 } from "@psx/formats/seq";
 import {LINEAR} from "@psx/formats/mgs-track";
+import type {Program, Tone} from "@psx/formats/vab";
 import type {Spu} from "@psx/spu/spu";
 import type {Voice} from "@psx/spu/voice";
 import {
@@ -165,31 +166,34 @@ export class Sequencer {
     const prog = bank.programs[this.ch[c].program];
     if (!prog) return;
     this.restartLfos(c);
-    for (const t of prog.tones) {
-      if (note < t.min || note > t.max) continue;
-      const start = bank.vagOffsets[t.vag];
-      if (start === undefined || !bank.vagSizes[t.vag]) continue;
-      const v = this.alloc();
-      const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
-      v.keyOn(bank.vb, start, a1, a2);
-      if (t.loop !== undefined) v.repeat = t.loop;
-      v.ch = c;
-      v.note = note;
-      v.vel = vel;
-      v.tone = t;
-      v.prog = prog;
-      v.vag = t.vag;
-      v.bankGain = bank.mvol / 127;
-      const wave = t.lfo === undefined ? undefined : bank.lfo?.[t.lfo];
-      if (wave && this.ch[c].mod) this.startLfo(v, wave, this.ch[c]);
-      v.keyed = true;
-      v.sustained = false;
-      v.slurred = false;
-      v.startedAt = ++this.clock;
-      v.glide = v.glideAcc = v.glideLeft = 0;
-      v.latch = {...this.ch[c]};
-      this.apply(v);
-    }
+    for (const t of prog.tones)
+      if (!(note < t.min || note > t.max)) this.keyTone(c, t, prog, bank, note, vel);
+  }
+
+  /** Starts a voice on one tone of the channel's program, if the bank has its sample. */
+  private keyTone(c: number, t: Tone, prog: Program, bank: Bank, note: number, vel: number): void {
+    const start = bank.vagOffsets[t.vag];
+    if (start === undefined || !bank.vagSizes[t.vag]) return;
+    const v = this.alloc();
+    const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
+    v.keyOn(bank.vb, start, a1, a2);
+    if (t.loop !== undefined) v.repeat = t.loop;
+    v.ch = c;
+    v.note = note;
+    v.vel = vel;
+    v.tone = t;
+    v.prog = prog;
+    v.vag = t.vag;
+    v.bankGain = bank.mvol / 127;
+    const wave = t.lfo === undefined ? undefined : bank.lfo?.[t.lfo];
+    if (wave && this.ch[c].mod) this.startLfo(v, wave, this.ch[c]);
+    v.keyed = true;
+    v.sustained = false;
+    v.slurred = false;
+    v.startedAt = ++this.clock;
+    v.glide = v.glideAcc = v.glideLeft = 0;
+    v.latch = {...this.ch[c]};
+    this.apply(v);
   }
 
   noteOff(c: number, note: number): void {
@@ -269,20 +273,10 @@ export class Sequencer {
     const s = this.ch[c];
     switch (n) {
       case 1:
-        s.mod = val;
-        for (const v of this.spu.voices) {
-          const wave =
-            v.on && v.ch === c && v.tone?.lfo !== undefined
-              ? this.bank?.lfo?.[v.tone.lfo]
-              : undefined;
-          if (!wave) continue;
-          if (!v.lfoWave) this.startLfo(v, wave, s);
-          v.lfoDepth = val;
-        }
+        this.setModDepth(c, val);
         return;
       case 2:
-        s.lfoRate = Math.floor(240 / (60 - Math.floor((val * 58) / 127)));
-        for (const v of this.spu.voices) if (v.on && v.ch === c) v.lfoRate = s.lfoRate;
+        this.setModRate(c, val);
         return;
       case 7:
         s.vol = val;
@@ -297,9 +291,7 @@ export class Sequencer {
         if (this.linear) s.rev = val >= 64;
         break;
       case 64:
-        s.sustain = val >= 64;
-        if (!s.sustain)
-          for (const v of this.spu.voices) if (v.on && v.ch === c && v.sustained) v.keyOff();
+        this.setSustain(c, val >= 64);
         return;
       case 120:
       case 123:
@@ -314,6 +306,31 @@ export class Sequencer {
         return;
     }
     this.refresh(c);
+  }
+
+  /** CC1: the new depth reaches sounding notes, starting the LFO of those without one. */
+  private setModDepth(c: number, val: number): void {
+    const s = this.ch[c];
+    s.mod = val;
+    for (const v of this.spu.voices) {
+      const wave =
+        v.on && v.ch === c && v.tone?.lfo !== undefined ? this.bank?.lfo?.[v.tone.lfo] : undefined;
+      if (!wave) continue;
+      if (!v.lfoWave) this.startLfo(v, wave, s);
+      v.lfoDepth = val;
+    }
+  }
+
+  private setModRate(c: number, val: number): void {
+    const s = this.ch[c];
+    s.lfoRate = Math.floor(240 / (60 - Math.floor((val * 58) / 127)));
+    for (const v of this.spu.voices) if (v.on && v.ch === c) v.lfoRate = s.lfoRate;
+  }
+
+  private setSustain(c: number, down: boolean): void {
+    this.ch[c].sustain = down;
+    if (down) return;
+    for (const v of this.spu.voices) if (v.on && v.ch === c && v.sustained) v.keyOff();
   }
 
   refresh(c = -1): void {

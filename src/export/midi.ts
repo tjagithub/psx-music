@@ -7,6 +7,7 @@ import {
   NOTE_OFF,
   NOTE_ON,
   PROGRAM,
+  type SeqEvent,
   type Sequence,
   TEMPO,
 } from "@psx/formats/seq";
@@ -45,111 +46,168 @@ const tempoMeta = (us: number): number[] =>
 const toGm = (v: number, linear: boolean): number =>
   linear ? Math.round(127 * Math.sqrt(Math.max(0, Math.min(127, v)) / 127)) : v;
 
+/** One pass over a song: what each event writes and the channel state it leaves behind. */
+class Conversion {
+  readonly tracks = new Map<number, Ev[]>();
+  tick = 0;
+  sec = 0;
+  tempo: number;
+  private fadeAt = -1;
+  private nextStep = 0;
+  private marks = 0;
+  private n = 0;
+  private readonly loops: number;
+  private readonly fadeSec: number;
+  private readonly linear: boolean;
+  private readonly bank: Bank | null | undefined;
+  private readonly vol = new Map<number, number>();
+  private readonly bendRange = new Map<number, number>();
+  private readonly sounding = new Map<number, Set<number>>();
+
+  constructor(seq: Sequence, o: MidiOptions) {
+    this.loops = Math.max(1, o.loops ?? 1);
+    this.fadeSec = Math.max(0, o.fadeSec ?? 0);
+    this.linear = !!seq.linear;
+    this.bank = o.bank;
+    this.tempo = seq.tempo;
+    this.put(-1, 0, tempoMeta(seq.tempo));
+    if (o.title) this.put(-1, 0, meta(0x03, text(o.title)));
+  }
+
+  private put(key: number, tick: number, bytes: number[]): void {
+    let t = this.tracks.get(key);
+    if (!t) this.tracks.set(key, (t = []));
+    t.push({tick, n: this.n++, bytes});
+  }
+
+  get done(): boolean {
+    return this.sec > MAX_SEC || (this.fadeAt >= 0 && this.sec >= this.fadeAt + this.fadeSec);
+  }
+
+  private fade(): number {
+    if (this.fadeAt < 0 || this.fadeSec <= 0) return 1;
+    return Math.max(0, 1 - (this.sec - this.fadeAt) / this.fadeSec);
+  }
+
+  private volume(ch: number): number[] {
+    return [
+      0xb0 | (ch & 15),
+      7,
+      Math.round(toGm(this.vol.get(ch) ?? 127, this.linear) * Math.sqrt(this.fade())),
+    ];
+  }
+
+  fadeStep(): void {
+    if (this.fadeAt < 0 || !(this.sec >= this.nextStep)) return;
+    for (const ch of this.tracks.keys()) if (ch >= 0) this.put(ch, this.tick, this.volume(ch));
+    this.nextStep = this.sec + 0.1;
+  }
+
+  /** Starts the fade once an endless loop has played often enough. */
+  passed(cur: SeqCursor, before: number): void {
+    if (cur.infinite && cur.passes > before && cur.passes >= this.loops && this.fadeAt < 0)
+      this.nextStep = this.fadeAt = this.sec;
+  }
+
+  event(e: SeqEvent): void {
+    const c = e.ch & 15;
+    switch (e.kind) {
+      case NOTE_ON:
+        this.noteOn(e);
+        break;
+      case NOTE_OFF:
+        this.put(e.ch, this.tick, [0x80 | c, e.a, 0]);
+        this.sounding.get(e.ch)?.delete(e.a);
+        break;
+      case CC:
+        this.control(e);
+        break;
+      case PROGRAM:
+        this.program(e);
+        break;
+      case BEND: {
+        const v = Math.max(0, Math.min(16383, e.a + 8192));
+        this.put(e.ch, this.tick, [0xe0 | c, v & 0x7f, v >> 7]);
+        break;
+      }
+      case TEMPO:
+        this.tempo = e.a;
+        this.put(-1, this.tick, tempoMeta(e.a));
+        break;
+      case LOOP_START:
+        this.mark(1, "loopStart");
+        break;
+      case LOOP_END:
+        this.mark(2, "loopEnd");
+        break;
+    }
+  }
+
+  private noteOn(e: SeqEvent): void {
+    this.put(e.ch, this.tick, [0x90 | (e.ch & 15), e.a, Math.max(1, toGm(e.b, this.linear))]);
+    let s = this.sounding.get(e.ch);
+    if (!s) this.sounding.set(e.ch, (s = new Set()));
+    s.add(e.a);
+  }
+
+  private control(e: SeqEvent): void {
+    const c = e.ch & 15;
+    if (e.a === 7) {
+      this.vol.set(e.ch, e.b);
+      this.put(e.ch, this.tick, this.volume(e.ch));
+    } else if (e.a === 11) this.put(e.ch, this.tick, [0xb0 | c, 11, toGm(e.b, this.linear)]);
+    else if (!PARAM_CCS.has(e.a)) this.put(e.ch, this.tick, [0xb0 | c, e.a, e.b]);
+  }
+
+  /** A program change, followed by its bend range (RPN 0) when that differs. */
+  private program(e: SeqEvent): void {
+    const c = e.ch & 15;
+    this.put(e.ch, this.tick, [0xc0 | c, e.a & 0x7f]);
+    const range = this.bank?.programs[e.a]?.tones[0]?.pbmax;
+    if (range === undefined || range === this.bendRange.get(e.ch)) return;
+    this.bendRange.set(e.ch, range);
+    for (const [k, v] of [
+      [101, 0],
+      [100, 0],
+      [6, Math.min(127, range)],
+      [38, 0],
+      [101, 127],
+      [100, 127],
+    ])
+      this.put(e.ch, this.tick, [0xb0 | c, k, v]);
+  }
+
+  /** Writes a loop marker the first time it is met. */
+  private mark(bit: number, label: string): void {
+    if (!(this.marks & bit)) this.put(-1, this.tick, meta(0x06, text(label)));
+    this.marks |= bit;
+  }
+
+  releaseSounding(): void {
+    for (const [ch, notes] of this.sounding)
+      for (const k of notes) this.put(ch, this.tick, [0x80 | (ch & 15), k, 0]);
+  }
+}
+
 /**
  * Standard MIDI File (format 1): a tempo track, then one track per channel. Endless loops play
  * "loops" times like the player; the first pass gets loopStart/loopEnd markers.
  */
 export function seqToMidi(seq: Sequence, o: MidiOptions = {}): Uint8Array {
-  const loops = Math.max(1, o.loops ?? 1);
-  const fadeSec = Math.max(0, o.fadeSec ?? 0);
-  const linear = !!seq.linear;
-  const tracks = new Map<number, Ev[]>();
-  let n = 0;
-  const put = (key: number, tick: number, bytes: number[]) => {
-    let t = tracks.get(key);
-    if (!t) tracks.set(key, (t = []));
-    t.push({tick, n: n++, bytes});
-  };
-  put(-1, 0, tempoMeta(seq.tempo));
-  if (o.title) put(-1, 0, meta(0x03, text(o.title)));
-
+  const out = new Conversion(seq, o);
   const cur = new SeqCursor(seq);
-  const vol = new Map<number, number>();
-  const bendRange = new Map<number, number>();
-  const sounding = new Map<number, Set<number>>();
-  let tick = 0;
-  let sec = 0;
-  let tempo = seq.tempo;
-  let fadeAt = -1;
-  let nextStep = 0;
-  let marks = 0;
-  const fade = () => (fadeAt < 0 || fadeSec <= 0 ? 1 : Math.max(0, 1 - (sec - fadeAt) / fadeSec));
-  const volume = (ch: number) => [
-    0xb0 | (ch & 15),
-    7,
-    Math.round(toGm(vol.get(ch) ?? 127, linear) * Math.sqrt(fade())),
-  ];
   for (let e = cur.event, guard = 0; e && guard < 4_000_000; e = cur.event, guard++) {
-    tick += e.delta;
-    sec += (e.delta * tempo) / 1e6 / seq.resolution;
-    if (e.kind === END || sec > MAX_SEC || (fadeAt >= 0 && sec >= fadeAt + fadeSec)) break;
-    if (fadeAt >= 0 && sec >= nextStep) {
-      for (const ch of tracks.keys()) if (ch >= 0) put(ch, tick, volume(ch));
-      nextStep = sec + 0.1;
-    }
-    const c = e.ch & 15;
-    switch (e.kind) {
-      case NOTE_ON: {
-        put(e.ch, tick, [0x90 | c, e.a, Math.max(1, toGm(e.b, linear))]);
-        let s = sounding.get(e.ch);
-        if (!s) sounding.set(e.ch, (s = new Set()));
-        s.add(e.a);
-        break;
-      }
-      case NOTE_OFF:
-        put(e.ch, tick, [0x80 | c, e.a, 0]);
-        sounding.get(e.ch)?.delete(e.a);
-        break;
-      case CC:
-        if (e.a === 7) {
-          vol.set(e.ch, e.b);
-          put(e.ch, tick, volume(e.ch));
-        } else if (e.a === 11) put(e.ch, tick, [0xb0 | c, 11, toGm(e.b, linear)]);
-        else if (!PARAM_CCS.has(e.a)) put(e.ch, tick, [0xb0 | c, e.a, e.b]);
-        break;
-      case PROGRAM: {
-        put(e.ch, tick, [0xc0 | c, e.a & 0x7f]);
-        const range = o.bank?.programs[e.a]?.tones[0]?.pbmax;
-        if (range !== undefined && range !== bendRange.get(e.ch)) {
-          bendRange.set(e.ch, range);
-          for (const [k, v] of [
-            [101, 0],
-            [100, 0],
-            [6, Math.min(127, range)],
-            [38, 0],
-            [101, 127],
-            [100, 127],
-          ])
-            put(e.ch, tick, [0xb0 | c, k, v]);
-        }
-        break;
-      }
-      case BEND: {
-        const v = Math.max(0, Math.min(16383, e.a + 8192));
-        put(e.ch, tick, [0xe0 | c, v & 0x7f, v >> 7]);
-        break;
-      }
-      case TEMPO:
-        tempo = e.a;
-        put(-1, tick, tempoMeta(e.a));
-        break;
-      case LOOP_START:
-        if (!(marks & 1)) put(-1, tick, meta(0x06, text("loopStart")));
-        marks |= 1;
-        break;
-      case LOOP_END:
-        if (!(marks & 2)) put(-1, tick, meta(0x06, text("loopEnd")));
-        marks |= 2;
-        break;
-    }
+    out.tick += e.delta;
+    out.sec += (e.delta * out.tempo) / 1e6 / seq.resolution;
+    if (e.kind === END || out.done) break;
+    out.fadeStep();
+    out.event(e);
     const before = cur.passes;
     cur.next();
-    if (cur.infinite && cur.passes > before && cur.passes >= loops && fadeAt < 0)
-      nextStep = fadeAt = sec;
+    out.passed(cur, before);
   }
-  for (const [ch, notes] of sounding)
-    for (const k of notes) put(ch, tick, [0x80 | (ch & 15), k, 0]);
-  return writeSmf(tracks, tick, seq.resolution);
+  out.releaseSounding();
+  return writeSmf(out.tracks, out.tick, seq.resolution);
 }
 
 function writeSmf(tracks: Map<number, Ev[]>, end: number, resolution: number): Uint8Array {

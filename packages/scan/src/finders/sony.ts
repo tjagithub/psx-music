@@ -23,6 +23,45 @@ async function scanSeq(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   for (const seq of seqs) out.seqs.push({...found(where, {format}, ctx.origin, off), seq});
 }
 
+type Vh = NonNullable<ReturnType<typeof parseVh>>;
+interface Body {
+  vb: Uint8Array;
+  vbFrom: string;
+  fit: number;
+}
+
+/** The VB of the VH at off: in a companion file, after the VH, or found elsewhere in its file. */
+async function bankBody(
+  src: Source,
+  off: number,
+  size: number,
+  h: Vh,
+  ctx: ScanCtx,
+  where: Place,
+): Promise<Body> {
+  if (where.fileSize !== undefined && where.fileSize <= size + 64 && ctx.findVb) {
+    const r = await ctx.findVb(where, h.bodySize);
+    if (r) return {vb: r.data, vbFrom: r.name, fit: vbFit(r.data, 0, h)};
+  }
+  const [vb, fit] = await locateVb(src, off + size, h);
+  if (endFit(vb, 0, h) < 0.5) {
+    const idx = await fileIndex(src, ctx, where);
+    const hit = idx?.find(h, off + size);
+    if (idx && hit) {
+      const moved = await src.read(hit.at, h.bodySize);
+      const vbFrom = (where.file || ctx.origin) + "@" + hex(hit.at - idx.start);
+      return {vb: moved, vbFrom, fit: vbFit(moved, 0, h)};
+    }
+  }
+  return {vb, vbFrom: "inline", fit};
+}
+
+// Konami KCET games wrap each VAB in an "SD0n" container; its songs are KDT1, not SEQ.
+async function inSdBox(src: Source, off: number): Promise<boolean> {
+  const sd = off >= 0x20 ? await src.read(off - 0x20, 0x20) : null;
+  return sd !== null && sd[0] === 0x53 && sd[1] === 0x44 && sd[2] === 0x30;
+}
+
 async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   const ps = u16(await src.read(off, 32), 18);
   if (ps < 1 || ps > 128) return;
@@ -30,31 +69,8 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
   const h = parseVh(await src.read(off, size), 0);
   if (!h) return;
   const where = ctx.place(off);
-  // Konami KCET games wrap each VAB in an "SD0n" container; its songs are KDT1, not SEQ.
-  const sd = off >= 0x20 ? await src.read(off - 0x20, 0x20) : null;
-  const kdt = sd !== null && sd[0] === 0x53 && sd[1] === 0x44 && sd[2] === 0x30;
-  let vb: Uint8Array | null = null;
-  let vbFrom = "inline";
-  if (where.fileSize !== undefined && where.fileSize <= size + 64 && ctx.findVb) {
-    const r = await ctx.findVb(where, h.bodySize);
-    if (r) {
-      vb = r.data;
-      vbFrom = r.name;
-    }
-  }
-  let fit = vb ? vbFit(vb, 0, h) : 0;
-  if (!vb) {
-    [vb, fit] = await locateVb(src, off + size, h);
-    if (endFit(vb, 0, h) < 0.5) {
-      const idx = await fileIndex(src, ctx, where);
-      const hit = idx?.find(h, off + size);
-      if (idx && hit) {
-        vb = await src.read(hit.at, h.bodySize);
-        fit = vbFit(vb, 0, h);
-        vbFrom = (where.file || ctx.origin) + "@" + hex(hit.at - idx.start);
-      }
-    }
-  }
+  const kdt = await inSdBox(src, off);
+  const {vb, vbFrom, fit} = await bankBody(src, off, size, h, ctx, where);
   const body = new Uint8Array(h.bodySize);
   body.set(vb.subarray(0, h.bodySize));
   out.banks.push({

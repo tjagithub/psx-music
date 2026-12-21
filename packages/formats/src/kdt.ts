@@ -102,45 +102,51 @@ export class KdtTrack implements Track {
   }
 
   step(out: TrackOut): void {
-    const d = this.d;
-    if (!this.noDelta) {
-      if (this.pending >= 0) {
-        this.tick += this.pending;
-        this.pending = -1;
-      } else {
-        if (this.p >= this.end) return this.finish();
-        let b: number;
-        let v = 0;
-        do {
-          b = d[this.p++];
-          v = (v << 7) | (b & 0x7f);
-        } while (b & 0x80 && this.p < this.end);
-        this.tick += v;
-      }
-      this.noDelta = true;
-      const l = this.loop;
-      if (l && !this.saved && this.tick > l.t0)
-        this.saved = {p: this.p, last: this.last, ch: this.ch, wait: this.tick - l.t0 - 1};
-      if (l && this.tick >= this.passEnd) this.rewind();
-      return;
-    }
+    if (!this.noDelta) return this.wait();
     if (this.p >= this.end) return this.finish();
-    const s = d[this.p++];
-    if (s < 0x80) {
-      const v = d[this.p++];
-      this.noDelta = (v & 0x80) !== 0;
-      this.last = s;
-      if (v & 0x7f) out.emit(NOTE_ON, s, v & 0x7f);
-      else out.emit(NOTE_OFF, s);
-      return;
+    const s = this.d[this.p++];
+    if (s < 0x80) this.note(out, s);
+    else this.command(out, s & 0x7f);
+  }
+
+  /** Takes the delta before the next event and applies the song loop. */
+  private wait(): void {
+    const d = this.d;
+    if (this.pending >= 0) {
+      this.tick += this.pending;
+      this.pending = -1;
+    } else {
+      if (this.p >= this.end) return this.finish();
+      let b: number;
+      let v = 0;
+      do {
+        b = d[this.p++];
+        v = (v << 7) | (b & 0x7f);
+      } while (b & 0x80 && this.p < this.end);
+      this.tick += v;
     }
-    const cmd = s & 0x7f;
+    this.noDelta = true;
+    const l = this.loop;
+    if (l && !this.saved && this.tick > l.t0)
+      this.saved = {p: this.p, last: this.last, ch: this.ch, wait: this.tick - l.t0 - 1};
+    if (l && this.tick >= this.passEnd) this.rewind();
+  }
+
+  private note(out: TrackOut, key: number): void {
+    const v = this.d[this.p++];
+    this.noDelta = (v & 0x80) !== 0;
+    this.last = key;
+    if (v & 0x7f) out.emit(NOTE_ON, key, v & 0x7f);
+    else out.emit(NOTE_OFF, key);
+  }
+
+  private command(out: TrackOut, cmd: number): void {
     if (cmd === 74 || cmd === 75) {
       this.noDelta = cmd === 75;
       out.emit(NOTE_OFF, this.last);
       return;
     }
-    const v = d[this.p++];
+    const v = this.d[this.p++];
     this.noDelta = (v & 0x80) !== 0;
     const x = v & 0x7f;
     if (cmd === 70) this.ch = x & 15;
@@ -158,18 +164,23 @@ export class KdtTrack implements Track {
   }
 
   private control(out: TrackOut, n: number, v: number): void {
-    if (n === 99 && (v === 20 || v === 30)) {
-      if (v === 20 && this.marks.start < 0) this.marks.start = this.tick;
-      if (v === 30 && this.marks.start >= 0 && this.marks.end < 0) this.marks.end = this.tick;
-      this.msb = v;
-      return;
-    }
-    if (n === 99) this.msb = v;
+    if (n === 99 && (v === 20 || v === 30)) this.loopMark(v);
+    else if (n === 99) this.msb = v;
     else if (n === 98) this.lsb = v;
-    else if (n === 6 && this.msb === 20) this.marks.count = v;
-    else if (n === 6 && this.msb === 16 && this.lsb === 16) this.info.depth = v;
-    else if (n === 91 && v) out.emit(CC, 91, v === 1 ? 0 : 127);
-    else if (n !== 6 && n !== 91) out.emit(CC, n, v);
+    else if (n === 6) this.dataEntry(v);
+    else if (n !== 91) out.emit(CC, n, v);
+    else if (v) out.emit(CC, 91, v === 1 ? 0 : 127);
+  }
+
+  private loopMark(v: number): void {
+    if (v === 20 && this.marks.start < 0) this.marks.start = this.tick;
+    if (v === 30 && this.marks.start >= 0 && this.marks.end < 0) this.marks.end = this.tick;
+    this.msb = v;
+  }
+
+  private dataEntry(v: number): void {
+    if (this.msb === 20) this.marks.count = v;
+    else if (this.msb === 16 && this.lsb === 16) this.info.depth = v;
   }
 }
 

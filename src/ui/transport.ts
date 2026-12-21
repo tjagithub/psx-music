@@ -36,6 +36,35 @@ function loadFormat(): ExportFormat {
   }
 }
 
+/** The now-playing line's parts for a CD track, XA stream or voice clip. */
+function trackDetails(t: TrackEntry): string[] {
+  const x = t.xa;
+  const v = t.vox;
+  if (v)
+    return [
+      t.origin,
+      "MGS voice",
+      t.rate / 1000 + " kHz " + (v.channels === 2 ? "stereo" : "mono"),
+      v.path,
+      ...(t.subtitle ? [t.subtitle] : []),
+    ];
+  if (x)
+    return [
+      t.origin,
+      "XA-ADPCM",
+      t.rate / 1000 + " kHz " + ((x.coding & 3) === 1 ? "stereo" : "mono"),
+      x.path,
+      "channel " + x.channel,
+    ];
+  return [
+    t.origin,
+    "CD audio",
+    "44.1 kHz 16-bit stereo",
+    t.chd ? "from CHD" : "streamed from the image",
+    ...(t.guessed ? ["split at silences (no .cue)"] : []),
+  ];
+}
+
 /** Play controls, seek bar, bank choice, loop/fade, reverb and export. */
 export class Transport {
   readonly el = h("section", {class: "transport"});
@@ -267,33 +296,7 @@ export class Transport {
   setTrack(t: TrackEntry): void {
     this.title.textContent = t.label;
     this.title.title = t.origin;
-    const x = t.xa;
-    const v = t.vox;
-    this.sub.textContent = (
-      v
-        ? [
-            t.origin,
-            "MGS voice",
-            t.rate / 1000 + " kHz " + (v.channels === 2 ? "stereo" : "mono"),
-            v.path,
-            ...(t.subtitle ? [t.subtitle] : []),
-          ]
-        : x
-          ? [
-              t.origin,
-              "XA-ADPCM",
-              t.rate / 1000 + " kHz " + ((x.coding & 3) === 1 ? "stereo" : "mono"),
-              x.path,
-              "channel " + x.channel,
-            ]
-          : [
-              t.origin,
-              "CD audio",
-              "44.1 kHz 16-bit stereo",
-              t.chd ? "from CHD" : "streamed from the image",
-              ...(t.guessed ? ["split at silences (no .cue)"] : []),
-            ]
-    ).join(" · ");
+    this.sub.textContent = trackDetails(t).join(" · ");
     this.seekEl.max = String(Math.max(1, t.duration));
     this.bankBtn.disabled = true;
     this.bankBtn.textContent = "— CD audio —";

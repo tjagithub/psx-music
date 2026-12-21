@@ -48,6 +48,25 @@ function magicOf(d: Uint8Array): string {
   return Array.from(d.subarray(0, 4), (b) => b.toString(16).padStart(2, "0")).join(" ");
 }
 
+/** The data track a folder's cue names, else its biggest BIN. */
+async function dataTrack(
+  arg: string,
+  cue: string[],
+  pick: (re: RegExp) => string[],
+): Promise<Image | undefined> {
+  const text = cue.length ? await Bun.file(cue[0]).text() : "";
+  const first = text.match(/FILE\s+"([^"]+)"/i)?.[1];
+  const audio = (text.match(/TRACK\s+\d+\s+AUDIO/gi) ?? []).length;
+  if (first && (await Bun.file(join(arg, first)).exists()))
+    return {path: join(arg, first), name: first, audioTracks: audio};
+  // No cue, or one naming a file since renamed: take the biggest image.
+  const bins = pick(/\.(bin|img)$/i);
+  const sizes = await Promise.all(bins.map(async (p) => (await stat(p)).size));
+  const i = sizes.indexOf(Math.max(...sizes));
+  if (i < 0) return undefined;
+  return {path: bins[i], name: bins[i].replace(/^.*\//, ""), audioTracks: audio};
+}
+
 /** One image per disc folder: a CHD or ISO, else the data track a cue names, else the biggest BIN. */
 async function findImages(arg: string): Promise<Image[]> {
   const st = await stat(arg);
@@ -60,18 +79,8 @@ async function findImages(arg: string): Promise<Image[]> {
     for (const p of [...chd, ...iso])
       out.push({path: p, name: p.replace(/^.*\//, ""), audioTracks: 0});
   else {
-    const text = cue.length ? await Bun.file(cue[0]).text() : "";
-    const first = text.match(/FILE\s+"([^"]+)"/i)?.[1];
-    const audio = (text.match(/TRACK\s+\d+\s+AUDIO/gi) ?? []).length;
-    if (first && (await Bun.file(join(arg, first)).exists()))
-      out.push({path: join(arg, first), name: first, audioTracks: audio});
-    else {
-      // No cue, or one naming a file since renamed: take the biggest image.
-      const bins = pick(/\.(bin|img)$/i);
-      const sizes = await Promise.all(bins.map(async (p) => (await stat(p)).size));
-      const i = sizes.indexOf(Math.max(...sizes));
-      if (i >= 0) out.push({path: bins[i], name: bins[i].replace(/^.*\//, ""), audioTracks: audio});
-    }
+    const img = await dataTrack(arg, cue, pick);
+    if (img) out.push(img);
   }
   for (const n of names) {
     const p = join(arg, n);

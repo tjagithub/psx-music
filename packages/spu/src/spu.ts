@@ -5,6 +5,8 @@ export const RATE = 44100;
 export const VOICES = 24;
 export const SCOPE = 512;
 
+const clip = (x: number): number => (x > 1 ? 1 : x < -1 ? -1 : x);
+
 /** 24-voice mixer with reverb send and per-voice oscilloscope capture. */
 export class Spu {
   readonly voices = Array.from({length: VOICES}, (_, i) => new Voice(i));
@@ -52,8 +54,8 @@ export class Spu {
       rv.process(rl, rr);
       let ol = (dl + rv.outL) * g;
       let or = (dr + rv.outR) * g;
-      ol = ol > 1 ? 1 : ol < -1 ? -1 : ol;
-      or = or > 1 ? 1 : or < -1 ? -1 : or;
+      ol = clip(ol);
+      or = clip(or);
       L[off + i] = ol;
       R[off + i] = or;
       const al = Math.abs(ol);

@@ -113,6 +113,86 @@ function varlen(d: Uint8Array, p: number, end: number): [number, number] | null 
   return null;
 }
 
+/** One event read off a stream; next is where the following delta starts. */
+interface Msg {
+  kind: number;
+  ch: number;
+  a: number;
+  b: number;
+  next: number;
+  /** A two-byte channel message: the event limit is checked after these. */
+  two?: boolean;
+}
+
+const msg = (next: number, kind: number, ch = 0, a = 0, b = 0): Msg => ({kind, ch, a, b, next});
+
+/** The meta event whose type byte is at p. */
+function metaEvent(d: Uint8Array, p: number, end: number, sony: boolean): Msg | null {
+  if (p >= end) return null;
+  const type = d[p++];
+  if (type === 0x2f) return msg(!sony && d[p] === 0 ? p + 1 : p, END);
+  if (sony) {
+    if (type !== 0x51 || p + 3 > end) return null;
+    const t = u24be(d, p);
+    return t ? msg(p + 3, TEMPO, 0, t) : null;
+  }
+  const lv = varlen(d, p, end);
+  if (!lv) return null;
+  const [len, at] = lv;
+  if (type === 0x51 && len === 3 && at + 3 <= end) return msg(at + len, TEMPO, 0, u24be(d, at));
+  return msg(at + len, NOP);
+}
+
+/** Sony streams have no sysex events; standard MIDI ones are skipped. */
+function sysexEvent(d: Uint8Array, p: number, end: number, sony: boolean): Msg | null {
+  const lv = sony ? null : varlen(d, p, end);
+  return lv ? msg(lv[1] + lv[0], NOP) : null;
+}
+
+function twoByteEvent(hi: number, ch: number, a: number, v: number, next: number): Msg {
+  if (hi === 0x90 && v) return msg(next, NOTE_ON, ch, a, v);
+  if (hi === 0x90 || hi === 0x80) return msg(next, NOTE_OFF, ch, a);
+  if (hi === 0xb0) return msg(next, CC, ch, a, v);
+  if (hi === 0xe0) return msg(next, BEND, ch, ((v << 7) | a) - 8192);
+  return msg(next, NOP, ch, a, v);
+}
+
+/** The channel message with status c whose data starts at p. */
+function channelEvent(d: Uint8Array, p: number, end: number, c: number): Msg | null {
+  if (c >= 0xf0) return null;
+  const hi = c & 0xf0;
+  const ch = c & 0x0f;
+  const two = hi !== 0xc0 && hi !== 0xd0;
+  if (p + (two ? 2 : 1) > end) return null;
+  const a = d[p++];
+  if (a & 0x80) return null;
+  if (!two) return msg(p, hi === 0xc0 ? PROGRAM : NOP, ch, a);
+  const v = d[p++];
+  if (v & 0x80) return null;
+  return {...twoByteEvent(hi, ch, a, v, p), two};
+}
+
+function readMsg(d: Uint8Array, p: number, end: number, c: number, sony: boolean): Msg | null {
+  if (c === 0xff) return metaEvent(d, p, end, sony);
+  if (c === 0xf0 || c === 0xf7) return sysexEvent(d, p, end, sony);
+  return channelEvent(d, p, end, c);
+}
+
+/** The event at p, after its delta; the status byte may be left out. */
+function readEvent(
+  d: Uint8Array,
+  p: number,
+  end: number,
+  status: number,
+  sony: boolean,
+): (Msg & {status: number}) | null {
+  const running = !(d[p] & 0x80);
+  const c = running ? status : d[p];
+  if (!c) return null;
+  const m = readMsg(d, running ? p : p + 1, end, c, sony);
+  return m && Object.assign(m, {status: c < 0xf0 ? c : status});
+}
+
 // Sony SEQ writes meta events without the length byte ("FF 51 tt tt tt", "FF 2F");
 // sony=false parses standard MIDI meta/sysex events instead.
 function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stream | null {
@@ -120,75 +200,20 @@ function parseStream(d: Uint8Array, o: number, end: number, sony: boolean): Stre
   let p = o;
   let status = 0;
   let notes = 0;
-  const push = (delta: number, kind: number, ch: number, a: number, b: number) => {
-    events.push({delta, kind, ch, a, b});
-  };
   while (p < end) {
     const dv = varlen(d, p, end);
     if (!dv) return null;
     const delta = dv[0];
     p = dv[1];
     if (p >= end) break;
-    let c = d[p];
-    if (c & 0x80) {
-      p++;
-      if (c < 0xf0) status = c;
-    } else {
-      if (!status) return null;
-      c = status;
-    }
-    if (c === 0xff) {
-      if (p >= end) return null;
-      const type = d[p++];
-      if (type === 0x2f) {
-        push(delta, END, 0, 0, 0);
-        if (!sony && d[p] === 0) p++;
-        return {events, end: p, notes, terminated: true};
-      }
-      if (sony) {
-        if (type !== 0x51 || p + 3 > end) return null;
-        const t = u24be(d, p);
-        p += 3;
-        if (!t) return null;
-        push(delta, TEMPO, 0, t, 0);
-      } else {
-        const lv = varlen(d, p, end);
-        if (!lv) return null;
-        p = lv[1];
-        if (type === 0x51 && lv[0] === 3 && p + 3 <= end) push(delta, TEMPO, 0, u24be(d, p), 0);
-        else push(delta, NOP, 0, 0, 0);
-        p += lv[0];
-      }
-      continue;
-    }
-    if (c === 0xf0 || c === 0xf7) {
-      const lv = sony ? null : varlen(d, p, end);
-      if (!lv) return null;
-      p = lv[1] + lv[0];
-      push(delta, NOP, 0, 0, 0);
-      continue;
-    }
-    if (c >= 0xf0) return null;
-    const hi = c & 0xf0;
-    const ch = c & 0x0f;
-    const two = hi !== 0xc0 && hi !== 0xd0;
-    if (p + (two ? 2 : 1) > end) return null;
-    const a = d[p++];
-    if (a & 0x80) return null;
-    if (!two) {
-      push(delta, hi === 0xc0 ? PROGRAM : NOP, ch, a, 0);
-      continue;
-    }
-    const v = d[p++];
-    if (v & 0x80) return null;
-    if (hi === 0x90 && v) {
-      push(delta, NOTE_ON, ch, a, v);
-      notes++;
-    } else if (hi === 0x90 || hi === 0x80) push(delta, NOTE_OFF, ch, a, 0);
-    else if (hi === 0xb0) push(delta, CC, ch, a, v);
-    else if (hi === 0xe0) push(delta, BEND, ch, ((v << 7) | a) - 8192, 0);
-    else push(delta, NOP, ch, a, v);
-    if (events.length > MAX_EVENTS) return null;
+    const m = readEvent(d, p, end, status, sony);
+    if (!m) return null;
+    status = m.status;
+    events.push({delta, kind: m.kind, ch: m.ch, a: m.a, b: m.b});
+    p = m.next;
+    if (m.kind === END) return {events, end: p, notes, terminated: true};
+    if (m.kind === NOTE_ON) notes++;
+    if (m.two && events.length > MAX_EVENTS) return null;
   }
   return {events, end: p, notes, terminated: false};
 }

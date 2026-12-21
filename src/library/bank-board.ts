@@ -37,6 +37,31 @@ function padName(b: BankEntry): string {
   return n ?? (b.short === baseName(b.file || b.origin) ? "1" : b.short);
 }
 
+/** The file group a bank's pad goes in, made (with its folder section) when first met. */
+function groupOf(
+  sections: Map<string, PadSection>,
+  groups: Map<string, PadGroup>,
+  b: BankEntry,
+  oneDisc: boolean,
+): PadGroup {
+  const dir = dirName(b.file);
+  const title = oneDisc ? dir : b.origin + (dir ? " › " + dir : "");
+  let s = sections.get(title);
+  if (!s) sections.set(title, (s = {title, groups: []}));
+  const key = b.origin + "\n" + b.file;
+  let g = groups.get(key);
+  if (!g) {
+    g = {
+      title: baseName(b.file) || "Outside the file system",
+      path: b.file || b.origin,
+      pads: [],
+    };
+    groups.set(key, g);
+    s.groups.push(g);
+  }
+  return g;
+}
+
 /** The banks a song can use, as folder → file → pad, in library order. */
 export function padSections(
   song: Pick<SongEntry, "family">,
@@ -54,21 +79,7 @@ export function padSections(
   for (const b of usable) {
     const holds = folded.get(b.id);
     if (!holds || (q && ![b, ...holds].some(matches))) continue;
-    const dir = dirName(b.file);
-    const title = oneDisc ? dir : b.origin + (dir ? " › " + dir : "");
-    let s = sections.get(title);
-    if (!s) sections.set(title, (s = {title, groups: []}));
-    const key = b.origin + "\n" + b.file;
-    let g = groups.get(key);
-    if (!g) {
-      g = {
-        title: baseName(b.file) || "Outside the file system",
-        path: b.file || b.origin,
-        pads: [],
-      };
-      groups.set(key, g);
-      s.groups.push(g);
-    }
+    const g = groupOf(sections, groups, b, oneDisc);
     g.pads.push({bank: b, name: padName(b), holds});
   }
   return [...sections.values()];

@@ -90,10 +90,7 @@ export class Envelope {
     this.counter += inc;
     if (!(this.counter & 0x8000)) return;
     this.counter = 0;
-    let lvl = this.level + step;
-    if (dec) {
-      if (lvl < 0) lvl = 0;
-    } else if (lvl > 0x7fff) lvl = 0x7fff;
-    this.level = lvl;
+    const lvl = this.level + step;
+    this.level = dec ? Math.max(lvl, 0) : Math.min(lvl, 0x7fff);
   }
 }

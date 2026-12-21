@@ -1,7 +1,7 @@
 // Flags FFT songs whose looping tracks have different loop lengths (a sign of a misread opcode). Usage: bun allens.ts IMAGE
 import {openDisc} from "@psx/scan/sources";
 import {listIso} from "@psx/disc/iso9660";
-import {FftTrack} from "./fftcopy";
+import {FftTrack} from "@psx/formats/fft-track";
 const disc = (await openDisc(Bun.file(process.argv[2])))!;
 const files = await listIso((o: number, n: number) => disc.src.read(o, n));
 let ok = 0;

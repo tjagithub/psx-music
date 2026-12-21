@@ -3,7 +3,7 @@
 import {s16, u16, u32} from "@psx/disc/bytes";
 import {BEND, CC, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence} from "./seq";
 import {flatten, type Track, type TrackOut} from "./tracks";
-import {makeTone, type Program} from "./vab";
+import {makeTone, type Program, type Tone} from "./vab";
 
 export const WMD_MAGIC = 0x58535053; // "SPSX" as a little-endian u32
 
@@ -65,21 +65,8 @@ class WessTrack implements Track {
 
   step(out: TrackOut): void {
     const d = this.d;
-    if (this.tick === 0 && this.p === this.t.start) {
-      out.emit(PROGRAM, this.t.patch);
-      out.emit(CC, 7, this.t.vol);
-      out.emit(CC, 10, this.t.pan);
-      out.emit(CC, 91, this.t.reverb ? 127 : 0);
-    }
-    if (!this.noDelta) {
-      let v = 0;
-      let b: number;
-      do {
-        b = d[this.p++];
-        v = (v << 7) | (b & 0x7f);
-      } while (b & 0x80 && this.p < this.t.end);
-      this.tick += v;
-    }
+    if (this.tick === 0 && this.p === this.t.start) this.setUp(out);
+    if (!this.noDelta) this.wait();
     this.noDelta = false;
     if (this.p >= this.t.end) return void (this.done = true);
     if (!this.seen.has(this.p)) this.seen.set(this.p, this.tick);
@@ -87,18 +74,65 @@ class WessTrack implements Track {
     const a = this.p + 1;
     if (op >= ARGS.length) return void (this.done = true);
     this.p = a + ARGS[op];
-    if (op === ON) out.emit(d[a + 1] ? NOTE_ON : NOTE_OFF, d[a], d[a + 1]);
-    else if (op === OFF) out.emit(NOTE_OFF, d[a]);
-    else if (op === PATCH) out.emit(PROGRAM, u16(d, a));
-    else if (op === PITCH) out.emit(BEND, Math.max(-8192, Math.min(8191, s16(d, a))));
-    else if (op === VOL) out.emit(CC, 7, d[a]);
-    else if (op === PAN) out.emit(CC, 10, d[a]);
-    else if (op === PEDAL) out.emit(CC, 64, d[a]);
-    // The driver switches a voice's reverb on for any nonzero level (PsyDoom psxcmd.cpp).
-    else if (op === REVERB) out.emit(CC, 91, d[a] ? 127 : 0);
-    else if (op === CHORUS) out.emit(CC, 93, d[a]);
-    else if (op === JUMP) this.jump(u16(d, a));
-    else if (op === END) this.done = true;
+    this.play(out, op, a);
+  }
+
+  /** The track header's patch and mix, sent before its first event. */
+  private setUp(out: TrackOut): void {
+    out.emit(PROGRAM, this.t.patch);
+    out.emit(CC, 7, this.t.vol);
+    out.emit(CC, 10, this.t.pan);
+    out.emit(CC, 91, this.t.reverb ? 127 : 0);
+  }
+
+  private wait(): void {
+    let v = 0;
+    let b: number;
+    do {
+      b = this.d[this.p++];
+      v = (v << 7) | (b & 0x7f);
+    } while (b & 0x80 && this.p < this.t.end);
+    this.tick += v;
+  }
+
+  /** Runs op, whose arguments start at a. */
+  private play(out: TrackOut, op: number, a: number): void {
+    const d = this.d;
+    switch (op) {
+      case ON:
+        out.emit(d[a + 1] ? NOTE_ON : NOTE_OFF, d[a], d[a + 1]);
+        break;
+      case OFF:
+        out.emit(NOTE_OFF, d[a]);
+        break;
+      case PATCH:
+        out.emit(PROGRAM, u16(d, a));
+        break;
+      case PITCH:
+        out.emit(BEND, Math.max(-8192, Math.min(8191, s16(d, a))));
+        break;
+      case VOL:
+        out.emit(CC, 7, d[a]);
+        break;
+      case PAN:
+        out.emit(CC, 10, d[a]);
+        break;
+      case PEDAL:
+        out.emit(CC, 64, d[a]);
+        break;
+      // The driver switches a voice's reverb on for any nonzero level (PsyDoom psxcmd.cpp).
+      case REVERB:
+        out.emit(CC, 91, d[a] ? 127 : 0);
+        break;
+      case CHORUS:
+        out.emit(CC, 93, d[a]);
+        break;
+      case JUMP:
+        this.jump(u16(d, a));
+        break;
+      case END:
+        this.done = true;
+    }
   }
 
   private jump(label: number): void {
@@ -147,6 +181,56 @@ function parseSeq(
   return {tracks, next: p};
 }
 
+/** The 16-byte tone at m, of patch prog. */
+function wmdTone(d: Uint8Array, m: number, prog: number): Tone {
+  // priority, reverb (unused: tracks set it), volume, pan, root key, fine tune, key range, bend
+  // range, sample, ADSR
+  return makeTone({
+    prior: d[m],
+    mode: 0,
+    vol: d[m + 2],
+    pan: d[m + 3],
+    center: d[m + 4],
+    shift: d[m + 5],
+    min: d[m + 6],
+    max: d[m + 7],
+    pbmin: d[m + 8],
+    pbmax: d[m + 9],
+    vag: u16(d, m + 10) + 1,
+    adsr1: u16(d, m + 12),
+    adsr2: u16(d, m + 14),
+    prog,
+  });
+}
+
+/** N patches at pOff, each a run of the nt tones at mOff. */
+function readPatches(d: Uint8Array, pOff: number, n: number, mOff: number, nt: number) {
+  const programs: (Program | null)[] = [];
+  for (let i = 0; i < n; i++) {
+    const count = d[pOff + i * 4];
+    const first = u16(d, pOff + i * 4 + 2);
+    const tones = [];
+    for (let k = first; k < first + count && k < nt; k++) tones.push(wmdTone(d, mOff + k * 16, i));
+    programs.push(tones.length ? {index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones} : null);
+  }
+  return programs;
+}
+
+/** Sample ids of every patch the tracks start with or switch to. */
+function usedSamples(d: Uint8Array, tracks: TrackInfo[], programs: (Program | null)[]) {
+  const used = new Set(tracks.map((t) => t.patch));
+  for (const t of tracks)
+    for (let q = t.start; q < t.end;) {
+      while (d[q] & 0x80) q++;
+      const op = d[++q];
+      if (op === PATCH) used.add(u16(d, q + 1));
+      q += 1 + (ARGS[op] ?? 0);
+    }
+  const samples = new Set<number>();
+  for (const u of used) for (const t of programs[u]?.tones ?? []) samples.add(t.vag - 1);
+  return samples;
+}
+
 /** Parses the module at o: one patch group (SPU driver), its tables, then the sequences. */
 export function parseWmd(d: Uint8Array, o = 0): WessModule | null {
   if (o + 44 > d.length || u32(d, o) !== WMD_MAGIC || u32(d, o + 4) !== 1) return null;
@@ -159,50 +243,12 @@ export function parseWmd(d: Uint8Array, o = 0): WessModule | null {
   let p = iOff + n(16) * 12 + n(20) * n(22) + u32(d, g + 24);
   if (p > d.length) return null;
   const sampleSizes = Array.from({length: n(16)}, (_, i) => u32(d, iOff + i * 12 + 4));
-  const programs: (Program | null)[] = [];
-  for (let i = 0; i < n(8); i++) {
-    const count = d[pOff + i * 4];
-    const first = u16(d, pOff + i * 4 + 2);
-    const tones = [];
-    for (let k = first; k < first + count && k < n(12); k++) {
-      const m = mOff + k * 16;
-      // priority, reverb (unused: tracks set it), volume, pan, root key, fine tune, key range, bend
-      // range, sample, ADSR
-      tones.push(
-        makeTone({
-          prior: d[m],
-          mode: 0,
-          vol: d[m + 2],
-          pan: d[m + 3],
-          center: d[m + 4],
-          shift: d[m + 5],
-          min: d[m + 6],
-          max: d[m + 7],
-          pbmin: d[m + 8],
-          pbmax: d[m + 9],
-          vag: u16(d, m + 10) + 1,
-          adsr1: u16(d, m + 12),
-          adsr2: u16(d, m + 14),
-          prog: i,
-        }),
-      );
-    }
-    programs.push(tones.length ? {index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones} : null);
-  }
+  const programs = readPatches(d, pOff, n(8), mOff, n(12));
   const seqs: WessSeq[] = [];
   for (let s = 0; s < u16(d, o + 8); s++) {
     const r = parseSeq(d, p, d.length);
     if (!r) return null;
-    const used = new Set(r.tracks.map((t) => t.patch));
-    for (const t of r.tracks)
-      for (let q = t.start; q < t.end;) {
-        while (d[q] & 0x80) q++;
-        const op = d[++q];
-        if (op === PATCH) used.add(u16(d, q + 1));
-        q += 1 + (ARGS[op] ?? 0);
-      }
-    const samples = new Set<number>();
-    for (const u of used) for (const t of programs[u]?.tones ?? []) samples.add(t.vag - 1);
+    const samples = usedSamples(d, r.tracks, programs);
     const t0 = r.tracks[0];
     const seq = flatten(
       () => r.tracks.map((t) => new WessTrack(d, t)),

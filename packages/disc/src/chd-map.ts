@@ -24,8 +24,7 @@ export interface HunkMap {
   crc: Uint16Array;
 }
 
-/** MAME's Huffman: code lengths in an RLE tree, canonical codes with the longest first. */
-function huffman(br: BitReader, numCodes: number, maxBits: number): () => number {
+function readLengths(br: BitReader, numCodes: number, maxBits: number): Uint8Array {
   const lens = new Uint8Array(numCodes);
   const nb = maxBits >= 16 ? 5 : maxBits >= 8 ? 4 : 3;
   for (let cur = 0; cur < numCodes;) {
@@ -42,6 +41,11 @@ function huffman(br: BitReader, numCodes: number, maxBits: number): () => number
       while (rep--) lens[cur++] = w;
     }
   }
+  return lens;
+}
+
+/** First canonical code of each length. */
+function firstCodes(lens: Uint8Array): Uint32Array {
   const start = new Uint32Array(33);
   for (const l of lens) start[l]++;
   let cur = 0;
@@ -51,6 +55,13 @@ function huffman(br: BitReader, numCodes: number, maxBits: number): () => number
     start[len] = cur;
     cur = next;
   }
+  return start;
+}
+
+/** MAME's Huffman: code lengths in an RLE tree, canonical codes with the longest first. */
+function huffman(br: BitReader, numCodes: number, maxBits: number): () => number {
+  const lens = readLengths(br, numCodes, maxBits);
+  const start = firstCodes(lens);
   const lookup = new Uint16Array(1 << maxBits);
   for (let c = 0; c < numCodes; c++) {
     const l = lens[c];
@@ -71,6 +82,67 @@ const u48 = (d: Uint8Array, o: number): number =>
     + ((d[o + 2] << 24) | (d[o + 3] << 16) | (d[o + 4] << 8) | d[o + 5]))
   >>> 0;
 
+/** Expands the run-length coded hunk types. */
+function readTypes(type: Uint8Array, next: () => number): void {
+  let last = 0;
+  for (let h = 0, rep = 0; h < type.length; h++) {
+    if (rep > 0) {
+      type[h] = last;
+      rep--;
+      continue;
+    }
+    const v = next();
+    if (v === Hunk.RleSmall) rep = 2 + next();
+    else if (v === Hunk.RleLarge) rep = 2 + 16 + (next() << 4) + next();
+    else last = v;
+    type[h] = last;
+  }
+}
+
+/** What the per-hunk map entries are read with. */
+interface Refs {
+  br: BitReader;
+  hunkBytes: number;
+  unitBytes: number;
+  lengthBits: number;
+  selfBits: number;
+  parentBits: number;
+}
+
+/** Running positions carried from one hunk to the next. */
+interface Cursor {
+  data: number;
+  self: number;
+  parent: number;
+}
+
+function placeData(m: HunkMap, h: number, r: Refs, at: Cursor): void {
+  const len = m.type[h] === Hunk.None ? r.hunkBytes : r.br.read(r.lengthBits);
+  m.offset[h] = at.data;
+  m.length[h] = len;
+  at.data += len;
+  m.crc[h] = r.br.read(16);
+}
+
+/** A hunk that copies another: of this file (Self) or of the parent. */
+function placeRef(m: HunkMap, h: number, r: Refs, at: Cursor): void {
+  const t = m.type[h];
+  if (t === Hunk.Self) m.offset[h] = at.self = r.br.read(r.selfBits);
+  else if (t === Hunk.Parent) m.offset[h] = at.parent = r.br.read(r.parentBits);
+  else if (t === Hunk.Self0 || t === Hunk.Self1) {
+    if (t === Hunk.Self1) at.self++;
+    m.type[h] = Hunk.Self;
+    m.offset[h] = at.self;
+  } else if (t === Hunk.ParentSelf) {
+    m.type[h] = Hunk.Parent;
+    m.offset[h] = at.parent = Math.floor((h * r.hunkBytes) / r.unitBytes);
+  } else if (t === Hunk.Parent0 || t === Hunk.Parent1) {
+    if (t === Hunk.Parent1) at.parent += r.hunkBytes / r.unitBytes;
+    m.type[h] = Hunk.Parent;
+    m.offset[h] = at.parent;
+  } else throw new Error("CHD map: bad hunk type " + t);
+}
+
 /** Decodes a compressed map: `head` is its 16-byte header, `body` the bits after it. */
 export function decodeMap(
   head: Uint8Array,
@@ -90,44 +162,13 @@ export function decodeMap(
     offset: new Float64Array(hunks),
     crc: new Uint16Array(hunks),
   };
-  let last = 0;
-  for (let h = 0, rep = 0; h < hunks; h++) {
-    if (rep > 0) {
-      m.type[h] = last;
-      rep--;
-      continue;
-    }
-    const v = next();
-    if (v === Hunk.RleSmall) rep = 2 + next();
-    else if (v === Hunk.RleLarge) rep = 2 + 16 + (next() << 4) + next();
-    else last = v;
-    m.type[h] = last;
-  }
-  let cur = first;
-  let lastSelf = 0;
-  let lastParent = 0;
+  readTypes(m.type, next);
+  const refs: Refs = {br, hunkBytes, unitBytes, lengthBits, selfBits, parentBits};
+  const at: Cursor = {data: first, self: 0, parent: 0};
   for (let h = 0; h < hunks; h++) {
     const t = m.type[h];
-    if (t <= Hunk.Codec3 || t === Hunk.None) {
-      const len = t === Hunk.None ? hunkBytes : br.read(lengthBits);
-      m.offset[h] = cur;
-      m.length[h] = len;
-      cur += len;
-      m.crc[h] = br.read(16);
-    } else if (t === Hunk.Self) m.offset[h] = lastSelf = br.read(selfBits);
-    else if (t === Hunk.Parent) m.offset[h] = lastParent = br.read(parentBits);
-    else if (t === Hunk.Self0 || t === Hunk.Self1) {
-      if (t === Hunk.Self1) lastSelf++;
-      m.type[h] = Hunk.Self;
-      m.offset[h] = lastSelf;
-    } else if (t === Hunk.ParentSelf) {
-      m.type[h] = Hunk.Parent;
-      m.offset[h] = lastParent = Math.floor((h * hunkBytes) / unitBytes);
-    } else if (t === Hunk.Parent0 || t === Hunk.Parent1) {
-      if (t === Hunk.Parent1) lastParent += hunkBytes / unitBytes;
-      m.type[h] = Hunk.Parent;
-      m.offset[h] = lastParent;
-    } else throw new Error("CHD map: bad hunk type " + t);
+    if (t <= Hunk.Codec3 || t === Hunk.None) placeData(m, h, refs, at);
+    else placeRef(m, h, refs, at);
   }
   if (rawMapCrc(m) !== mapCrc) throw new Error("CHD map: checksum mismatch");
   return m;

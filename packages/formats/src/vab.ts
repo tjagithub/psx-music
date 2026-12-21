@@ -88,6 +88,19 @@ interface RawProg {
   mpan: number;
 }
 
+/** Program i's usable tones in a block; score counts those that name it. */
+function readBlock(d: Uint8Array, at: number, n: number, vs: number, i: number) {
+  const tones: Tone[] = [];
+  let score = 0;
+  for (let k = 0; k < n; k++) {
+    const t = readTone(d, at + k * 32);
+    if (t.vag < 1 || t.vag > vs || t.min > t.max) continue;
+    if (t.prog === i) score++;
+    tones.push(t);
+  }
+  return {tones, score};
+}
+
 // Tone blocks (16 x 32 bytes) are normally packed in order of non-empty programs; some
 // files index them by program number instead. Both layouts are tried and scored.
 function layout(
@@ -107,13 +120,9 @@ function layout(
     if (n === 0) continue;
     const b = packed ? block++ : i;
     if (b >= ps) continue;
-    const tones: Tone[] = [];
-    for (let k = 0; k < n; k++) {
-      const t = readTone(d, toneBase + b * 512 + k * 32);
-      if (t.vag < 1 || t.vag > vs || t.min > t.max) continue;
-      if (t.prog === i) score++;
-      tones.push(t);
-    }
+    const read = readBlock(d, toneBase + b * 512, n, vs, i);
+    score += read.score;
+    const {tones} = read;
     if (tones.length)
       programs[i] = {index: i, mvol: p.mvol, prior: p.prior, mode: p.mode, mpan: p.mpan, tones};
   }

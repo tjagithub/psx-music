@@ -5,7 +5,7 @@ import {SeqCursor} from "@psx/formats/cursor";
 import {songBank} from "./song-bank";
 import {AUDITION, Sequencer} from "./sequencer";
 
-import {type Bank, CH_STRIDE, type Msg, type Snapshot, VOICE_STRIDE} from "./types";
+import {type Bank, CH_STRIDE, type Msg, type Options, type Snapshot, VOICE_STRIDE} from "./types";
 
 /** Samples per driver LFO tick: VBlank (60 Hz) unless the song names its driver's rate. */
 const lfoStep = (seq: Sequence | null): number => RATE / (seq?.driverHz ?? 60);
@@ -36,23 +36,10 @@ export class Engine {
   handle(m: Msg): void {
     switch (m.t) {
       case "load":
-        this.seq = m.seq;
-        this.seqr.bank =
-          m.bank && m.seq?.instruments ? songBank(m.bank, m.seq.instruments) : m.bank;
-        this.seqr.linear = !!m.seq?.linear;
-        this.seqr.mono = !!m.seq?.mono;
-        this.seqr.panLevel = m.seq?.panLevel;
-        this.seqr.latched = !!m.seq?.latched;
-        this.seqr.gain = m.seq?.gain ?? 1;
-        this.lfoWait = lfoStep(m.seq);
-        this.playing = false;
-        this.ended = false;
-        this.rewind();
+        this.load(m.seq, m.bank);
         break;
       case "play":
-        if (this.ended) this.rewind();
-        this.ended = false;
-        this.playing = !!this.seq;
+        this.play();
         break;
       case "pause":
         this.playing = false;
@@ -67,28 +54,58 @@ export class Engine {
         this.seekTo(m.sec);
         break;
       case "opts":
-        if (m.loops !== undefined) this.loops = m.loops;
-        if (m.fadeSec !== undefined) this.fadeSec = m.fadeSec;
-        if (m.master !== undefined) this.master = m.master;
-        if (m.reverbType !== undefined) this.spu.reverb.setPreset(m.reverbType);
-        if (m.reverbDepth !== undefined) this.spu.reverb.depth = m.reverbDepth;
-        if (m.reverbMode !== undefined) this.seqr.reverbMode = m.reverbMode;
-        if (m.mute !== undefined) this.seqr.mute = m.mute;
-        this.seqr.refresh();
+        this.setOptions(m);
         break;
       case "audition":
         this.auditionBank = m.bank;
         break;
       case "note":
-        if (m.on) {
-          this.seqr.ch[AUDITION].program = m.prog;
-          this.seqr.noteOn(AUDITION, m.note, m.vel, this.auditionBank);
-        } else this.seqr.noteOff(AUDITION, m.note);
+        this.auditionNote(m.on, m.prog, m.note, m.vel);
         break;
       case "vag":
         this.playVag(m.data, m.rate);
         break;
     }
+  }
+
+  private load(seq: Sequence | null, bank: Bank | null): void {
+    this.seq = seq;
+    this.seqr.bank = bank && seq?.instruments ? songBank(bank, seq.instruments) : bank;
+    this.seqr.linear = !!seq?.linear;
+    this.seqr.mono = !!seq?.mono;
+    this.seqr.panLevel = seq?.panLevel;
+    this.seqr.latched = !!seq?.latched;
+    this.seqr.gain = seq?.gain ?? 1;
+    this.lfoWait = lfoStep(seq);
+    this.playing = false;
+    this.ended = false;
+    this.rewind();
+  }
+
+  private play(): void {
+    if (this.ended) this.rewind();
+    this.ended = false;
+    this.playing = !!this.seq;
+  }
+
+  private setOptions(o: Options): void {
+    if (o.loops !== undefined) this.loops = o.loops;
+    if (o.fadeSec !== undefined) this.fadeSec = o.fadeSec;
+    if (o.master !== undefined) this.master = o.master;
+    if (o.reverbType !== undefined) this.spu.reverb.setPreset(o.reverbType);
+    if (o.reverbDepth !== undefined) this.spu.reverb.depth = o.reverbDepth;
+    if (o.reverbMode !== undefined) this.seqr.reverbMode = o.reverbMode;
+    if (o.mute !== undefined) this.seqr.mute = o.mute;
+    this.seqr.refresh();
+  }
+
+  private auditionNote(on: boolean, prog: number, note: number, vel: number): void {
+    if (!on) {
+      this.seqr.noteOff(AUDITION, note);
+      return;
+    }
+    this.seqr.ch[AUDITION].program = prog;
+    this.seqr.noteOn(AUDITION, note, vel, this.auditionBank);
   }
 
   private playVag(data: Uint8Array | null, rate: number): void {
@@ -187,27 +204,11 @@ export class Engine {
   render(L: Float32Array, R: Float32Array, off: number, n: number): void {
     let pos = 0;
     while (pos < n) {
-      let chunk = n - pos;
       const ticks = this.playing && !!this.seq?.driverHz;
-      if (this.playing && !this.seqDone) {
-        this.pump();
-        if (!this.seqDone) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.wait)));
-      }
-      if (ticks) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.tickWait)));
-      chunk = Math.min(chunk, Math.max(1, Math.ceil(this.lfoWait)));
+      const chunk = this.nextChunk(n - pos, ticks);
       this.spu.render(L, R, off + pos, chunk, this.gain());
-      this.lfoWait -= chunk;
-      if (this.lfoWait <= 0) {
-        this.lfoWait += lfoStep(this.seq);
-        this.seqr.lfoTick();
-      }
-      if (ticks) {
-        this.tickWait -= chunk;
-        if (this.tickWait <= 0) {
-          this.tickWait += this.spt();
-          this.seqr.songTick();
-        }
-      }
+      this.clockLfo(chunk);
+      if (ticks) this.clockTick(chunk);
       if (this.playing) {
         this.wait -= chunk;
         this.time += chunk / RATE;
@@ -215,6 +216,31 @@ export class Engine {
       }
       pos += chunk;
     }
+  }
+
+  /** Runs the due song events, then gives the samples to the next event, tick or LFO step. */
+  private nextChunk(left: number, ticks: boolean): number {
+    let chunk = left;
+    if (this.playing && !this.seqDone) {
+      this.pump();
+      if (!this.seqDone) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.wait)));
+    }
+    if (ticks) chunk = Math.min(chunk, Math.max(1, Math.ceil(this.tickWait)));
+    return Math.min(chunk, Math.max(1, Math.ceil(this.lfoWait)));
+  }
+
+  private clockLfo(samples: number): void {
+    this.lfoWait -= samples;
+    if (!(this.lfoWait <= 0)) return;
+    this.lfoWait += lfoStep(this.seq);
+    this.seqr.lfoTick();
+  }
+
+  private clockTick(samples: number): void {
+    this.tickWait -= samples;
+    if (!(this.tickWait <= 0)) return;
+    this.tickWait += this.spt();
+    this.seqr.songTick();
   }
 
   snapshot(): Snapshot {

@@ -25,6 +25,25 @@ const METERS: [string, number, number][] = [
 
 const quarter = (m: Meter): number => (m.beat * m.note) / 4;
 
+type GridLine = {t: number; bar: number; beat: number};
+
+/** One beat line and its ruler tick; every is the bar numbering step. */
+function drawBeat(
+  ctx: CanvasRenderingContext2D,
+  g: GridLine,
+  x: number,
+  every: number,
+  rollH: number,
+): void {
+  const down = g.beat === 0;
+  ctx.fillStyle = down ? "#2a3445" : "#161c26";
+  ctx.fillRect(x, RULER, 1, rollH);
+  ctx.fillStyle = down ? "#6b7280" : "#3a4352";
+  ctx.fillRect(x, down ? 0 : RULER - 5, 1, down ? RULER : 4);
+  if (down && g.bar >= 1 && (g.bar - 1) % every === 0)
+    ctx.fillText(String(g.bar), x + 3, RULER - 4);
+}
+
 export class PianoRoll {
   private readonly cv = h("canvas", {class: "roll"});
   private readonly meterSel = h("select", {
@@ -143,24 +162,7 @@ export class PianoRoll {
     this.grid = [];
     const tl = this.tl;
     const m = this.meter;
-    const q = this.auto ? quarter(this.auto) : 1;
-    const cur =
-      m && m !== this.auto
-        ? METERS.findIndex(
-            ([, len, n]) => n === m.perBar && Math.abs(m.beat - Math.round(q * len)) < 1,
-          )
-        : -1;
-    const autoName = this.auto ? this.auto.perBar + "/" + this.auto.note : "";
-    this.meterSel.replaceChildren(
-      h(
-        "option",
-        {value: "auto", selected: m === this.auto},
-        autoName + (this.auto?.guessed ? " (guess)" : " (file)"),
-      ),
-      ...METERS.map(([name], i) => h("option", {value: String(i), selected: cur === i}, name)),
-      h("option", {value: "off", selected: m !== null && m.perBar === 0}, "no bars"),
-    );
-    if (m && m !== this.auto && m.perBar && cur < 0) this.meterSel.value = "auto";
+    this.fillMeterSel(m);
     this.meterSel.hidden = !tl;
     if (!tl || !m || !m.perBar || m.beat <= 0) return;
     const map = tl.tempoMap;
@@ -177,6 +179,30 @@ export class PianoRoll {
         beat: ((k % m.perBar) + m.perBar) % m.perBar,
       });
     }
+  }
+
+  /** The METERS entry a picked grid matches, or -1. */
+  private pickedMeter(m: Meter | null): number {
+    if (!m || m === this.auto) return -1;
+    const q = this.auto ? quarter(this.auto) : 1;
+    return METERS.findIndex(
+      ([, len, n]) => n === m.perBar && Math.abs(m.beat - Math.round(q * len)) < 1,
+    );
+  }
+
+  private fillMeterSel(m: Meter | null): void {
+    const cur = this.pickedMeter(m);
+    const autoName = this.auto ? this.auto.perBar + "/" + this.auto.note : "";
+    this.meterSel.replaceChildren(
+      h(
+        "option",
+        {value: "auto", selected: m === this.auto},
+        autoName + (this.auto?.guessed ? " (guess)" : " (file)"),
+      ),
+      ...METERS.map(([name], i) => h("option", {value: String(i), selected: cur === i}, name)),
+      h("option", {value: "off", selected: m !== null && m.perBar === 0}, "no bars"),
+    );
+    if (m && m !== this.auto && m.perBar && cur < 0) this.meterSel.value = "auto";
   }
 
   private buildOverview(w: number): HTMLCanvasElement {
@@ -219,6 +245,23 @@ export class PianoRoll {
     const t0 = time - this.windowSec * 0.25;
     const t1 = t0 + this.windowSec;
     this.lastT0 = t0;
+    this.drawKeys(ctx, lo, hi, rowH, W);
+    this.drawGrid(ctx, tl, t0, t1, pps, W, rollH);
+    this.drawNotes(ctx, tl, time, t0, t1, pps, hi, rowH);
+    const px = GUTTER + (time - t0) * pps;
+    ctx.fillStyle = "#e6edf3";
+    ctx.fillRect(px, 0, 1.5, RULER + rollH);
+    this.drawStrip(ctx, tl, time, t0, W, rollH);
+  }
+
+  /** Shades the black-key rows and labels each C. */
+  private drawKeys(
+    ctx: CanvasRenderingContext2D,
+    lo: number,
+    hi: number,
+    rowH: number,
+    W: number,
+  ): void {
     ctx.font = "10px ui-monospace, Menlo, monospace";
     for (let n = lo; n <= hi; n++) {
       const y = RULER + (hi - n) * rowH;
@@ -235,7 +278,18 @@ export class PianoRoll {
         }
       }
     }
-    this.drawGrid(ctx, tl, t0, t1, pps, W, rollH);
+  }
+
+  private drawNotes(
+    ctx: CanvasRenderingContext2D,
+    tl: Timeline,
+    time: number,
+    t0: number,
+    t1: number,
+    pps: number,
+    hi: number,
+    rowH: number,
+  ): void {
     for (const n of tl.notes) {
       if (n.t1 < t0 || n.t0 > t1) continue;
       const x = GUTTER + (n.t0 - t0) * pps;
@@ -257,9 +311,17 @@ export class PianoRoll {
       }
     }
     ctx.globalAlpha = 1;
-    const px = GUTTER + (time - t0) * pps;
-    ctx.fillStyle = "#e6edf3";
-    ctx.fillRect(px, 0, 1.5, RULER + rollH);
+  }
+
+  /** The overview strip: the whole song, the fade, the visible window and the play position. */
+  private drawStrip(
+    ctx: CanvasRenderingContext2D,
+    tl: Timeline,
+    time: number,
+    t0: number,
+    W: number,
+    rollH: number,
+  ): void {
     ctx.fillStyle = "#0a0d12";
     ctx.fillRect(0, RULER + rollH, W, OVERVIEW);
     const ow = W - GUTTER;
@@ -303,6 +365,17 @@ export class PianoRoll {
         ctx.fillRect(GUTTER + (s - t0) * pps, RULER, 1, rollH);
       return;
     }
+    this.drawBars(ctx, tl, t0, t1, pps, rollH);
+  }
+
+  private drawBars(
+    ctx: CanvasRenderingContext2D,
+    tl: Timeline,
+    t0: number,
+    t1: number,
+    pps: number,
+    rollH: number,
+  ): void {
     // label every bar unless bars are packed tighter than the labels
     const downs = this.grid.filter((g) => g.beat === 0);
     const barW = (downs.length > 1 ? downs[1].t - downs[0].t : tl.duration) * pps;
@@ -310,14 +383,7 @@ export class PianoRoll {
     ctx.font = "10px ui-monospace, Menlo, monospace";
     for (const g of this.grid) {
       if (g.t < t0 || g.t > t1) continue;
-      const x = GUTTER + (g.t - t0) * pps;
-      const down = g.beat === 0;
-      ctx.fillStyle = down ? "#2a3445" : "#161c26";
-      ctx.fillRect(x, RULER, 1, rollH);
-      ctx.fillStyle = down ? "#6b7280" : "#3a4352";
-      ctx.fillRect(x, down ? 0 : RULER - 5, 1, down ? RULER : 4);
-      if (down && g.bar >= 1 && (g.bar - 1) % every === 0)
-        ctx.fillText(String(g.bar), x + 3, RULER - 4);
+      drawBeat(ctx, g, GUTTER + (g.t - t0) * pps, every, rollH);
     }
   }
 }

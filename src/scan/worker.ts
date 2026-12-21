@@ -49,6 +49,22 @@ async function readCues(
   return {byOrigin, audioOnly};
 }
 
+/** A file's tracks: the cue sheet's or the scan's CD audio, else guessed, then its streams. */
+async function tracksOf(
+  r: Awaited<ReturnType<typeof scanFile>>,
+  f: File,
+  cd: FoundTrack[],
+): Promise<FoundTrack[]> {
+  const xa = (r.tracks ?? []).filter((t) => t.xa || t.vox);
+  const cdda = (r.tracks ?? []).filter((t) => !t.xa && !t.vox);
+  const red = cd.length
+    ? cd
+    : cdda.length || r.format !== "bin"
+      ? cdda
+      : await guessTracks(f, f.name);
+  return [...red, ...xa];
+}
+
 async function scan(files: File[]): Promise<void> {
   const skip = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png)$/i;
   const {byOrigin, audioOnly} = await readCues(files);
@@ -65,14 +81,7 @@ async function scan(files: File[]): Promise<void> {
         ...r.banks.map((b) => b.vb.buffer),
         ...r.vags.map((v) => v.data.buffer),
       ] as ArrayBuffer[];
-      const xa = (r.tracks ?? []).filter((t) => t.xa || t.vox);
-      const cdda = (r.tracks ?? []).filter((t) => !t.xa && !t.vox);
-      const red = cd.length
-        ? cd
-        : cdda.length || r.format !== "bin"
-          ? cdda
-          : await guessTracks(f, f.name);
-      const tracks = [...red, ...xa];
+      const tracks = await tracksOf(r, f, cd);
       post(
         {
           t: "file",

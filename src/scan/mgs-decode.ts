@@ -6,6 +6,24 @@ const marker = (u: Uint8Array, o: number): boolean => {
   return !u[o];
 };
 
+/** Writes a block into channel ch from frame `from`, dropping what overruns; returns the next frame. */
+function putBlock(
+  blk: Int16Array,
+  out: Int16Array,
+  from: number,
+  ch: number,
+  channels: number,
+): number {
+  let frame = from;
+  for (const v of blk) {
+    const i = frame++ * 2;
+    if (i + 1 >= out.length) continue;
+    out[i + ch] = v;
+    if (channels === 1) out[i + 1] = v;
+  }
+  return frame;
+}
+
 /** 16-bit LE stereo PCM of an MGS clip; mono clips play on both sides. */
 export function decodeMgs(channels: number, parts: Uint8Array[]): Uint8Array {
   const blocks = parts.reduce((n, u) => n + (u.length >> 4), 0) / channels;
@@ -19,12 +37,7 @@ export function decodeMgs(channels: number, parts: Uint8Array[]): Uint8Array {
       for (let o = ch * half; o + 16 <= (ch + 1) * half; o += 16) {
         if (marker(u, o)) continue;
         decodeBlock(u, o, blk, hist[ch]);
-        for (const v of blk) {
-          const i = at[ch]++ * 2;
-          if (i + 1 >= out.length) continue;
-          out[i + ch] = v;
-          if (channels === 1) out[i + 1] = v;
-        }
+        at[ch] = putBlock(blk, out, at[ch], ch, channels);
       }
   }
   // optilint-disable-next-line typed-array-subarray -- a copy: callers read .buffer, which must hold only the clip

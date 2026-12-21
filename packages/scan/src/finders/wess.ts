@@ -10,28 +10,38 @@ const top = (p: string): string => p.match(/^[^\\/]+(?=[\\/])/)?.[0] ?? "";
 const dir = (p: string): string => p.replace(/[^\\/]*$/, "");
 const LCD = /\.LCD$/i;
 
-async function scanWmd(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
-  const where = ctx.place(off);
-  const m = parseWmd(await src.read(off, Math.min(where.fileSize ?? 1 << 20, 1 << 20)), 0);
-  if (!m) return;
+/** The game folder's .LCD files: from the disc, else among the loose files. */
+async function lcdFiles(src: Source, ctx: ScanCtx, where: ReturnType<ScanCtx["place"]>) {
   // The game loads several .LCD files at once (Doom: effects, the map's sounds, the level's music).
   const home = top(where.file) || dir(where.file);
   const onDisc = (ctx.files?.() ?? ctx.siblings?.(where) ?? []).filter(
     (f) => LCD.test(f.path) && (top(f.path) || dir(f.path)) === home && f.size <= 1 << 21,
   );
-  const files = onDisc.length
+  return onDisc.length
     ? onDisc.map((f) => ({path: f.path, read: () => src.read(f.offset, f.size)}))
     : ((await ctx.loose?.(LCD)) ?? []).map((f) => ({path: f.path, read: async () => f.data}));
+}
+
+/** The samples by id, and the names of the files that hold any. */
+async function lcdSamples(files: Awaited<ReturnType<typeof lcdFiles>>, sizes: number[]) {
   const data = new Map<number, Uint8Array>();
   const from: string[] = [];
   const reads = await Promise.all(files.map((f) => f.read()));
   for (const [i, f] of files.entries()) {
     const d = reads[i];
-    const list = parseLcd(d, m.sampleSizes);
+    const list = parseLcd(d, sizes);
     if (!list) continue;
     from.push(f.path.replace(/^.*[\\/]/, ""));
-    for (const s of list) data.set(s.id, d.subarray(s.offset, s.offset + m.sampleSizes[s.id]));
+    for (const s of list) data.set(s.id, d.subarray(s.offset, s.offset + sizes[s.id]));
   }
+  return {data, from};
+}
+
+async function scanWmd(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
+  const where = ctx.place(off);
+  const m = parseWmd(await src.read(off, Math.min(where.fileSize ?? 1 << 20, 1 << 20)), 0);
+  if (!m) return;
+  const {data, from} = await lcdSamples(await lcdFiles(src, ctx, where), m.sampleSizes);
   if (!data.size) return;
   const vagOffsets = [0];
   const vagSizes = [0];

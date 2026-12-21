@@ -1,24 +1,28 @@
 // Builders for synthetic PSX data: ADPCM samples, VAB banks, SEQ files and raw disc images.
 
+/** Writes block b of encodeAdpcm's output: shift, flags and 28 nibbles. */
+function encodeBlock(out: Uint8Array, pcm: Int16Array, b: number, flags: number): void {
+  let peak = 1;
+  for (let i = 0; i < 28; i++) peak = Math.max(peak, Math.abs(pcm[b * 28 + i] ?? 0));
+  const range = Math.min(12, Math.max(0, Math.ceil(Math.log2(peak / 7))));
+  out[b * 16] = 12 - range;
+  out[b * 16 + 1] = flags;
+  for (let i = 0; i < 28; i++) {
+    const s = pcm[b * 28 + i] ?? 0;
+    const nib = Math.max(-8, Math.min(7, Math.round(s / 2 ** range))) & 15;
+    out[b * 16 + 2 + (i >> 1)] |= i & 1 ? nib << 4 : nib;
+  }
+}
+
 /** Minimal filter-0 SPU-ADPCM encoder. loop=true marks the whole sample as a loop. */
 export function encodeAdpcm(pcm: Int16Array, loop = false): Uint8Array {
   const blocks = Math.ceil(pcm.length / 28);
   const out = new Uint8Array(blocks * 16);
   for (let b = 0; b < blocks; b++) {
-    let peak = 1;
-    for (let i = 0; i < 28; i++) peak = Math.max(peak, Math.abs(pcm[b * 28 + i] ?? 0));
-    const range = Math.min(12, Math.max(0, Math.ceil(Math.log2(peak / 7))));
-    const shift = 12 - range;
-    out[b * 16] = shift;
     let flags = 0;
     if (b === blocks - 1) flags |= loop ? 3 : 1;
     if (loop && b === 0) flags |= 4;
-    out[b * 16 + 1] = flags;
-    for (let i = 0; i < 28; i++) {
-      const s = pcm[b * 28 + i] ?? 0;
-      const nib = Math.max(-8, Math.min(7, Math.round(s / 2 ** range))) & 15;
-      out[b * 16 + 2 + (i >> 1)] |= i & 1 ? nib << 4 : nib;
-    }
+    encodeBlock(out, pcm, b, flags);
   }
   return out;
 }
@@ -38,6 +42,36 @@ export interface ToneSpec {
   mode?: number;
   adsr1?: number;
   adsr2?: number;
+}
+
+/** Writes one 32-byte tone record of program p at offset o. */
+function writeTone(d: Uint8Array, o: number, p: number, t: ToneSpec): void {
+  const v = new DataView(d.buffer);
+  d[o + 1] = t.mode ?? 0;
+  d[o + 2] = t.vol ?? 127;
+  d[o + 3] = 64;
+  d[o + 4] = t.center ?? 60;
+  d[o + 6] = t.min ?? 0;
+  d[o + 7] = t.max ?? 127;
+  d[o + 12] = 2;
+  d[o + 13] = 2;
+  v.setUint16(o + 16, t.adsr1 ?? 0x80ff, true);
+  v.setUint16(o + 18, t.adsr2 ?? 0x5fc8, true);
+  v.setInt16(o + 20, p, true);
+  v.setInt16(o + 22, t.vag, true);
+}
+
+/** Writes program p's attributes, and its tones in the given tone block. */
+function writeProgram(d: Uint8Array, p: number, block: number, tones: ToneSpec[]): void {
+  const po = 32 + p * 16;
+  d[po] = tones.length;
+  d[po + 1] = 127;
+  d[po + 4] = 64;
+  for (let ti = 0, len = tones.length; ti < len; ti++) {
+    const t = tones[ti];
+    if (t === undefined && !(ti in tones)) continue;
+    writeTone(d, 32 + 2048 + block * 512 + ti * 32, p, t);
+  }
 }
 
 /** Builds a VAB (header + body). programs maps program index to its tones. */
@@ -69,29 +103,7 @@ export function makeVab(
   for (let k = 0, len2 = idx.length; k < len2; k++) {
     const p = idx[k];
     if (p === undefined && !(k in idx)) continue;
-    const po = 32 + p * 16;
-    d[po] = programs[p].length;
-    d[po + 1] = 127;
-    d[po + 4] = 64;
-    const block = packed ? k : p;
-    const arr = programs[p];
-    for (let ti = 0, len = arr.length; ti < len; ti++) {
-      const t = arr[ti];
-      if (t === undefined && !(ti in arr)) continue;
-      const o = 32 + 2048 + block * 512 + ti * 32;
-      d[o + 1] = t.mode ?? 0;
-      d[o + 2] = t.vol ?? 127;
-      d[o + 3] = 64;
-      d[o + 4] = t.center ?? 60;
-      d[o + 6] = t.min ?? 0;
-      d[o + 7] = t.max ?? 127;
-      d[o + 12] = 2;
-      d[o + 13] = 2;
-      v.setUint16(o + 16, t.adsr1 ?? 0x80ff, true);
-      v.setUint16(o + 18, t.adsr2 ?? 0x5fc8, true);
-      v.setInt16(o + 20, p, true);
-      v.setInt16(o + 22, t.vag, true);
-    }
+    writeProgram(d, p, packed ? k : p, programs[p]);
   }
   const tbl = 32 + 2048 + ps * 512;
   for (let i = 0, len3 = vags.length; i < len3; i++) {

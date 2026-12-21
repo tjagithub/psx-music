@@ -6,6 +6,12 @@ export function isLzs(d: Uint8Array, size = d.length): boolean {
   return d.length >= 4 && (d[0] | (d[1] << 8) | (d[2] << 16)) + d[3] * 0x1000000 === size - 4;
 }
 
+/** Copies `len` bytes from `dist` back; before the start reads as zero. Returns the new length. */
+function copyBack(out: Uint8Array, n: number, dist: number, len: number): number {
+  for (let k = 0; k < len; k++, n++) out[n] = n - dist >= 0 ? out[n - dist] : 0;
+  return n;
+}
+
 /** Unpacks FF7 LZS data; stops at `limit` bytes of output. */
 export function unLzs(d: Uint8Array, limit = 1 << 24): Uint8Array {
   const end = Math.min(d.length, 4 + ((d[0] | (d[1] << 8) | (d[2] << 16)) + d[3] * 0x1000000));
@@ -35,7 +41,7 @@ export function unLzs(d: Uint8Array, limit = 1 << 24): Uint8Array {
       const len = Math.min((b1 & 0x0f) + 3, limit - n);
       const dist = (n + 0xfee - (b0 | ((b1 & 0xf0) << 4))) & 0xfff || 0x1000;
       grow(n + len);
-      for (let k = 0; k < len; k++, n++) out[n] = n - dist >= 0 ? out[n - dist] : 0;
+      n = copyBack(out, n, dist, len);
     }
   }
   return out.subarray(0, n);

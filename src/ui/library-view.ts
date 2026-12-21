@@ -21,6 +21,56 @@ const copiesNote = (c: string[]): string =>
       + (c.length > 4 ? ", …" : "")
     : "";
 
+/** A song row's tooltip. */
+function songTip(s: SongEntry, b: BankEntry | undefined): string {
+  return [
+    s.label,
+    s.format + " in " + s.name,
+    s.origin,
+    b ? "Bank: " + b.label + (s.manual ? " (chosen by you)" : " (auto-matched)") : "No bank",
+    copiesNote(s.copies),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** What a track is and where it comes from, for its tooltip. */
+function trackWhat(t: TrackEntry): string {
+  const x = t.xa;
+  const v = t.vox;
+  if (v)
+    return (
+      "MGS voice clip in "
+      + v.path
+      + ", "
+      + (v.channels === 2 ? "stereo" : "mono")
+      + ", "
+      + t.rate / 1000
+      + " kHz"
+      + (t.subtitle ? "\n" + t.subtitle : "")
+    );
+  if (x)
+    return (
+      "XA-ADPCM in "
+      + x.path
+      + ", channel "
+      + x.channel
+      + " (file "
+      + x.fileNo
+      + "), "
+      + t.rate / 1000
+      + " kHz"
+    );
+  return (
+    "Red Book audio, "
+    + t.sectors
+    + " sectors"
+    + (t.guessed
+      ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
+      : "")
+  );
+}
+
 export type Pick = {kind: "song" | "bank" | "vag" | "track"; id: number};
 
 /** Libraries with at most this many rows start with every fold open. */
@@ -356,15 +406,7 @@ export class LibraryView {
     const b: BankEntry | undefined = this.lib.bank(s.bankId);
     const short = label ? s.label : under && s.part ? s.part.name : s.short;
     const title = s.title && s.title !== s.short ? short + " — " + s.title : short;
-    const tip = [
-      s.label,
-      s.format + " in " + s.name,
-      s.origin,
-      b ? "Bank: " + b.label + (s.manual ? " (chosen by you)" : " (auto-matched)") : "No bank",
-      copiesNote(s.copies),
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const tip = songTip(s, b);
     const sub = b && !s.manual
       ? undefined
       : h(
@@ -376,33 +418,7 @@ export class LibraryView {
   }
 
   private trackRow(t: TrackEntry, label: boolean): HTMLElement {
-    const x = t.xa;
-    const v = t.vox;
-    const what = v
-      ? "MGS voice clip in "
-        + v.path
-        + ", "
-        + (v.channels === 2 ? "stereo" : "mono")
-        + ", "
-        + t.rate / 1000
-        + " kHz"
-        + (t.subtitle ? "\n" + t.subtitle : "")
-      : x
-        ? "XA-ADPCM in "
-          + x.path
-          + ", channel "
-          + x.channel
-          + " (file "
-          + x.fileNo
-          + "), "
-          + t.rate / 1000
-          + " kHz"
-        : "Red Book audio, "
-          + t.sectors
-          + " sectors"
-          + (t.guessed
-            ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
-            : "");
+    const what = trackWhat(t);
     const time = (t.guessed || t.estimated ? "≈ " : "") + fmtTime(t.duration);
     return this.item(
       {kind: "track", id: t.id},
@@ -410,7 +426,7 @@ export class LibraryView {
       time,
       t.label + "\n" + what,
       undefined,
-      x ? "XA" : v ? "VOX" : undefined,
+      t.xa ? "XA" : t.vox ? "VOX" : undefined,
     );
   }
 

@@ -279,12 +279,8 @@ export function finishAkao(out: ScanResult, game = new Map<number, number>()): v
   );
 }
 
-/**
- * A song wants the overlay when it plays overlay instruments, each on one key (sampled phrases),
- * and none of the base instruments whose samples the overlay overwrites.
- */
-export function fitsOverlay(seq: Sequence, base: AkaoSet, over: AkaoSet): boolean {
-  const end = over.dest + over.samples.length;
+/** The pitches or key ranges each instrument of a song plays. */
+function playedKeys(seq: Sequence): Map<number, Set<number>> {
   const prog = new Map<number, number>();
   const keys = new Map<number, Set<number>>();
   for (const e of seq.events) {
@@ -296,15 +292,26 @@ export function fitsOverlay(seq: Sequence, base: AkaoSet, over: AkaoSet): boolea
   }
   for (const rs of Object.values(seq.instruments ?? {}))
     for (const r of rs) keys.set(r.prog, (keys.get(r.prog) ?? new Set()).add(r.key ?? -1 - r.min));
+  return keys;
+}
+
+/** Whether the overlay's samples overwrite those of base instrument p. */
+function overwritten(p: number, base: AkaoSet, over: AkaoSet): boolean {
+  const a = base.arts[p - base.first];
+  return !!a && a.start >= over.dest && a.start < over.dest + over.samples.length;
+}
+
+/**
+ * A song wants the overlay when it plays overlay instruments, each on one key (sampled phrases),
+ * and none of the base instruments whose samples the overlay overwrites.
+ */
+export function fitsOverlay(seq: Sequence, base: AkaoSet, over: AkaoSet): boolean {
   let hit = false;
-  for (const [p, ks] of keys) {
+  for (const [p, ks] of playedKeys(seq)) {
     if (p >= over.first && p <= over.top) {
       if (ks.size > 1) return false;
       hit = true;
-    } else {
-      const a = base.arts[p - base.first];
-      if (a && a.start >= over.dest && a.start < end) return false;
-    }
+    } else if (overwritten(p, base, over)) return false;
   }
   return hit;
 }

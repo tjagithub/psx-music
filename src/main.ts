@@ -357,31 +357,34 @@ libView.render();
 
 // Scanning
 let pending = 0;
+function fileScanned(m: Extract<ScanReply, {t: "file"}>): void {
+  lib.add(m.file, m.kind, m, m.error, m.tags);
+  welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
+  libView.render();
+  board.setSong(song, lib.banks, lib.songs);
+  if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
+}
+function scanSummary(): string {
+  const n = lib.songs.length;
+  const cd = lib.tracks.filter((t) => !t.xa && !t.vox).length;
+  const xa = lib.tracks.filter((t) => t.xa).length;
+  const vox = lib.tracks.length - cd - xa;
+  const cdNote =
+    (cd ? ", " + cd + " CD tracks" : "")
+    + (xa ? ", " + xa + " XA streams" : "")
+    + (vox ? ", " + vox + " voice clips" : "");
+  return n || lib.banks.length || cdNote
+    ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote
+    : "No SEQ/VAB data found";
+}
 worker.onmessage = (e: MessageEvent<ScanReply>) => {
   const m = e.data;
   if (deck.handle(m)) return;
   if (m.t === "progress") setStatus("Scanning " + m.file + " — " + Math.round(m.frac * 100) + "%");
-  else if (m.t === "file") {
-    lib.add(m.file, m.kind, m, m.error, m.tags);
-    welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
-    libView.render();
-    board.setSong(song, lib.banks, lib.songs);
-    if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
-  } else if (m.t === "done" && --pending <= 0) {
+  else if (m.t === "file") fileScanned(m);
+  else if (m.t === "done" && --pending <= 0) {
     pending = 0;
-    const n = lib.songs.length;
-    const cd = lib.tracks.filter((t) => !t.xa && !t.vox).length;
-    const xa = lib.tracks.filter((t) => t.xa).length;
-    const vox = lib.tracks.length - cd - xa;
-    const cdNote =
-      (cd ? ", " + cd + " CD tracks" : "")
-      + (xa ? ", " + xa + " XA streams" : "")
-      + (vox ? ", " + vox + " voice clips" : "");
-    setStatus(
-      n || lib.banks.length || cdNote
-        ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote
-        : "No SEQ/VAB data found",
-    );
+    setStatus(scanSummary());
   }
 };
 function scan(files: File[]): void {
@@ -429,34 +432,40 @@ libView.onPick = (p) => {
 
 // Keyboard: transport shortcuts, and note keys on the Instruments tab
 const held = new Map<string, number>();
-window.addEventListener("keydown", (e) => {
-  const t = e.target as HTMLElement;
-  if (
+/** True for a control that takes the key itself; sliders and checkboxes do not. */
+function takesKeys(t: HTMLElement): boolean {
+  return (
     t instanceof HTMLSelectElement
     || (t instanceof HTMLInputElement && !(t.type === "range" || t.type === "checkbox"))
-  )
-    return;
+  );
+}
+/** Plays the key as a note on the shown program; false when it is not a note key. */
+function auditionKey(e: KeyboardEvent): boolean {
+  const n = keyToNote(e.key, 48);
+  if (n < 0) return false;
+  if (!e.repeat && inst.prog >= 0 && !held.has(e.key.toLowerCase())) {
+    held.set(e.key.toLowerCase(), n);
+    inst.onNote(inst.prog, n, true, 100);
+  }
+  return true;
+}
+function transportKey(key: string): void {
+  const time = deck.track ? deck.audio.time : (snap?.time ?? 0);
+  if (key === "ArrowRight") seekTo(time + 5);
+  else if (key === "ArrowLeft") seekTo(Math.max(0, time - 5));
+  else if (key === "n" && tab !== "inst") step(1);
+  else if (key === "p" && tab !== "inst") step(-1);
+}
+window.addEventListener("keydown", (e) => {
+  if (takesKeys(e.target as HTMLElement)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === "Space") {
     e.preventDefault();
     if (!e.repeat) (transport.el.querySelector(".big") as HTMLButtonElement).click();
     return;
   }
-  if (tab === "inst") {
-    const n = keyToNote(e.key, 48);
-    if (n >= 0) {
-      if (!e.repeat && inst.prog >= 0 && !held.has(e.key.toLowerCase())) {
-        held.set(e.key.toLowerCase(), n);
-        inst.onNote(inst.prog, n, true, 100);
-      }
-      return;
-    }
-  }
-  const time = deck.track ? deck.audio.time : (snap?.time ?? 0);
-  if (e.key === "ArrowRight") seekTo(time + 5);
-  else if (e.key === "ArrowLeft") seekTo(Math.max(0, time - 5));
-  else if (e.key === "n" && tab !== "inst") step(1);
-  else if (e.key === "p" && tab !== "inst") step(-1);
+  if (tab === "inst" && auditionKey(e)) return;
+  transportKey(e.key);
 });
 window.addEventListener("keyup", (e) => {
   const n = held.get(e.key.toLowerCase());

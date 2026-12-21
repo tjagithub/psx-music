@@ -12,6 +12,7 @@ import {
   V1_SKIP,
   V1_SUB,
 } from "./akao-ops";
+import {AkaoRepeats} from "./akao-repeat";
 import {detuneBend, FX, fx, Glide, Legato} from "./akao-fx";
 import {u16} from "@psx/disc/bytes";
 import {ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO} from "./seq";
@@ -30,10 +31,7 @@ export class AkaoTrack implements Track {
   private readonly gl = new Glide();
   private drum = false;
   private prog = 0;
-  private layer = 0;
-  private readonly begin = [0, 0, 0, 0];
-  private readonly count = [0, 0, 0, 0];
-  private readonly broke = [false, false, false, false];
+  private readonly reps = new AkaoRepeats();
   private lastDelta = 0;
   private oneTime = -1;
   private fixed = 0;
@@ -182,25 +180,9 @@ export class AkaoTrack implements Track {
         out.emit(CC, 91, op === 0xc2 ? 127 : 0);
         return;
       case 0xc8:
-        this.layer = (this.layer + 1) & 3;
-        this.begin[this.layer] = this.p;
-        this.count[this.layer] = 0;
-        this.broke[this.layer] = false;
-        return;
-      case 0xc9: {
-        const n = d[this.p++] || 256;
-        if (++this.count[this.layer] === n) this.layer = (this.layer - 1) & 3;
-        else this.p = this.begin[this.layer];
-        return;
-      }
+      case 0xc9:
       case 0xca:
-        this.count[this.layer]++;
-        // Without a break inside, "repeat again" never ends: it is the song loop.
-        if (!this.broke[this.layer]) {
-          this.loop(this.begin[this.layer], out);
-          return;
-        }
-        this.p = this.begin[this.layer];
+        this.repeat(op, out);
         return;
       case 0xd8:
       case 0xd9:
@@ -217,6 +199,20 @@ export class AkaoTrack implements Track {
         this.sh.unknown.add(op.toString(16));
         this.stop(out);
         return;
+    }
+  }
+
+  /** 0xC8 opens a repeat, 0xC9 counts it, 0xCA repeats again. */
+  private repeat(op: number, out: TrackOut): void {
+    if (op === 0xc8) this.reps.open(this.p);
+    else if (op === 0xc9) {
+      const n = this.d[this.p++] || 256;
+      this.p = this.reps.close(n, this.p);
+    } else {
+      const {to, forever} = this.reps.again();
+      // A repeat that never ends is the song loop.
+      if (forever) this.loop(to, out);
+      else this.p = to;
     }
   }
 
@@ -248,6 +244,32 @@ export class AkaoTrack implements Track {
     }
   }
 
+  /** Sets the tempo (0x00), or slides to it over len ticks (0x01). */
+  private tempoOp(op: number, out: TrackOut): void {
+    const d = this.d;
+    const len = op === 0x01 ? d[this.p++] || 256 : 0;
+    const to = u16(d, this.p);
+    this.p += 2;
+    const steps = Math.min(len, 32);
+    for (let k = 1; k <= steps; k++)
+      out.emit(
+        TEMPO,
+        this.tempoUs(this.tempo + ((to - this.tempo) * k) / steps),
+        0,
+        Math.round((len * k) / steps),
+      );
+    if (!len) out.emit(TEMPO, this.tempoUs(to));
+    this.tempo = to;
+  }
+
+  /** Conditional jumps: 0x07 on a zero byte, 0x08/0x09 on the repeat's n-th pass. */
+  private branch(op: number): void {
+    const v = this.d[this.p++];
+    const dest = this.rel();
+    const taken = op === 0x07 ? v === 0 : this.reps.breaks(v || 256, op === 0x09);
+    if (taken) this.p = dest;
+  }
+
   private sub(out: TrackOut, given?: number): void {
     const d = this.d;
     const op = given ?? d[this.p++];
@@ -258,22 +280,9 @@ export class AkaoTrack implements Track {
     }
     switch (op) {
       case 0x00:
-      case 0x01: {
-        const len = op === 0x01 ? d[this.p++] || 256 : 0;
-        const to = u16(d, this.p);
-        this.p += 2;
-        const steps = Math.min(len, 32);
-        for (let k = 1; k <= steps; k++)
-          out.emit(
-            TEMPO,
-            this.tempoUs(this.tempo + ((to - this.tempo) * k) / steps),
-            0,
-            Math.round((len * k) / steps),
-          );
-        if (!len) out.emit(TEMPO, this.tempoUs(to));
-        this.tempo = to;
+      case 0x01:
+        this.tempoOp(op, out);
         return;
-      }
       case 0x04:
         this.drum = true;
         out.emit(PROGRAM, this.instrument(this.sh.drums, DRUM_BASE, this.rel()));
@@ -285,22 +294,11 @@ export class AkaoTrack implements Track {
       case 0x06:
         this.loop(this.rel(), out);
         return;
-      case 0x07: {
-        const v = d[this.p++];
-        const dest = this.rel();
-        if (v === 0) this.p = dest;
-        return;
-      }
+      case 0x07:
       case 0x08:
-      case 0x09: {
-        const n = d[this.p++] || 256;
-        const dest = this.rel();
-        this.broke[this.layer] = true;
-        if (this.count[this.layer] + 1 !== n) return;
-        this.p = dest;
-        if (op === 0x09) this.layer = (this.layer - 1) & 3;
+      case 0x09:
+        this.branch(op);
         return;
-      }
       case 0x0a:
         this.prog = d[this.p++];
         this.sh.arts.add(this.prog);

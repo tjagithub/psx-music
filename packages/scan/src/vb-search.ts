@@ -75,6 +75,35 @@ export class VbIndex {
     return o >= 0 && o % STEP === 0 && this.ends[o / STEP] === 1;
   }
 
+  /** Share of the sample ends `rel` that fall on end blocks from `base`, giving up on a poor one. */
+  private share(base: number, rel: number[]): number {
+    let good = 0;
+    for (let k = 0; k < rel.length; k++) {
+      if (this.end(base + rel[k]) || this.end(base + rel[k] - 16)) good++;
+      else if (k - good > rel.length / 10) break;
+    }
+    return good / rel.length;
+  }
+
+  /** The better of `best` and a VB at `base`: more matching samples, then nearer to `near`. */
+  private better(
+    best: {at: number; fit: number} | null,
+    base: number,
+    rel: number[],
+    bodySize: number,
+    near: number,
+  ): {at: number; fit: number} | null {
+    if (base < 0 || base + bodySize > this.size) return best;
+    const fit = this.share(base, rel);
+    if (fit < 0.9 || (best && fit < best.fit) || !this.adpcm(base, bodySize)) return best;
+    const at = this.start + base;
+    const wins =
+      !best
+      || fit > best.fit
+      || (fit === best.fit && Math.abs(at - near) < Math.abs(best.at - near));
+    return wins ? {at, fit} : best;
+  }
+
   /** Best VB start in the file, as an offset into the source, with its share of matching samples. */
   find(h: Vags, near: number): {at: number; fit: number} | null {
     const rel: number[] = [];
@@ -83,25 +112,9 @@ export class VbIndex {
     if (rel.length < 3) return null;
     const anchor = Math.max(...rel);
     let best: {at: number; fit: number} | null = null;
-    for (const e of this.list) {
-      for (const base of [e - anchor, e - anchor + 16]) {
-        if (base < 0 || base + h.bodySize > this.size) continue;
-        let good = 0;
-        for (let k = 0; k < rel.length; k++) {
-          if (this.end(base + rel[k]) || this.end(base + rel[k] - 16)) good++;
-          else if (k - good > rel.length / 10) break;
-        }
-        const fit = good / rel.length;
-        if (fit < 0.9 || (best && fit < best.fit) || !this.adpcm(base, h.bodySize)) continue;
-        const at = this.start + base;
-        if (
-          !best
-          || fit > best.fit
-          || (fit === best.fit && Math.abs(at - near) < Math.abs(best.at - near))
-        )
-          best = {at, fit};
-      }
-    }
+    for (const e of this.list)
+      for (const base of [e - anchor, e - anchor + 16])
+        best = this.better(best, base, rel, h.bodySize, near);
     return best;
   }
 }

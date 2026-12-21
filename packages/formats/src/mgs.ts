@@ -111,6 +111,28 @@ export function savedIn(d: Uint8Array, from: number, to: number): Saved[] {
   return out;
 }
 
+/** Adds the clips that the type 2 commands lying wholly in [from, to) play. */
+function addClips(d: Uint8Array, from: number, to: number, into: Set<number>): void {
+  for (let q = from; q + 8 <= to; q++)
+    if (d[q] === 0xff && d[q + 1] === 2) into.add(u32be(d, q + 4));
+}
+
+/** Clips of each type 0x10 block before the point where it saves this call's contact. */
+function introClips(d: Uint8Array, from: number, end: number, freq: number): Set<number> {
+  const intro = new Set<number>();
+  for (let q = from; q + 4 <= end;) {
+    if (d[q] !== 0xff) {
+      q++;
+      continue;
+    }
+    const to = Math.min(end, q + 2 + u16be(d, q + 2));
+    const save = d[q + 1] === 0x10 ? savedIn(d, q, to).find((s) => s.freq === freq) : undefined;
+    if (save) addClips(d, q, save.at, intro);
+    q = to;
+  }
+  return intro;
+}
+
 /** Codec calls: [freq u16][4][0x80][length u16], then commands [0xFF][type][length u16]. */
 // Type 2 plays the VOX.DAT clip at the u32 after its length.
 export function parseRadio(d: Uint8Array): RadioCall[] {
@@ -123,21 +145,8 @@ export function parseRadio(d: Uint8Array): RadioCall[] {
     }
     const end = Math.min(d.length, p + 9 + u16be(d, p + 9));
     const clips = new Set<number>();
-    for (let q = p + 9; q + 8 <= end; q++)
-      if (d[q] === 0xff && d[q + 1] === 2) clips.add(u32be(d, q + 4));
-    const intro = new Set<number>();
-    for (let q = p + 11; q + 4 <= end;) {
-      if (d[q] !== 0xff) {
-        q++;
-        continue;
-      }
-      const to = Math.min(end, q + 2 + u16be(d, q + 2));
-      const save = d[q + 1] === 0x10 ? savedIn(d, q, to).find((s) => s.freq === freq) : undefined;
-      if (save)
-        for (let r = q; r + 8 <= save.at; r++)
-          if (d[r] === 0xff && d[r + 1] === 2) intro.add(u32be(d, r + 4));
-      q = to;
-    }
+    addClips(d, p + 9, end, clips);
+    const intro = introClips(d, p + 11, end, freq);
     calls.push({freq, clips: [...clips], intro: [...intro]});
     p = end;
   }

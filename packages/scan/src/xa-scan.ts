@@ -208,6 +208,18 @@ export async function findXa(
   return out;
 }
 
+/** Out, or a larger copy of it when it holds fewer than need values. */
+function withRoom(
+  out: Int16Array<ArrayBuffer>,
+  need: number,
+  per: number,
+): Int16Array<ArrayBuffer> {
+  if (need <= out.length) return out;
+  const grown = new Int16Array(Math.max(out.length * 2, per * 64));
+  grown.set(out);
+  return grown;
+}
+
 /**
  * Decodes an XA stream to 16-bit little-endian stereo at its own rate, split exactly as the scan
  * split it.
@@ -230,11 +242,7 @@ export async function readXa(t: FoundTrack): Promise<Uint8Array> {
       const step = streams.add(d, o, s + o / RAW);
       end = step.e.from !== x.from;
       if (end) break;
-      if (at * 2 + per > out.length) {
-        const grown = new Int16Array(Math.max(out.length * 2, per * 64));
-        grown.set(out);
-        out = grown;
-      }
+      out = withRoom(out, at * 2 + per, per);
       at += dec.sector(d, o, out, at);
       end = step.eof;
     }

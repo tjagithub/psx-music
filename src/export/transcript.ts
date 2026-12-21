@@ -1,6 +1,16 @@
 // A song's notes as text: one section per channel, placed on a bar:beat:tick grid.
 import type {Meter} from "@psx/formats/meter";
-import {END, LOOP_END, LOOP_START, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "@psx/formats/seq";
+import {
+  END,
+  LOOP_END,
+  LOOP_START,
+  NOTE_OFF,
+  NOTE_ON,
+  PROGRAM,
+  type SeqEvent,
+  type Sequence,
+  TEMPO,
+} from "@psx/formats/seq";
 
 /** Ticks: a downbeat of bar 1, bar lengths from there (the last repeats) and the beat length. */
 export interface Grid {
@@ -46,6 +56,14 @@ interface Note {
   len?: number;
 }
 
+/** The marker line an event adds, after its position; tempo is the one in force before it. */
+function markText(e: SeqEvent, tempo: number, sec: number): string | undefined {
+  if (e.kind === TEMPO) return e.a !== tempo ? "  tempo " + bpm(e.a) + " bpm" : undefined;
+  if (e.kind === LOOP_START) return "  loop start";
+  if (e.kind === LOOP_END) return "  loop end";
+  return e.kind === END ? "  end (" + sec.toFixed(1) + " s)" : undefined;
+}
+
 function read(seq: Sequence, grid: Grid): {notes: Note[]; marks: string[]} {
   const notes: Note[] = [];
   const marks: string[] = [];
@@ -58,14 +76,10 @@ function read(seq: Sequence, grid: Grid): {notes: Note[]; marks: string[]} {
     tick += e.delta;
     sec += (e.delta * tempo) / seq.resolution / 1e6;
     const key = e.ch + ":" + e.a;
-    const at = () => position(tick, grid);
+    const mark = markText(e, tempo, sec);
+    if (mark !== undefined) marks.push(position(tick, grid) + mark);
     if (e.kind === PROGRAM) prog[e.ch] = e.a;
-    else if (e.kind === TEMPO) {
-      if (e.a !== tempo) marks.push(at() + "  tempo " + bpm(e.a) + " bpm");
-      tempo = e.a;
-    } else if (e.kind === LOOP_START) marks.push(at() + "  loop start");
-    else if (e.kind === LOOP_END) marks.push(at() + "  loop end");
-    else if (e.kind === END) marks.push(at() + "  end (" + sec.toFixed(1) + " s)");
+    else if (e.kind === TEMPO) tempo = e.a;
     else if (e.kind === NOTE_ON) {
       const n = {t: tick, sec, ch: e.ch, key: e.a, vel: e.b, prog: prog[e.ch]};
       notes.push(n);

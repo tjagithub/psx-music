@@ -86,6 +86,30 @@ export interface AkaoSong {
   unknown: string[];
 }
 
+/** Track offsets: one per mask bit, each relative to the end of its own table entry. */
+function trackStarts(d: Uint8Array, table: number, mask: number): number[] {
+  const starts: number[] = [];
+  for (let i = 0; i < 24; i++)
+    if (mask & (1 << i))
+      starts.push(table + 2 + 2 * starts.length + u16(d, table + 2 * starts.length));
+  return starts;
+}
+
+/** The key splits and drum kits the song refers to, when they lie inside it. */
+function songInstruments(
+  d: Uint8Array,
+  o: number,
+  end: number,
+  sh: Shared,
+): Record<number, SongRegion[]> {
+  const instruments: Record<number, SongRegion[]> = {};
+  for (const [at, k] of sh.splits)
+    if (at >= o && at < end) instruments[SPLIT_BASE + k] = splitRegions(d, at, end);
+  for (const [at, k] of sh.drums)
+    if (at >= o && at < end) instruments[DRUM_BASE + k] = drumRegions(d, at, end, sh.v1 ? 5 : 6);
+  return instruments;
+}
+
 export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
   if (ascii(d, o, 4) !== "AKAO") return null;
   const len = u16(d, o + 6);
@@ -96,10 +120,7 @@ export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
   // Version 2 moved the track table from 0x14 to 0x20, leaving 0x1c zero.
   const v1 = u32(d, o + 0x1c) !== 0;
   const table = o + (v1 ? 0x14 : 0x20);
-  const starts: number[] = [];
-  for (let i = 0; i < 24; i++)
-    if (mask & (1 << i))
-      starts.push(table + 2 + 2 * starts.length + u16(d, table + 2 * starts.length));
+  const starts = trackStarts(d, table, mask);
   const first = table + 2 * starts.length;
   if (starts.some((s) => s < first || s >= end)) return null;
   const sh: Shared = {
@@ -112,11 +133,7 @@ export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
     tempoUnit: v1 ? V1_TEMPO : V2_TEMPO,
   };
   const seq = flatten(() => starts.map((s) => new AkaoTrack(d, s, end, sh)), 0x30, 500000, end - o);
-  const instruments: Record<number, SongRegion[]> = {};
-  for (const [at, k] of sh.splits)
-    if (at >= o && at < end) instruments[SPLIT_BASE + k] = splitRegions(d, at, end);
-  for (const [at, k] of sh.drums)
-    if (at >= o && at < end) instruments[DRUM_BASE + k] = drumRegions(d, at, end, v1 ? 5 : 6);
+  const instruments = songInstruments(d, o, end, sh);
   for (const rs of Object.values(instruments)) for (const r of rs) sh.arts.add(r.prog);
   for (const a of sh.arts) if (a >= SPLIT_BASE) sh.arts.delete(a);
   seq.instruments = instruments;

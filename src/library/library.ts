@@ -69,6 +69,46 @@ const dirName = (p: string): string => p.replace(/[^\\/]*$/, "");
 
 /** Names items by container file and order: "DATA01.DAT · Song 3" instead of a raw offset. */
 type Nameable = Found & Named & {title?: string; part?: {set: string; name: string}};
+/** The names all items of one container file share. */
+interface FileNames {
+  file: string;
+  noun: string;
+  count: number;
+  /** The file holds just this one item, so its name is the file's. */
+  whole: boolean;
+  tags?: Record<string, string>;
+}
+
+/** The short name and headings of the kth item of a file, from tags, file name or order. */
+function placeItem(it: Nameable, k: number, fname: string, f: FileNames): void {
+  const {file, noun, tags} = f;
+  it.shelf = it.origin;
+  if (tags?.title && noun === "Song") {
+    it.short = f.count > 1 ? tags.title + " " + (k + 1) : tags.title;
+    it.shelf = tags.game || "PSF rips";
+    it.group = "";
+  } else if (f.whole) {
+    it.short = fname;
+    it.group = dirName(file) || it.origin;
+  } else {
+    it.short = noun + " " + (k + 1);
+    it.group = file || it.origin + " (outside the file system)";
+    if (!file) it.short += " @" + hex(it.inner);
+  }
+}
+
+function nameItem(it: Nameable, k: number, entries: Map<string, number>, f: FileNames): void {
+  const {file, noun, tags} = f;
+  const fname = file ? baseName(file) : it.origin;
+  placeItem(it, k, fname, f);
+  if (noun === "Bank" && it.entry && entries.get(it.entry) === 1) it.short = it.entry;
+  if (it.part && !tags?.title) {
+    it.short = it.part.name === it.part.set ? it.part.set : it.part.set + " · " + it.part.name;
+    it.group = file || it.origin;
+  }
+  it.label = it.short === fname || tags?.title ? it.short : fname + " · " + it.short;
+}
+
 function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>): void {
   const byFile = new Map<string, Nameable[]>();
   for (const it of items) byFile.set(it.file, [...(byFile.get(it.file) ?? []), it]);
@@ -80,28 +120,8 @@ function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>)
       list.length === 1
       && file !== ""
       && (list[0].inner === 0 || /\.(mini)?psf(lib|\d)?$/i.test(file));
-    list.forEach((it, k) => {
-      const fname = file ? baseName(file) : it.origin;
-      it.shelf = it.origin;
-      if (tags?.title && noun === "Song") {
-        it.short = list.length > 1 ? tags.title + " " + (k + 1) : tags.title;
-        it.shelf = tags.game || "PSF rips";
-        it.group = "";
-      } else if (whole) {
-        it.short = fname;
-        it.group = dirName(file) || it.origin;
-      } else {
-        it.short = noun + " " + (k + 1);
-        it.group = file || it.origin + " (outside the file system)";
-        if (!file) it.short += " @" + hex(it.inner);
-      }
-      if (noun === "Bank" && it.entry && entries.get(it.entry) === 1) it.short = it.entry;
-      if (it.part && !tags?.title) {
-        it.short = it.part.name === it.part.set ? it.part.set : it.part.set + " · " + it.part.name;
-        it.group = file || it.origin;
-      }
-      it.label = it.short === fname || tags?.title ? it.short : fname + " · " + it.short;
-    });
+    const names = {file, noun, count: list.length, whole, tags};
+    list.forEach((it, k) => nameItem(it, k, entries, names));
   }
 }
 

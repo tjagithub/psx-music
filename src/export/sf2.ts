@@ -140,13 +140,60 @@ const list = (type: string, ...parts: Uint8Array[]) => chunk("LIST", fourcc(type
 /** Zero-terminated ASCII, padded to an even length. */
 const zstr = (s: string) => new W().name(s, s.length + 1 + ((s.length + 1) & 1)).bytes;
 
+interface SampleRec {
+  id: number;
+  start: number;
+  end: number;
+  loop: number;
+}
+type Zone = [Tone, SampleRec];
+type EnvCache = Map<string, ReturnType<typeof envelopeGens>>;
+
+/** A program's tones that have a sample and a key range. */
+function zonesOf(p: Program, sampleFor: (vag: number) => SampleRec | null): Zone[] {
+  const zones: Zone[] = [];
+  for (const t of p.tones) {
+    const s = sampleFor(t.vag);
+    if (s && t.min <= t.max) zones.push([t, s]);
+  }
+  return zones;
+}
+
+/** The instrument generators of one zone, in the order the file lists them. */
+function zoneGens(
+  [t, s]: Zone,
+  p: Program,
+  bank: Bank,
+  linear: boolean | undefined,
+  envCache: EnvCache,
+): [number, number][] {
+  let amp = (t.vol / 127) * (p.mvol / 127) * (bank.mvol / 127);
+  if (!linear) amp *= amp;
+  const key = t.adsr1 + ":" + t.adsr2;
+  let env = envCache.get(key);
+  if (!env) envCache.set(key, (env = envelopeGens(t.adsr1, t.adsr2)));
+  return [
+    [KEY_RANGE, clamp(t.min, 0, 127) | (clamp(t.max, 0, 127) << 8)],
+    [ATTENUATION, amp > 0 ? clamp(Math.round(-200 * Math.log10(amp)), 0, 1440) : 1440],
+    [PAN, clamp(Math.round(((t.pan - 64 + (p.mpan - 64)) * 500) / 64), -500, 500)],
+    [ATTACK_ENV, env.attack],
+    [DECAY_ENV, env.decay],
+    [SUSTAIN_ENV, env.sustain],
+    [RELEASE_ENV, env.release],
+    [FINE_TUNE, Math.round((t.shift * 100) / 128)],
+    [SAMPLE_MODES, s.loop >= 0 ? 1 : 0],
+    [ROOT_KEY, clamp(t.center, 0, 127)],
+    [SAMPLE_ID, s.id],
+  ];
+}
+
 /**
  * Converts a sound bank to a SoundFont 2 file. Program n becomes preset n in bank 0, and again in
  * bank 128 for MIDI channel 10.
  */
 export function bankToSf2(bank: Bank, o: Sf2Options = {}): Uint8Array {
   const name = o.name || bank.name || "PlayStation bank";
-  const samples = new Map<number, {id: number; start: number; end: number; loop: number}>();
+  const samples = new Map<number, SampleRec>();
   const pcm: Int16Array[] = [];
   let pos = 0;
   const shdr = new W();
@@ -184,37 +231,16 @@ export function bankToSf2(bank: Bank, o: Sf2Options = {}): Uint8Array {
     igenCount = 0;
   const gen = (w: W, op: number, amount: number) => w.u16(op).u16(amount & 0xffff);
   const programs: {index: number; inst: number}[] = [];
-  const envCache = new Map<string, ReturnType<typeof envelopeGens>>();
+  const envCache: EnvCache = new Map();
   bank.programs.forEach((p: Program | null, index) => {
     if (!p || index > 127) return;
-    const zones: [Tone, NonNullable<ReturnType<typeof sampleFor>>][] = [];
-    for (const t of p.tones) {
-      const s = sampleFor(t.vag);
-      if (s && t.min <= t.max) zones.push([t, s]);
-    }
+    const zones = zonesOf(p, sampleFor);
     if (!zones.length) return;
     inst.name("Program " + index).u16(ibagCount);
-    for (const [t, s] of zones) {
+    for (const zone of zones) {
       ibag.u16(igenCount).u16(0);
       ibagCount++;
-      let amp = (t.vol / 127) * (p.mvol / 127) * (bank.mvol / 127);
-      if (!o.linear) amp *= amp;
-      const key = t.adsr1 + ":" + t.adsr2;
-      let env = envCache.get(key);
-      if (!env) envCache.set(key, (env = envelopeGens(t.adsr1, t.adsr2)));
-      const gens: [number, number][] = [
-        [KEY_RANGE, clamp(t.min, 0, 127) | (clamp(t.max, 0, 127) << 8)],
-        [ATTENUATION, amp > 0 ? clamp(Math.round(-200 * Math.log10(amp)), 0, 1440) : 1440],
-        [PAN, clamp(Math.round(((t.pan - 64 + (p.mpan - 64)) * 500) / 64), -500, 500)],
-        [ATTACK_ENV, env.attack],
-        [DECAY_ENV, env.decay],
-        [SUSTAIN_ENV, env.sustain],
-        [RELEASE_ENV, env.release],
-        [FINE_TUNE, Math.round((t.shift * 100) / 128)],
-        [SAMPLE_MODES, s.loop >= 0 ? 1 : 0],
-        [ROOT_KEY, clamp(t.center, 0, 127)],
-        [SAMPLE_ID, s.id],
-      ];
+      const gens = zoneGens(zone, p, bank, o.linear, envCache);
       for (const [op, v] of gens) gen(igen, op, v);
       igenCount += gens.length;
     }
