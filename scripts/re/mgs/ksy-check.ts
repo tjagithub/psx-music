@@ -37,19 +37,20 @@ async function checkStream(file: string) {
   console.log(file, "clips", clips.length, "bytes", at, "of", bytes.length, "differ", off);
 }
 
+/** The scripts a call runs inside: its if, else and random arms. */
+function inner(c: any): any[] {
+  const marked = (list: any[]) => list.filter((x) => x.marker).map((x) => x.script);
+  if (c.type === 0x02) return [c.body.script];
+  if (c.type === 0x10) return [c.body.then, ...marked(c.body.arms)];
+  return c.type === 0x30 ? marked(c.body.choices) : [];
+}
+
 /** Clip offsets a block can play, through its if, else and random arms. */
 function sectors(block: any, out = new Set<number>()): Set<number> {
   for (const c of block.body.items) {
     if (!c.marker) continue;
-    if (c.type === 0x02) {
-      out.add(c.body.clipSector);
-      sectors(c.body.script, out);
-    } else if (c.type === 0x10) {
-      sectors(c.body.then, out);
-      for (const arm of c.body.arms) if (arm.marker) sectors(arm.script, out);
-    } else if (c.type === 0x30) {
-      for (const choice of c.body.choices) if (choice.marker) sectors(choice.script, out);
-    }
+    if (c.type === 0x02) out.add(c.body.clipSector);
+    for (const script of inner(c)) sectors(script, out);
   }
   return out;
 }
