@@ -6,6 +6,7 @@ import type {
   TrackEntry,
   VagEntry,
 } from "../library/library";
+import {stageOrder} from "./stage-groups";
 
 /**
  * Songs shorter than this are hidden unless asked for: sound effects, jingles, pieces a game
@@ -145,6 +146,16 @@ function placeTracks(tracks: TrackEntry[], o: TreeOpts, shelf: Shelf, place: Pla
   }
 }
 
+/** A file whose songs name their stages lists them stage by stage. */
+function byStages(f: FileNode): void {
+  const songs = f.leaves.flatMap((l) => (l.kind === "song" && l.e.uses ? [l.e] : []));
+  if (songs.length)
+    f.leaves = [
+      ...stageOrder(songs).map((e): Leaf => ({kind: "song", e})),
+      ...f.leaves.filter((l) => l.kind !== "song" || !l.e.uses),
+    ];
+}
+
 /** Builds the sidebar: disc → top folder → file, with CD audio, banks and samples kept apart. */
 export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; short: number} {
   const discs = new Map<string, DiscNode>();
@@ -159,6 +170,7 @@ export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; sh
   };
   for (const b of lib.banks) if (o.match(b)) side("banks", b, {kind: "bank", e: b});
   for (const v of lib.vags) if (o.match(v)) side("vags", v, {kind: "vag", e: v});
+  for (const d of discs.values()) for (const x of [d.root, ...d.dirs]) x.files.forEach(byStages);
   const keep = (d: DiscNode) => leafCount(d) > 0 || (!o.filtering && d.sources.length > 0);
   return {discs: [...discs.values()].filter(keep), short};
 }

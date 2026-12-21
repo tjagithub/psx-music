@@ -12,7 +12,7 @@ import {
 import {PROGRAM, type Sequence} from "@psx/formats/seq";
 import {vbFit} from "@psx/formats/vab";
 import type {Source} from "../sources";
-import type {FoundBank, ScanCtx, ScanResult} from "../types";
+import type {FoundBank, ScanCtx, ScanResult, SongUse} from "../types";
 import {type DiscFile, type Finder, fnv, found} from "../finder";
 import {merge} from "./mgs-bank";
 
@@ -71,7 +71,9 @@ function stageBank(
   seen: Map<string, Listed>,
   place: {ctx: ScanCtx; path: string; out: ScanResult},
 ): Listed | null {
-  const own = stage.waves.filter((w) => w.waves.first).sort((a, b) => a.waves.first - b.waves.first);
+  const own = stage.waves
+    .filter((w) => w.waves.first)
+    .sort((a, b) => a.waves.first - b.waves.first);
   const set = [common, ...own];
   const key = set.map((w) => w.key).join();
   const known = seen.get(key);
@@ -110,7 +112,7 @@ function songKey(seq: Sequence, waves: Wave[]): string {
 function addSongs(
   stage: Stage,
   tag: number,
-  taken: Set<string>,
+  taken: Map<string, SongUse[]>,
   waves: Wave[],
   place: {ctx: ScanCtx; out: ScanResult},
 ) {
@@ -119,11 +121,14 @@ function addSongs(
     parseSm(data).forEach((seq, i) => {
       if (!seq) return;
       const key = songKey(seq, waves);
-      if (taken.has(key)) return;
-      taken.add(key);
+      const use = {stage: stage.name, slot: i + 1};
+      const known = taken.get(key);
+      if (known) return void known.push(use);
+      const uses = [use];
+      taken.set(key, uses);
       const where = {...ctx.place(offset), entry: stage.name};
       const part = {set: stage.name, name: "Song " + (i + 1)};
-      out.seqs.push({...found(where, SONG, ctx.origin, offset), seq, tag, part});
+      out.seqs.push({...found(where, SONG, ctx.origin, offset), seq, tag, part, uses});
     });
 }
 
@@ -139,7 +144,7 @@ async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanRes
   const common = stages.flatMap((s) => s.waves).find((w) => !w.waves.first);
   if (!common) return;
   const seen = new Map<string, Listed>();
-  const taken = new Set<string>();
+  const taken = new Map<string, SongUse[]>();
   const place = {ctx, path: dir.path, out};
   for (const stage of stages) {
     if (!stage.waves.length && !stage.songs.length) continue;

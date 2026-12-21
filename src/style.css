@@ -169,6 +169,64 @@ input[type="range"] {
   margin-left: 14px;
   border-left: 1px solid var(--line);
 }
+.lib-lane-row {
+  display: flex;
+  align-items: stretch;
+}
+.lib-lane-row > .lib-item,
+.lib-stage {
+  flex: 1;
+  min-width: 0;
+}
+.lib-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 1px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.lib-lanes {
+  display: flex;
+}
+.lane {
+  --lane: var(--acc);
+  position: relative;
+  width: 7px;
+  flex: none;
+}
+.lane.hovered {
+  --lane: #e0a458;
+}
+.lane::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  width: 1px;
+  background: var(--lane);
+}
+.lane.up::before {
+  top: 0;
+  height: 11px;
+}
+.lane.down::before {
+  top: 11px;
+  bottom: 0;
+}
+.lane.up.down::before {
+  top: 0;
+  height: auto;
+}
+.lane.dot::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lane);
+}
 .library .count,
 .library .lib-sum {
   float: right;

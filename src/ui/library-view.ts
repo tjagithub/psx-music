@@ -1,3 +1,4 @@
+import type {SongUse} from "@psx/scan/types";
 import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
 import {fmtBytes, fmtTime, h} from "./dom";
 import {type SerialInfo, serialInfo} from "../library/serials";
@@ -11,6 +12,8 @@ import {
   SHORT_SEC,
   songsIn,
 } from "./library-tree";
+import {stageGroups} from "./stage-groups";
+import {stageRows} from "./stage-rows";
 
 const copiesNote = (c: string[]): string =>
   c.length
@@ -29,6 +32,7 @@ function songTip(s: SongEntry, b: BankEntry | undefined): string {
     s.origin,
     b ? "Bank: " + b.label + (s.manual ? " (chosen by you)" : " (auto-matched)") : "No bank",
     copiesNote(s.copies),
+    s.uses ? "Stages: " + s.uses.map((u) => u.stage + " (" + u.slot + ")").join(", ") : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -327,6 +331,8 @@ export class LibraryView {
    * a closed fold.
    */
   private rows(key: string, list: Leaf[]): HTMLElement[] {
+    const songs = list.flatMap((l) => (l.kind === "song" && l.e.uses ? [l.e] : []));
+    if (songs.length) return this.stages(songs);
     const part = (l: Leaf) => (l.kind === "song" || l.kind === "track" ? l.e.part : undefined);
     const out: HTMLElement[] = [];
     for (let i = 0; i < list.length;) {
@@ -359,6 +365,18 @@ export class LibraryView {
     return out;
   }
 
+  /** Songs shared between stages: stages with the same set, and lines for the common songs. */
+  private stages(songs: SongEntry[]): HTMLElement[] {
+    const groups = stageGroups(songs);
+    // a filter that names a stage shows that stage, not every stage sharing its songs
+    const named = groups.filter(
+      (g) => this.filter && g.stages.some((s) => s.includes(this.filter)),
+    );
+    return stageRows(named.length ? named : groups, this.playing, ({song, slot}) =>
+      this.songRow(song, {short: "Song " + slot}),
+    );
+  }
+
   /** Clips of one codec frequency, folded per call (runs of the same call). */
   private calls(key: string, list: Leaf[]): HTMLElement[] {
     const call = (l: Leaf) => (l.kind === "track" ? l.e.part?.call : undefined);
@@ -386,7 +404,10 @@ export class LibraryView {
 
   /** Label: name the row after its file too (it stands alone in a folder). */
   private leaf(l: Leaf, under?: SongEntry, label = false): HTMLElement {
-    if (l.kind === "song") return this.songRow(l.e, under, label);
+    if (l.kind === "song") {
+      const short = label ? l.e.label : under && l.e.part ? l.e.part.name : l.e.short;
+      return this.songRow(l.e, {short});
+    }
     if (l.kind === "track") return this.trackRow(l.e, label);
     if (l.kind === "bank") return this.bankRow(l.e, label);
     return this.item(
@@ -398,22 +419,18 @@ export class LibraryView {
   }
 
   /** The bank shows under a song only when there is none or you chose it; the tooltip names it. */
-  private songRow(
-    s: SongEntry,
-    under: SongEntry | undefined,
-    label: boolean,
-  ): HTMLElement {
+  private songRow(s: SongEntry, {short}: {short: string}): HTMLElement {
     const b: BankEntry | undefined = this.lib.bank(s.bankId);
-    const short = label ? s.label : under && s.part ? s.part.name : s.short;
     const title = s.title && s.title !== s.short ? short + " — " + s.title : short;
     const tip = songTip(s, b);
-    const sub = b && !s.manual
-      ? undefined
-      : h(
-          "span",
-          {class: "lib-bank" + (b ? "" : " none") + (s.manual ? " manual" : "")},
-          b ? "♪ " + b.label : "no bank",
-        );
+    const sub =
+      b && !s.manual
+        ? undefined
+        : h(
+            "span",
+            {class: "lib-bank" + (b ? "" : " none") + (s.manual ? " manual" : "")},
+            b ? "♪ " + b.label : "no bank",
+          );
     return this.item({kind: "song", id: s.id}, title, fmtTime(s.timeline.duration), tip, sub);
   }
 
@@ -457,9 +474,10 @@ export class LibraryView {
     );
   }
 
-  private match = (e: Named & {name: string; title?: string}) =>
+  private match = (e: Named & {name: string; title?: string; uses?: SongUse[]}) =>
     !this.filter
-    || (e.label + " " + e.group + " " + e.name + " " + e.shelf + " " + (e.title ?? ""))
+    || [e.label, e.group, e.name, e.shelf, e.title ?? "", ...(e.uses?.map((u) => u.stage) ?? [])]
+      .join(" ")
       .toLowerCase()
       .includes(this.filter);
 

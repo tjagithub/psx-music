@@ -36,6 +36,12 @@ export interface FoundSeq extends Found {
   tag?: number;
   /** One song of a set: the set's heading ("Song 16", "Sound effects 37") and its own name. */
   part?: {set: string; name: string};
+  /** Every stage that has this song, and which of the stage's songs it is there. */
+  uses?: SongUse[];
+}
+export interface SongUse {
+  stage: string;
+  slot: number;
 }
 export interface FoundVag extends Found {
   rate: number;

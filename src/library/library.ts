@@ -187,6 +187,7 @@ export class Library {
       (s) => seqHash(s.seq.events) + "|" + (hashOf.get(s.bankId) ?? "-"),
     );
     this.songs = this.songs.filter((s) => !sm.removed.has(s));
+    for (const [gone, keep] of sm.removed) if (gone.uses) keep.uses?.push(...gone.uses);
     nameAll(sm.kept, "Song", tags);
     nameAll(bm.kept, "Bank");
     nameAll(vags, "Sample");
