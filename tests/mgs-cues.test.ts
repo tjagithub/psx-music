@@ -23,10 +23,10 @@ function clip(): Uint8Array {
   return new Uint8Array([...marker, ...audio, ...chunk(3), ...chunk(6), ...Array(64).fill(0)]);
 }
 
-test("subtitle cues carry their start and length in seconds (30 ticks a second)", () => {
+test("subtitle cues carry their start and length in seconds (rate / 896 ticks a second)", () => {
   const head = parseClipHead(clip())!;
   expect(head.lines).toEqual(["スネ"]);
-  expect(head.cues[0].at).toBeCloseTo(2);
-  expect(head.cues[0].dur).toBeCloseTo(1.5);
+  expect(head.cues[0].at).toBeCloseTo((60 * 896) / 44100);
+  expect(head.cues[0].dur).toBeCloseTo((45 * 896) / 44100);
   expect(head.alt.map((c) => c.text)).toEqual(["スネ"]);
 });

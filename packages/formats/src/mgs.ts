@@ -23,7 +23,8 @@ export interface SubCue {
 }
 
 /** Subtitle times count 30 a second (about 4.6 of them per character spoken). */
-const CUE_HZ = 30;
+/** Cue times count 512-byte units of the clip's ADPCM, so ticks a second is rate / 896. */
+const cueHz = (rate: number): number => rate / 896;
 
 export interface RadioCall {
   /** Codec frequency times 100 (14085 is 140.85). */
@@ -65,7 +66,13 @@ export function subtitleText(d: Uint8Array, from: number, to: number, kanji?: Ka
 }
 
 /** Lines of a type 3 chunk at p: entries of [next][start][duration][0] then the text; next 0 ends. */
-function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): SubCue[] {
+function subtitleLines(
+  d: Uint8Array,
+  p: number,
+  size: number,
+  hz: number,
+  font?: MgsFont,
+): SubCue[] {
   const end = p + size;
   // the clip's own glyphs start at the font offset and run to the chunk end
   const at = p + 4 + u32(d, p + 16);
@@ -75,7 +82,7 @@ function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): 
     const n = u32(d, e);
     if (n && (n < 17 || n & 3 || e + n > end)) break;
     const t = subtitleText(d, e + 16, n ? e + n : end, kanji);
-    if (t) lines.push({at: u32(d, e + 4) / CUE_HZ, dur: u32(d, e + 8) / CUE_HZ, text: t});
+    if (t) lines.push({at: u32(d, e + 4) / hz, dur: u32(d, e + 8) / hz, text: t});
     if (!n) break;
     e += n;
   }
@@ -94,7 +101,7 @@ function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
 function addSubtitles(head: MgsClipHead, d: Uint8Array, p: number, size: number, font?: MgsFont) {
   const t = d[p];
   if (t !== 3 && t !== 6) return;
-  const cues = subtitleLines(d, p, size, font);
+  const cues = subtitleLines(d, p, size, cueHz(head.rate), font);
   if (t === 6) return void head.alt.push(...cues);
   head.cues.push(...cues);
   head.lines.push(...cues.map((c) => c.text));
