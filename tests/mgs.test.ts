@@ -1,4 +1,5 @@
 import {describe, expect, test} from "bun:test";
+import {glyphKey, kanjiReader} from "@psx/formats/mgs-font";
 import {clipSeconds, parseClipHead, parseRadio, savedIn, subtitleText} from "@psx/formats/mgs";
 import {decodeMgs} from "../src/scan/mgs-decode";
 
@@ -101,6 +102,21 @@ describe("Metal Gear Solid voice clips", () => {
       0x2b,
     ];
     expect(subtitleText(new Uint8Array([...t, 0]), 0, t.length + 1)).toBe("スネーク! 〓、に");
+  });
+
+  test("kanji read from the shared page and the clip's own glyphs, by bitmap", () => {
+    const glyph = (v: number) => new Uint8Array(36).fill(v);
+    const shared = new Uint8Array(36 * 500);
+    shared.set(glyph(7), 36 * (168 + 5));
+    shared.set(glyph(9), 36 * (168 + 255 + 2));
+    const names = new Map([
+      [glyphKey(glyph(7), 0), "核"],
+      [glyphKey(glyph(8), 0), "廃"],
+      [glyphKey(glyph(9), 0), "雪"],
+    ]);
+    const read = kanjiReader({names, shared}, new Uint8Array([...glyph(1), ...glyph(8)]));
+    const t = [0x90, 5, 0x9c, 2, 0x91, 2, 0x9c, 1, 0xc0, 0x41];
+    expect(subtitleText(new Uint8Array([...t, 0]), 0, t.length + 1, read)).toBe("核廃雪〓A");
   });
 
   test("stereo chunks decode as left half then right half", () => {

@@ -1,6 +1,8 @@
 import type {IsoFile} from "@psx/disc/iso9660";
+import type {GlyphNames, MgsFont} from "@psx/formats/mgs-font";
 import {clipSeconds, type MgsClipHead, parseClipHead, parseRadio, savedIn} from "@psx/formats/mgs";
 import {type FoundTrack, openChd} from "./cdda";
+import {findFont} from "./mgs-fontres";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
 const RAW = 2352;
@@ -29,7 +31,7 @@ const startsClip = (r: Uint8Array, o: number): boolean =>
   r[o + 24] === 0x10 && r[o + 25] === 8 && !r[o + 26] && !r[o + 27];
 
 /** Clips of a chunk stream file: each starts a sector with chunk 0x10 and runs to the next. */
-async function clipsOf(raw: RawReader, f: IsoFile): Promise<Clip[]> {
+async function clipsOf(raw: RawReader, f: IsoFile, font?: MgsFont): Promise<Clip[]> {
   const n = Math.ceil(f.size / USER);
   const starts: number[] = [];
   for (let s = 0; s < n; s += CHUNK) {
@@ -39,7 +41,9 @@ async function clipsOf(raw: RawReader, f: IsoFile): Promise<Clip[]> {
   }
   const heads = await Promise.all(
     starts.map((from, i) =>
-      user(raw, from, Math.min(HEAD, (starts[i + 1] ?? f.lba + n) - from)).then(parseClipHead),
+      user(raw, from, Math.min(HEAD, (starts[i + 1] ?? f.lba + n) - from)).then((d) =>
+        parseClipHead(d, font),
+      ),
     ),
   );
   return starts.flatMap((from, i) => {
@@ -213,13 +217,15 @@ export async function findMgsVoice(
   origin: string,
   chd: boolean,
   first: number,
+  names?: GlyphNames,
 ): Promise<FoundTrack[]> {
   const out: FoundTrack[] = [];
+  const font = names && (await findFont(files, (lba, n) => user(raw, lba, n), names));
   for (const f of files) {
     if (f.size < 64 << 10) continue;
     // optilint-disable-next-line await-in-loop -- files are read one at a time
     if (!parseClipHead(await user(raw, f.lba, 1))) continue;
-    const clips = await clipsOf(raw, f);
+    const clips = await clipsOf(raw, f, font);
     const found = await callsFor(raw, files, f, clips);
     const name = (c: Clip): string => c.head.lines[0] ?? "Clip " + (clips.indexOf(c) + 1);
     const add: AddTrack = (c, part) => {

@@ -7,6 +7,7 @@ import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
 import ChdWorker from "./chd-worker.ts?worker";
 import {scanFile} from "@psx/scan/files";
+import {namesFromJson} from "@psx/formats/mgs-font";
 import type {FoundBank, FoundSeq, FoundVag} from "@psx/scan/scanner";
 
 export type ScanRequest = {t: "scan"; files: File[]} | {t: "pcm"; id: number; track: FoundTrack};
@@ -32,6 +33,16 @@ if (typeof Worker !== "undefined")
 const post = (m: ScanReply, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(m, transfer);
 const empty = {banks: [], seqs: [], vags: []};
+
+/** The glyph names table if the user built one (scripts/tools/mgs-glyphs.ts). */
+async function loadGlyphs() {
+  try {
+    const r = await fetch("./mgs-glyphs.local.json");
+    return r.ok ? namesFromJson((await r.json()) as Record<string, string>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Audio tracks from the cue sheets, keyed by the image holding each disc's first track. */
 async function readCues(
@@ -68,14 +79,18 @@ async function tracksOf(
 async function scan(files: File[]): Promise<void> {
   const skip = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png)$/i;
   const {byOrigin, audioOnly} = await readCues(files);
+  const glyphs = await loadGlyphs();
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (skip.test(f.name) || /\.vb$/i.test(f.name) || audioOnly.has(f)) continue;
     const cd = byOrigin.get(f) ?? [];
     try {
       // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
-      const r = await scanFile(f, files, (frac) =>
-        post({t: "progress", file: f.name, index: i, count: files.length, frac}),
+      const r = await scanFile(
+        f,
+        files,
+        (frac) => post({t: "progress", file: f.name, index: i, count: files.length, frac}),
+        glyphs,
       );
       const transfer = [
         ...r.banks.map((b) => b.vb.buffer),

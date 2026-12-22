@@ -1,6 +1,7 @@
 // Metal Gear Solid stream clips (VOX.DAT voices, DEMO.DAT cutscenes) and codec call scripts
 // (RADIO.DAT). Layouts: docs/konami-mgs.md.
 import {u16, u16be, u32, u32be} from "@psx/disc/bytes";
+import {type KanjiReader, kanjiReader, type MgsFont} from "./mgs-font";
 
 export interface MgsClipHead {
   /** SPU-ADPCM bytes in the clip, both channels. */
@@ -26,24 +27,24 @@ const size24 = (d: Uint8Array, p: number): number => d[p + 1] | (d[p + 2] << 8) 
  * A two-byte character: 81/C1 hiragana, 82/C2 katakana, C0 ASCII, D0 marks (PUNCT); kanji (font
  * slots) show as 〓.
  */
-function wide(c: number, n: number): string {
+function wide(c: number, n: number, kanji?: KanjiReader): string {
   if (c === 0x80) return n === 0x7c ? " " : "";
   if (c === 0x81 || c === 0xc1) return String.fromCharCode(0x3040 + n);
   if (c === 0x82 || c === 0xc2) return String.fromCharCode(0x30a0 + n);
   if (c === 0xc0) return String.fromCharCode(n);
   if (c === 0xd0 && PUNCT[n]) return PUNCT[n];
-  return "〓";
+  return kanji?.(c, n) ?? "〓";
 }
 
 /** D0 nn marks seen in the text; 17 (〜, a held sound) is matched by ear from one clip. */
 const PUNCT: Record<number, string> = {2: "、", 6: "ー", 0x17: "〜"};
 
 /** Subtitle text: CR and 0x80 0x7C break a line; bytes from 0x80 lead a two-byte character. */
-export function subtitleText(d: Uint8Array, from: number, to: number): string {
+export function subtitleText(d: Uint8Array, from: number, to: number, kanji?: KanjiReader): string {
   let s = "";
   for (let i = from; i < to && d[i]; i++) {
     if (d[i] >= 0x80) {
-      s += wide(d[i], d[i + 1]);
+      s += wide(d[i], d[i + 1], kanji);
       i++;
     } else s += d[i] < 0x20 ? " " : String.fromCharCode(d[i]);
   }
@@ -51,13 +52,16 @@ export function subtitleText(d: Uint8Array, from: number, to: number): string {
 }
 
 /** Lines of a type 3 chunk at p: entries of [next][start][duration][0] then the text; next 0 ends. */
-function subtitleLines(d: Uint8Array, p: number, size: number): string[] {
+function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): string[] {
   const end = p + size;
+  // the clip's own glyphs start at the font offset and run to the chunk end
+  const at = p + 4 + u32(d, p + 16);
+  const kanji = font && at < end ? kanjiReader(font, d.subarray(at, end)) : undefined;
   const lines: string[] = [];
   for (let e = p + 4 + u16(d, p + 14); e + 16 < end;) {
     const n = u32(d, e);
     if (n && (n < 17 || n & 3 || e + n > end)) break;
-    const t = subtitleText(d, e + 16, n ? e + n : end);
+    const t = subtitleText(d, e + 16, n ? e + n : end, kanji);
     if (t) lines.push(t);
     if (!n) break;
     e += n;
@@ -74,7 +78,7 @@ function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
 }
 
 /** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
-export function parseClipHead(d: Uint8Array): MgsClipHead | null {
+export function parseClipHead(d: Uint8Array, font?: MgsFont): MgsClipHead | null {
   if (d.length < 32 || d[0] !== 0x10 || size24(d, 0) !== 8) return null;
   let head: MgsClipHead | null = null;
   for (let p = 0; p + 4 <= d.length;) {
@@ -84,7 +88,7 @@ export function parseClipHead(d: Uint8Array): MgsClipHead | null {
     if (t === 2 && size === 0x14) {
       head = audioHead(d, p);
       if (!head) return null;
-    } else if (t === 3 && head) head.lines.push(...subtitleLines(d, p, size));
+    } else if (t === 3 && head) head.lines.push(...subtitleLines(d, p, size, font));
     p += size;
   }
   return head;

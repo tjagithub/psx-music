@@ -2,6 +2,7 @@ import {ascii, hex} from "@psx/disc/bytes";
 import {type IsoFile, listIso} from "@psx/disc/iso9660";
 import {entryAt, type LvlEntry, parseLvlIndex} from "@psx/disc/lvl";
 import {unpackPsf} from "@psx/disc/psf";
+import type {GlyphNames} from "@psx/formats/mgs-font";
 import {type Place, type ScanCtx, type ScanResult, scanSource} from "./scanner";
 import {chdTracks, type FoundTrack} from "./cdda";
 import {bootSerial} from "./system-cnf";
@@ -77,7 +78,11 @@ export async function discSerial(b: Blob): Promise<Record<string, string> | null
 }
 
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
-async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileScan | null> {
+async function scanDisc(
+  f: File,
+  onProgress: (x: number) => void,
+  glyphs?: GlyphNames,
+): Promise<FileScan | null> {
   const disc = await openDisc(f);
   if (!disc) return null;
   const {src} = disc;
@@ -146,7 +151,7 @@ async function scanDisc(f: File, onProgress: (x: number) => void): Promise<FileS
   const r = await scanSource(skipMedia(src, files), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
   const voice = disc.raw
-    ? await findMgsVoice(disc.raw, files, f, f.name, !!disc.chd, xa.length + 1)
+    ? await findMgsVoice(disc.raw, files, f, f.name, !!disc.chd, xa.length + 1, glyphs)
     : [];
   const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa, ...voice];
   return {
@@ -176,11 +181,12 @@ export async function scanFile(
   f: File,
   all: File[],
   onProgress: (x: number) => void,
+  glyphs?: GlyphNames,
 ): Promise<FileScan> {
   const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
   if (ascii(head, 0, 3) === "PSF")
     return (await scanPsf(f)) ?? {banks: [], seqs: [], vags: [], kind: "PSF (not PS1)"};
-  const disc = await scanDisc(f, onProgress);
+  const disc = await scanDisc(f, onProgress, glyphs);
   if (disc) return disc;
   const vbs = all.filter((x) => ext(x.name) === "VB");
   const ctx: ScanCtx = {
