@@ -198,8 +198,8 @@ export class Library {
       short: t.name,
       label:
         (t.folder ? baseName(t.folder) : baseName(t.origin))
-        + (t.part && t.part.set !== "Misc" ? " · " + t.part.set.replace(/ — .*/, "") : "")
-        + (t.part?.call && t.part.call !== "misc" ? " · " + t.part.call.replace(/ — .*/, "") : "")
+        + (t.part && t.part.bare !== "set" ? " · " + t.part.set.replace(/ — .*/, "") : "")
+        + (t.part?.call && t.part.bare !== "call" ? " · " + t.part.call.replace(/ — .*/, "") : "")
         + (t.name === baseName(t.folder ?? "") ? "" : " · " + t.name),
       group: t.folder ?? "",
       shelf: t.origin,

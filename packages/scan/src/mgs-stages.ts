@@ -5,6 +5,8 @@ const SECTOR = 2048;
 const INT = 0x0a;
 /** A clip more stages than this play is a general line, not one area's. */
 const SHARED = 3;
+/** The set of clips no stage plays, or that too many stages play. */
+export const MISC = "Misc";
 const TITLE = /- ([\x20-\x7e]{3,30}?) -\0/g;
 
 export interface StageCalls {
@@ -81,10 +83,10 @@ function* playedIn(d: Uint8Array, pairs: Map<number, number>): Generator<[number
 }
 
 /** A clip's set is the first stage that plays it; one that several play adds their titles as its call. */
-export function stageSet(s: StageCalls, at: number): {set: string; call?: string; rank: number} {
+export function stageSet(s: StageCalls, at: number): {set: string; call?: string; bare?: "set"; rank: number} {
   const hit = s.at.get(at) ?? s.loose.get(at) ?? [];
   const names = [...hit].sort((a, b) => s.order.indexOf(a) - s.order.indexOf(b));
   const titles = [...new Set(names.map((n) => s.title.get(n) ?? n))];
-  if (!titles.length || titles.length > SHARED) return {set: "Misc", rank: s.order.length};
+  if (!titles.length || titles.length > SHARED) return {set: MISC, bare: "set", rank: s.order.length};
   return {set: titles[0], call: titles.length > 1 ? titles.join(" / ") : undefined, rank: s.order.indexOf(names[0])};
 }

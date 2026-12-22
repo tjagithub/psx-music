@@ -25,7 +25,8 @@ export interface FoundTrack {
   /** Metal Gear Solid voice or cutscene clip (chunked SPU-ADPCM). */
   vox?: VoxStream;
   /** Codec call it belongs to and its own name; subtitle: every line it speaks. */
-  part?: {set: string; name: string; call?: string};
+  /** bare: a catch-all set or call whose name a label leaves out. */
+  part?: {set: string; name: string; call?: string; bare?: "set" | "call"};
   subtitle?: string;
   /** Its subtitle lines with start and length in seconds. */
   cues?: {at: number; dur: number; text: string}[];

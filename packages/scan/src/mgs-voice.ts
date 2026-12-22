@@ -11,7 +11,7 @@ import {
 import {type FoundTrack, openChd} from "./cdda";
 import {findFont} from "./mgs-fontres";
 import {type Scene, sceneOf, scenesFor} from "./mgs-scenes";
-import {stageCalls, type StageCalls, stageSet} from "./mgs-stages";
+import {MISC, stageCalls, type StageCalls, stageSet} from "./mgs-stages";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
 const RAW = 2352;
@@ -21,7 +21,7 @@ const CHUNK = 2048;
 const HEAD = 4;
 const dirOf = (p: string): string => p.replace(/[^/]*$/, "");
 
-interface Clip {
+export interface Clip {
   from: number;
   to: number;
   head: MgsClipHead;
@@ -194,11 +194,11 @@ function addContact(
   for (const {k, list} of numbered.filter((x) => x.list.length > 1))
     for (const c of list) add(c, {set, call: callTitle(k, list[0]), name: name(c)});
   for (const {k, list} of numbered.filter((x) => x.list.length === 1))
-    add(list[0], {set, call: "misc", name: callTitle(k, list[0])});
+    add(list[0], {set, call: "misc", bare: "call", name: callTitle(k, list[0])});
 }
 
 /** A file's clips grouped by codec call, then those no call plays. */
-function addCalls(
+export function addCalls(
   f: IsoFile,
   clips: Clip[],
   found: NonNullable<Awaited<ReturnType<typeof callsFor>>>,
@@ -229,9 +229,9 @@ function addCalls(
 
 /** Clips by the stage whose script plays them, in stage order; the rest are Misc. */
 function addStages(f: IsoFile, clips: Clip[], name: (c: Clip) => string, add: AddTrack, st?: StageCalls): void {
-  const set = (c: Clip) => (st ? stageSet(st, c.from - f.lba) : {set: "Misc", rank: 0});
+  const set = (c: Clip) => (st ? stageSet(st, c.from - f.lba) : {set: MISC, bare: "set" as const, rank: 0});
   const rows = clips.map((c) => ({c, ...set(c)}));
-  for (const r of rows.sort((a, b) => a.rank - b.rank)) add(r.c, {set: r.set, call: r.call, name: name(r.c)});
+  for (const r of rows.sort((a, b) => a.rank - b.rank)) add(r.c, {set: r.set, call: r.call, bare: r.bare, name: name(r.c)});
 }
 
 /** Every line a clip speaks, both subtitle tracks, one track a line. */
