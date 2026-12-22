@@ -110,4 +110,6 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 - `radioTexts` walks the commands in order, so it cannot read a 0xFF inside a payload as a command. Sizes: 1 and 3-8 are length u16 + 1, 2 is 7, 0x10/0x40/0x31/0x80 are 3, 0x11/0x12/0xFF/0x00 are 1, 0x30 is 8 (one byte length + 1 after 0x10, 0x12 or 0x40). The old byte scan lost 17 lines on SLPM-86111 and 52 on the EU disc.
 - A command 01 is [0xFF][01][length u16][speaker u16][face u16][flag u16][text]. Speaker 0x6588 is Campbell's id; the commentary uses it for every line.
 - Kanji 96 nn to 9B nn index the call's own glyphs: (lead - 0x96) * 255 + nn - 1. Leads 90 to 95 use the shared page as in the clips.
-- About 10% of characters stay unknown (〓): the 〓 runs before each credit are D0 marks that are not decoded.
+- No character stays unknown (〓) on SLPM-86111, Integral or the EU disc. The glyph table was checked by eye on contact sheets: all 572 glyphs that a CJK font matches worst were right (烏 in 大烏 and 鳥 in 高飛の鳥 read in context). 14 kanji hashed in a community decoder and the 90xx codes it names agree.
+- The EU disc has no shared font page: 90, B0 and D0 marks come from the mark list in `mgs.ts` (the elevator hint reads "press the ○ Button"). A few Japanese debug lines in its RADIO.DAT decode through their own glyph blocks.
+- Text commands: `80 23 80 4E` (#N) is a line break, `80 23 80 54 80 7B` (#T{) opens a term in braces such as {ほこり}, shown as text.
