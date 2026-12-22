@@ -228,6 +228,7 @@ export class LibraryView {
         : []),
       ...this.fileRows(key + "/", d.root.files),
       ...d.dirs.map((x) => this.dir(key, x)),
+      ...sec("/effects", "Sound effects", d.effects),
       ...sec("/banks", "Sound banks", d.banks),
       ...sec("/vags", "Samples", d.vags),
     ];
