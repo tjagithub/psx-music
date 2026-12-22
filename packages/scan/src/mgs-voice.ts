@@ -64,7 +64,10 @@ async function clipsOf(raw: RawReader, f: IsoFile, font?: MgsFont): Promise<Clip
 /** Calls and saved contact names of the RADIO.DAT beside f whose voice offsets land on f's clips. */
 async function callsFor(raw: RawReader, files: IsoFile[], f: IsoFile, clips: Clip[]) {
   const at = new Set(clips.map((c) => c.from - f.lba));
-  const near = files.filter((x) => x !== f && dirOf(x.path) === dirOf(f.path) && x.size < 16 << 20);
+  const beside = files.filter((x) => x !== f && dirOf(x.path) === dirOf(f.path));
+  // The game opens RADIO.DAT by name; other names fall back to a size-capped content test.
+  const named = beside.filter((x) => /RADIO\.DAT$/i.test(x.path));
+  const near = named.length ? named : beside.filter((x) => x.size < 16 << 20);
   for (const x of near) {
     // optilint-disable-next-line await-in-loop -- a few small files, read one at a time
     const d = (await user(raw, x.lba, Math.ceil(x.size / USER))).subarray(0, x.size);
