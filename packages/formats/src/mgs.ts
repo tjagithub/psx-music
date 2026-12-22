@@ -90,6 +90,16 @@ function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
   return {audioBytes: u32be(d, p + 4), rate, channels, lines: [], cues: [], alt: []};
 }
 
+/** Chunk 3 holds the clip's subtitles, chunk 6 a second track. */
+function addSubtitles(head: MgsClipHead, d: Uint8Array, p: number, size: number, font?: MgsFont) {
+  const t = d[p];
+  if (t !== 3 && t !== 6) return;
+  const cues = subtitleLines(d, p, size, font);
+  if (t === 6) return void head.alt.push(...cues);
+  head.cues.push(...cues);
+  head.lines.push(...cues.map((c) => c.text));
+}
+
 /** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
 export function parseClipHead(d: Uint8Array, font?: MgsFont): MgsClipHead | null {
   if (d.length < 32 || d[0] !== 0x10 || size24(d, 0) !== 8) return null;
@@ -101,12 +111,7 @@ export function parseClipHead(d: Uint8Array, font?: MgsFont): MgsClipHead | null
     if (t === 2 && size === 0x14) {
       head = audioHead(d, p);
       if (!head) return null;
-    } else if (t === 6 && head) head.alt.push(...subtitleLines(d, p, size, font));
-    else if (t === 3 && head) {
-      const cues = subtitleLines(d, p, size, font);
-      head.cues.push(...cues);
-      head.lines.push(...cues.map((c) => c.text));
-    }
+    } else if (head) addSubtitles(head, d, p, size, font);
     p += size;
   }
   return head;
