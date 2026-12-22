@@ -28,6 +28,7 @@ import {Spectrogram} from "./ui/spectrogram";
 import {Transport} from "./ui/transport";
 import {CdDeck} from "./ui/cd-deck";
 import {VoiceScopes} from "./ui/voices";
+import {isEffect} from "./ui/library-tree";
 
 const player = new Player();
 const lib = new Library();
@@ -100,8 +101,8 @@ function step(dir: number): void {
       lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length],
       true,
     );
-  // Prev and next follow the sidebar, so they skip what it hides.
-  const list = libView.visibleSongs();
+  // Prev and next follow the sidebar, so they skip what it hides; effects step through effects.
+  const list = libView.visibleSongs(!!song && isEffect(song));
   if (!list.length) return;
   const i = song ? list.indexOf(song) : -1;
   const next = list[(i + dir + list.length) % list.length];

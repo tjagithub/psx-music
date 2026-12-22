@@ -10,6 +10,7 @@ import {
   type Leaf,
   leafCount,
   SHORT_SEC,
+  effectsIn,
   songsIn,
 } from "./library-tree";
 import {stageGroups} from "./stage-groups";
@@ -436,9 +437,10 @@ export class LibraryView {
     });
   }
 
-  /** The songs the sidebar lists, in its order. */
-  visibleSongs(): SongEntry[] {
-    return songsIn(this.tree().discs);
+  /** The songs the sidebar lists, in its order; or its sound effects. */
+  visibleSongs(effects = false): SongEntry[] {
+    const {discs} = this.tree();
+    return effects ? effectsIn(discs) : songsIn(discs);
   }
 
   render(): void {

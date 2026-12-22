@@ -86,6 +86,12 @@ export const songsIn = (discs: DiscNode[]): SongEntry[] =>
 /** A song entry that is a sound effect, such as MGS's .se tracks. */
 export const isEffect = (s: SongEntry): boolean => /effect$/i.test(s.format);
 
+/** The sound effects in sidebar order. */
+export const effectsIn = (discs: DiscNode[]): SongEntry[] =>
+  discs.flatMap((d) =>
+    d.effects.flatMap((f) => f.leaves.flatMap((l) => (l.kind === "song" ? [l.e] : []))),
+  );
+
 type FileIn = (key: string, list: FileNode[], path: string, title: string) => FileNode;
 /** Finds or appends the node of a path in one list, told apart by key. */
 function fileFinder(): FileIn {

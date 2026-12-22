@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {BankEntry, SongEntry, SourceEntry, TrackEntry} from "../src/library/library";
 import {bootSerial} from "@psx/scan/system-cnf";
-import {buildTree, songsIn} from "../src/ui/library-tree";
+import {buildTree, effectsIn, songsIn} from "../src/ui/library-tree";
 
 let id = 1;
 const src = (
@@ -100,6 +100,7 @@ describe("sidebar tree", () => {
       format: "MGS song",
     } as SongEntry;
     const {discs, short} = buildTree(lib({sources: [src("a.bin")], songs: [fx, s]}), all);
+    expect(effectsIn(discs)).toEqual([fx]);
     expect([short, songsIn(discs), discs[0].effects.map((f) => f.leaves.length)]).toEqual([
       0,
       [s],
