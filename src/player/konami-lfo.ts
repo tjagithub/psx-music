@@ -1,5 +1,3 @@
-import type {Lfo} from "./driver-lfo";
-
 // Konami (MGS) driver LFOs, from FoxdieTeam/mgs_reversing module/sound. Both add to the pitch in
 // 1/256 semitones; one wave point is one driver update (448 samples).
 
@@ -76,8 +74,8 @@ export function rdmWave(speed: number, mask: number): FineWave {
 }
 
 /** The pitch an LFO adds, in semitones: vibrato scales with its depth (the driver's vibd). */
-export function fineSemis(l: Lfo): number {
-  const fine = (l.wave as Partial<FineWave>).fine;
+export function fineSemis(l: {on: boolean; value: number; depth: number; wave: {fine?: Fine}}): number {
+  const fine = l.wave.fine;
   if (!fine || !l.on || !l.value) return 0;
   if (fine === "rdm") return l.value / 256;
   const v = Math.abs(l.value);
