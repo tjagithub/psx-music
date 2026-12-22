@@ -1,5 +1,6 @@
 import {ascii} from "@psx/disc/bytes";
 import {Chd, FRAME} from "./chd";
+import {indexEcm, readEcm} from "./ecm";
 
 /** Random-access bytes. Disc images expose their logical 2048-byte sector space. */
 export interface Source {
@@ -19,6 +20,11 @@ export function blobSource(b: Blob): Source {
 }
 
 const RAW = 2352;
+type RawBytes = (from: number, to: number) => Promise<Uint8Array>;
+const blobBytes =
+  (b: Blob): RawBytes =>
+  async (from, to) =>
+    new Uint8Array(await b.slice(from, to).arrayBuffer());
 const isSync = (d: Uint8Array, o: number): boolean => {
   if (d[o] !== 0 || d[o + 11] !== 0) return false;
   for (let i = 1; i < 11; i++) if (d[o + i] !== 0xff) return false;
@@ -33,8 +39,8 @@ function userData(raw: Uint8Array, r: number, out: Uint8Array, at: number): void
 }
 
 /** Raw 2352-byte sector image (BIN/IMG): maps user data of Mode 1 and Mode 2 sectors. */
-function rawSource(b: Blob): Source {
-  const size = Math.floor(b.size / RAW) * 2048;
+function rawSource(total: number, bytes: RawBytes): Source {
+  const size = Math.floor(total / RAW) * 2048;
   return {
     size,
     async read(o, n) {
@@ -42,7 +48,7 @@ function rawSource(b: Blob): Source {
       if (n <= 0) return new Uint8Array(0);
       const first = Math.floor(o / 2048);
       const last = Math.floor((o + n - 1) / 2048);
-      const raw = new Uint8Array(await b.slice(first * RAW, (last + 1) * RAW).arrayBuffer());
+      const raw = await bytes(first * RAW, (last + 1) * RAW);
       const out = new Uint8Array((last - first + 1) * 2048);
       for (let s = 0; s <= last - first; s++) userData(raw, s * RAW, out, s * 2048);
       const start = o - first * 2048;
@@ -95,7 +101,7 @@ export type RawReader = (lba: number, count: number) => Promise<Uint8Array>;
 
 export interface Disc {
   src: Source;
-  format: "bin" | "iso" | "chd";
+  format: "bin" | "iso" | "chd" | "ecm";
   chd?: Chd;
   raw?: RawReader;
 }
@@ -137,8 +143,14 @@ export async function openDisc(b: Blob): Promise<Disc | null> {
     const chd = await Chd.open(b);
     return {src: chdSource(chd), format: "chd", chd, raw: rawChd(chd)};
   }
+  if (ascii(head, 0, 3) === "ECM" && head[3] === 0) {
+    const ix = await indexEcm(b);
+    const bytes: RawBytes = (from, to) => readEcm(b, ix, from, to - from);
+    const raw: RawReader = (lba, count) => bytes(lba * RAW, (lba + count) * RAW);
+    return {src: rawSource(ix.size, bytes), format: "ecm", raw};
+  }
   if (b.size % RAW === 0 && b.size >= RAW * 17 && isSync(head, 0))
-    return {src: rawSource(b), format: "bin", raw: rawBin(b)};
+    return {src: rawSource(b.size, blobBytes(b)), format: "bin", raw: rawBin(b)};
   if (b.size >= 17 * 2048 && ascii(head, 16 * 2048 + 1, 5) === "CD001")
     return {src: blobSource(b), format: "iso"};
   return null;

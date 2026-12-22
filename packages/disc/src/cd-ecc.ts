@@ -38,6 +38,20 @@ function parity(
   }
 }
 
+const EDC = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let e = i;
+  for (let j = 0; j < 8; j++) e = (e >>> 1) ^ (e & 1 ? 0xd8018001 : 0);
+  EDC[i] = e;
+}
+
+/** Writes the CD-ROM EDC of s[from, from+len) as 4 little-endian bytes at s[dest]. */
+export function writeEdc(s: Uint8Array, from: number, len: number, dest: number): void {
+  let e = 0;
+  for (let i = from; i < from + len; i++) e = (e >>> 8) ^ EDC[(e ^ s[i]) & 255];
+  for (let i = 0; i < 4; i++) s[dest + i] = (e >>> (8 * i)) & 255;
+}
+
 /** Writes the sync header and P/Q parity into the 2352-byte sector at `at`. */
 export function rebuildSector(s: Uint8Array, at: number): void {
   s.set(SYNC, at);

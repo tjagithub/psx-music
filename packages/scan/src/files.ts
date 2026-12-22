@@ -25,7 +25,7 @@ export interface FileScan extends ScanResult {
   tags?: Record<string, string>;
   /** Red Book audio tracks of a disc. */
   tracks?: FoundTrack[];
-  format?: "bin" | "iso" | "chd";
+  format?: "bin" | "iso" | "chd" | "ecm";
 }
 
 /**

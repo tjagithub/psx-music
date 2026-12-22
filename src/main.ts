@@ -309,7 +309,7 @@ const welcome = h(
   h(
     "p",
     {},
-    "Raw .bin/.img (2352-byte sectors), .iso or .chd images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.",
+    "Raw .bin/.img (2352-byte sectors), .iso, .chd or .ecm images, PSF/MiniPSF rips, or loose .seq/.sep/.vab/.vh+.vb/.vag files. Folders work too.",
   ),
   h("p", {class: "dim"}, "Everything runs locally in your browser — nothing is uploaded."),
 );
