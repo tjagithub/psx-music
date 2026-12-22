@@ -1,4 +1,5 @@
 import type {FoundTrack} from "@psx/scan/cdda";
+import {termParts} from "@psx/formats/mgs";
 import {h} from "./dom";
 
 type Cue = {at: number; dur: number; text: string};
@@ -19,7 +20,13 @@ class Lane {
         "div",
         {class: "sub", onclick: () => this.seek(c.at)},
         h("span", {class: "sub-at"}, mmss(c.at)),
-        h("span", {class: "sub-text"}, c.text),
+        h(
+          "span",
+          {class: "sub-text"},
+          ...termParts(c.text).map((p) =>
+            typeof p === "string" ? p : h("ruby", {}, p.base, h("rt", {}, p.reading)),
+          ),
+        ),
       ),
     );
     this.el.replaceChildren(...this.rows);

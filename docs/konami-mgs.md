@@ -59,7 +59,7 @@ Failing that, it takes the name of the frequency it shares the most clips with, 
 
 ## In the player (`packages/scan/src/mgs-voice.ts`)
 
-Every clip is listed, however short. `VOX.DAT` folds by frequency (named from the saved contacts), then by call ("3 — <first line>"), then "In-game voice".
+Every clip is listed, however short. `VOX.DAT` folds by frequency (named from the saved contacts), then by call ("3 — <first line>"). Unclaimed clips before the first clip any call plays are the mission briefing ("Briefing", 19 clips, listed first). Hand-made scene sets (`packages/scan/src/mgs-scenes.ts`: Helipad, Truck) come next. The rest go by stage: `STAGE.DIR` is a 4-byte header size, then 12-byte entries (name, 0, start sector) from offset 4, each stage a script that holds its area title (`- Tank hangar -`) and plays a clip as GCL ints `0a <start u32 BE> 0a <end u32 BE>` in `VOX.DAT` sectors. A clip takes its first stage's title (several stages: the titles become its call, over 3: Misc). Clips no stage plays are "Misc". The Japanese disc's titles are not ASCII, so its sets show stage ids. Integral's `RADIO.DAT` (11 MB) now fits the 16 MB search limit.
 Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
 Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
 
@@ -112,4 +112,4 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 - Kanji 96 nn to 9B nn index the call's own glyphs: (lead - 0x96) * 255 + nn - 1. Leads 90 to 95 use the shared page as in the clips.
 - No character stays unknown (〓) on SLPM-86111, Integral or the EU disc. The glyph table was checked by eye on contact sheets: all 572 glyphs that a CJK font matches worst were right (烏 in 大烏 and 鳥 in 高飛の鳥 read in context). 14 kanji hashed in a community decoder and the 90xx codes it names agree.
 - The EU disc has no shared font page: 90, B0 and D0 marks come from the mark list in `mgs.ts` (the elevator hint reads "press the ○ Button"). A few Japanese debug lines in its RADIO.DAT decode through their own glyph blocks.
-- Text commands: `80 23 80 4E` (#N) is a line break, `80 23 80 54 80 7B` (#T{) opens a term in braces such as {ほこり}, shown as text.
+- Text commands: `80 23 80 4E` (#N) is a line break, `80 23 80 54 80 7B` (#T{) opens a term in braces: {蜂起、ホウキ} is a word and its furigana, {ほこり} a plain term. Cue text keeps the braces; `termParts` splits them, the sidebar renders `<ruby>`, and names and tooltips use `plainText` (蜂起（ホウキ）).

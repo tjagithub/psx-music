@@ -1,8 +1,17 @@
 import type {IsoFile} from "@psx/disc/iso9660";
 import type {GlyphNames, MgsFont} from "@psx/formats/mgs-font";
-import {clipSeconds, type MgsClipHead, parseClipHead, parseRadio, savedIn} from "@psx/formats/mgs";
+import {
+  clipSeconds,
+  type MgsClipHead,
+  parseClipHead,
+  parseRadio,
+  plainText,
+  savedIn,
+} from "@psx/formats/mgs";
 import {type FoundTrack, openChd} from "./cdda";
 import {findFont} from "./mgs-fontres";
+import {sceneOf} from "./mgs-scenes";
+import {stageCalls, type StageCalls, stageSet} from "./mgs-stages";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
 const RAW = 2352;
@@ -55,7 +64,7 @@ async function clipsOf(raw: RawReader, f: IsoFile, font?: MgsFont): Promise<Clip
 /** Calls and saved contact names of the RADIO.DAT beside f whose voice offsets land on f's clips. */
 async function callsFor(raw: RawReader, files: IsoFile[], f: IsoFile, clips: Clip[]) {
   const at = new Set(clips.map((c) => c.from - f.lba));
-  const near = files.filter((x) => x !== f && dirOf(x.path) === dirOf(f.path) && x.size < 8 << 20);
+  const near = files.filter((x) => x !== f && dirOf(x.path) === dirOf(f.path) && x.size < 16 << 20);
   for (const x of near) {
     // optilint-disable-next-line await-in-loop -- a few small files, read one at a time
     const d = (await user(raw, x.lba, Math.ceil(x.size / USER))).subarray(0, x.size);
@@ -139,7 +148,7 @@ const cut = (s: string, n: number): string =>
   s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 
 const callTitle = (k: number | string, c: Clip): string =>
-  k + (c.head.lines[0] ? " — " + cut(c.head.lines[0], 48) : "");
+  k + (c.head.lines[0] ? " — " + cut(plainText(c.head.lines[0]), 48) : "");
 
 /** The clips of each frequency's calls; a blank disc drops the offset 0 placeholder. */
 function groupCalls(
@@ -192,28 +201,41 @@ function addCalls(
   found: NonNullable<Awaited<ReturnType<typeof callsFor>>>,
   name: (c: Clip) => string,
   add: AddTrack,
+  stages?: StageCalls,
 ): void {
   // Calls voiced on the other disc point every line at the blank clip at offset 0.
   const blank = found.calls.some((c) => c.clips.includes(0));
   const byAt = new Map(clips.map((c) => [c.from - f.lba, c]));
   const perFreq = groupCalls(found.calls, byAt, blank);
   const who = nameStragglers(perFreq, found.names);
+  const inCall = new Set(found.calls.flatMap((c) => c.clips));
+  const free = clips.filter((c) => !inCall.has(c.from - f.lba) && (c.from > f.lba || !blank));
+  // The briefing's clips come first in the file, before the first one a call plays.
+  const firstCalled = Math.min(...[...inCall].filter((o) => o > 0));
+  const scene = new Map(free.map((c) => [c, sceneOf(c.from - f.lba, c.to - f.lba)]));
+  const briefing = free.filter((c) => !scene.get(c) && c.from - f.lba < firstCalled);
+  for (const c of free) if (scene.get(c)) add(c, {set: scene.get(c)!, name: name(c)});
+  for (const c of briefing) add(c, {set: "Briefing", name: name(c)});
   for (const freq of [...perFreq.keys()].sort((a, b) => a - b)) {
     const caller = who.get(freq);
     const set = (freq / 100).toFixed(2) + (caller ? " — " + title(caller) : "");
     addContact(set, perFreq.get(freq)!, name, add);
   }
-  const inCall = new Set(found.calls.flatMap((c) => c.clips));
-  for (const c of clips)
-    if (!inCall.has(c.from - f.lba) && (c.from > f.lba || !blank))
-      add(c, {set: "In-game voice", name: name(c)});
+  addStages(f, free.filter((c) => !briefing.includes(c) && !scene.get(c)), name, add, stages);
+}
+
+/** Clips by the stage whose script plays them, in stage order; the rest are Misc. */
+function addStages(f: IsoFile, clips: Clip[], name: (c: Clip) => string, add: AddTrack, st?: StageCalls): void {
+  const set = (c: Clip) => (st ? stageSet(st, c.from - f.lba) : {set: "Misc", rank: 0});
+  const rows = clips.map((c) => ({c, ...set(c)}));
+  for (const r of rows.sort((a, b) => a.rank - b.rank)) add(r.c, {set: r.set, call: r.call, name: name(r.c)});
 }
 
 /** Every line a clip speaks, both subtitle tracks, one track a line. */
 const subtitleOf = (h: MgsClipHead): string | undefined =>
   [h.cues, h.alt]
     .filter((c) => c.length)
-    .map((c) => c.map((x) => x.text).join(" / "))
+    .map((c) => plainText(c.map((x) => x.text).join(" / ")))
     .join("\n") || undefined;
 
 /** Voice and cutscene clips of MGS chunk stream files, grouped by codec call via RADIO.DAT. */
@@ -235,7 +257,7 @@ export async function findMgsVoice(
     const clips = await clipsOf(raw, f, font);
     const found = await callsFor(raw, files, f, clips);
     const name = (c: Clip): string => {
-      const [a, b] = [c.head.cues[0]?.text, c.head.alt[0]?.text];
+      const [a, b] = [c.head.cues[0]?.text, c.head.alt[0]?.text].map((s) => s && plainText(s));
       return (a && b ? a + " · " + b : (a ?? b)) ?? "Clip " + (clips.indexOf(c) + 1);
     };
     const add: AddTrack = (c, part) => {
@@ -250,14 +272,24 @@ export async function findMgsVoice(
         rate: c.head.rate,
         duration: clipSeconds(c.head),
         folder: f.path,
-        vox: {path: f.path, from: c.from, to: c.to, channels: c.head.channels},
+        vox: {
+          path: f.path,
+          from: c.from,
+          to: c.to,
+          channels: c.head.channels,
+          file: {lba: f.lba, sectors: Math.ceil(f.size / USER)},
+        },
         part,
         subtitle: subtitleOf(c.head),
         cues: c.head.cues.length ? c.head.cues : undefined,
         cuesAlt: c.head.alt.length ? c.head.alt : undefined,
       });
     };
-    if (found) addCalls(f, clips, found, name, add);
+    const pairs = new Map(clips.map((c) => [c.from - f.lba, c.to - f.lba]));
+    const vox = /VOX\.DAT$/i.test(f.path);
+    const stages = vox ? await stageCalls((lba, n) => user(raw, lba, n), files, pairs) : undefined;
+    if (found) addCalls(f, clips, found, name, add, stages);
+    else if (stages) addStages(f, clips, name, add, stages);
     else for (const c of clips) add(c);
   }
   return out;

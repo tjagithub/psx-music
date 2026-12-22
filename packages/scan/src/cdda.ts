@@ -55,6 +55,8 @@ export interface VoxStream {
   from: number;
   to: number;
   channels: number;
+  /** Where its file starts on the disc and how long it is, in sectors. */
+  file?: {lba: number; sectors: number};
 }
 
 /** Duration in seconds of Red Book sectors. */

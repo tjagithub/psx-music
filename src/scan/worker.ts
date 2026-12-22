@@ -10,7 +10,9 @@ import {scanFile} from "@psx/scan/files";
 import {namesFromJson} from "@psx/formats/mgs-font";
 import type {FoundBank, FoundSeq, FoundVag} from "@psx/scan/scanner";
 
-export type ScanRequest = {t: "scan"; files: File[]} | {t: "pcm"; id: number; track: FoundTrack};
+export type ScanRequest =
+  | {t: "scan"; files: File[]; glyphs?: Record<string, string>}
+  | {t: "pcm"; id: number; track: FoundTrack};
 export type ScanReply =
   | {t: "progress"; file: string; index: number; count: number; frac: number}
   | {
@@ -33,16 +35,6 @@ if (typeof Worker !== "undefined")
 const post = (m: ScanReply, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(m, transfer);
 const empty = {banks: [], seqs: [], vags: []};
-
-/** The glyph names table if the user built one (scripts/tools/mgs-glyphs.ts). */
-async function loadGlyphs() {
-  try {
-    const r = await fetch("./mgs-glyphs.local.json");
-    return r.ok ? namesFromJson((await r.json()) as Record<string, string>) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** Audio tracks from the cue sheets, keyed by the image holding each disc's first track. */
 async function readCues(
@@ -76,10 +68,10 @@ async function tracksOf(
   return [...red, ...xa];
 }
 
-async function scan(files: File[]): Promise<void> {
+async function scan(files: File[], table?: Record<string, string>): Promise<void> {
   const skip = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png)$/i;
   const {byOrigin, audioOnly} = await readCues(files);
-  const glyphs = await loadGlyphs();
+  const glyphs = table && namesFromJson(table);
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (skip.test(f.name) || /\.vb$/i.test(f.name) || audioOnly.has(f)) continue;
@@ -128,7 +120,7 @@ async function scan(files: File[]): Promise<void> {
 
 self.onmessage = async (e: MessageEvent<ScanRequest>) => {
   const m = e.data;
-  if (m.t === "scan") return scan(m.files);
+  if (m.t === "scan") return scan(m.files, m.glyphs);
   try {
     const pcm = m.track.vox
       ? await readVox(m.track).then((v) => decodeMgs(v.channels, v.parts))

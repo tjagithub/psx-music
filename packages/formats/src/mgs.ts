@@ -59,6 +59,29 @@ const BASE: Record<number, number> = {0x81: 0x3040, 0xc1: 0x3040, 0x82: 0x30a0, 
 /** B0/D0/90 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0 closes). */
 const PUNCT = [..."　・、。，々ー〜‥（）「」『』￥％＆［］《》／…×＜＞○◆□△"];
 
+/** A piece of subtitle text: plain, or a word with its reading (furigana). */
+export type TextPart = string | {base: string; reading: string};
+
+/** Splits "{word、reading}" terms out of subtitle text; a term with no reading is plain text. */
+export function termParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  for (const [i, piece] of text.split(/\{([^{}]*)\}/).entries()) {
+    const [base, ...rest] = piece.split("、");
+    const clean = (s: string) => s.replace(/[{}]/g, "");
+    if (i % 2 && rest.length) parts.push({base: clean(base), reading: clean(rest.join("、"))});
+    else if (clean(piece)) parts.push(clean(piece));
+  }
+  return parts;
+}
+
+/** Subtitle text for names and tooltips: word（reading）. */
+export const plainText = (text: string): string =>
+  termParts(text)
+    .map((p) => (typeof p === "string" ? p : p.base + "（" + p.reading + "）"))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /** 80 23 is "#": with a capital it is a command (#N breaks the line, #T{x} is a reading). */
 function textCommand(d: Uint8Array, i: number): {len: number; space: boolean} {
   const cmd = d[i + 2] === 0x80 ? d[i + 3] : 0;
@@ -86,7 +109,7 @@ function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): 
   const end = p + size;
   // the clip's own glyphs start at the font offset and run to the chunk end
   const at = p + 4 + u32(d, p + 16);
-  const kanji = font && at < end ? kanjiReader(font, d.subarray(at, end)) : undefined;
+  const kanji = font && kanjiReader(font, at < end ? d.subarray(at, end) : undefined);
   const lines: SubCue[] = [];
   for (let e = p + 4 + u16(d, p + 14); e + 16 < end;) {
     const n = u32(d, e);
