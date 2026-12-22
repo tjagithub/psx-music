@@ -243,6 +243,7 @@ export async function findMgsVoice(
         vox: {path: f.path, from: c.from, to: c.to, channels: c.head.channels},
         part,
         subtitle: c.head.lines.join(" / ") || undefined,
+        cues: c.head.cues.length ? c.head.cues : undefined,
       });
     };
     if (found) addCalls(f, clips, found, name, add);

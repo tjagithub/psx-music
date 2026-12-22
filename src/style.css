@@ -730,6 +730,31 @@ main {
 .spec-view {
   padding: 10px 14px 14px;
 }
+.subs {
+  padding: 10px 14px 14px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+.sub {
+  display: flex;
+  gap: 12px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.sub:hover {
+  opacity: 0.85;
+}
+.sub.on {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sub-at {
+  min-width: 3em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 .spec-wrap {
   position: relative;
 }

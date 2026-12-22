@@ -27,6 +27,8 @@ export interface FoundTrack {
   /** Codec call it belongs to and its own name; subtitle: every line it speaks. */
   part?: {set: string; name: string; call?: string};
   subtitle?: string;
+  /** Its subtitle lines with start and length in seconds. */
+  cues?: {at: number; dur: number; text: string}[];
   /** Length guessed from the start of the file; the decode gives the real one. */
   estimated?: boolean;
 }

@@ -10,7 +10,18 @@ export interface MgsClipHead {
   channels: number;
   /** Subtitle lines from the clip's own subtitle chunk, in order. */
   lines: string[];
+  /** The same lines with their start and length in seconds. */
+  cues: SubCue[];
 }
+
+export interface SubCue {
+  at: number;
+  dur: number;
+  text: string;
+}
+
+/** Subtitle times count 30 a second (about 4.6 of them per character spoken). */
+const CUE_HZ = 30;
 
 export interface RadioCall {
   /** Codec frequency times 100 (14085 is 140.85). */
@@ -52,17 +63,17 @@ export function subtitleText(d: Uint8Array, from: number, to: number, kanji?: Ka
 }
 
 /** Lines of a type 3 chunk at p: entries of [next][start][duration][0] then the text; next 0 ends. */
-function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): string[] {
+function subtitleLines(d: Uint8Array, p: number, size: number, font?: MgsFont): SubCue[] {
   const end = p + size;
   // the clip's own glyphs start at the font offset and run to the chunk end
   const at = p + 4 + u32(d, p + 16);
   const kanji = font && at < end ? kanjiReader(font, d.subarray(at, end)) : undefined;
-  const lines: string[] = [];
+  const lines: SubCue[] = [];
   for (let e = p + 4 + u16(d, p + 14); e + 16 < end;) {
     const n = u32(d, e);
     if (n && (n < 17 || n & 3 || e + n > end)) break;
     const t = subtitleText(d, e + 16, n ? e + n : end, kanji);
-    if (t) lines.push(t);
+    if (t) lines.push({at: u32(d, e + 4) / CUE_HZ, dur: u32(d, e + 8) / CUE_HZ, text: t});
     if (!n) break;
     e += n;
   }
@@ -74,7 +85,7 @@ function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
   const channels = d[p + 12];
   if (!pitch || channels < 1 || channels > 2) return null;
   const rate = Math.round((44100 * pitch) / 4096);
-  return {audioBytes: u32be(d, p + 4), rate, channels, lines: []};
+  return {audioBytes: u32be(d, p + 4), rate, channels, lines: [], cues: []};
 }
 
 /** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
@@ -88,7 +99,11 @@ export function parseClipHead(d: Uint8Array, font?: MgsFont): MgsClipHead | null
     if (t === 2 && size === 0x14) {
       head = audioHead(d, p);
       if (!head) return null;
-    } else if (t === 3 && head) head.lines.push(...subtitleLines(d, p, size, font));
+    } else if (t === 3 && head) {
+      const cues = subtitleLines(d, p, size, font);
+      head.cues.push(...cues);
+      head.lines.push(...cues.map((c) => c.text));
+    }
     p += size;
   }
   return head;

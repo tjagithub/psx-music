@@ -25,6 +25,7 @@ import {keyToNote} from "./ui/keyboard";
 import {LibraryView} from "./ui/library-view";
 import {PianoRoll} from "./ui/pianoroll";
 import {Spectrogram} from "./ui/spectrogram";
+import {Subtitles} from "./ui/subtitles";
 import {Transport} from "./ui/transport";
 import {CdDeck} from "./ui/cd-deck";
 import {VoiceScopes} from "./ui/voices";
@@ -46,7 +47,7 @@ let userReverb = {reverbType: 3, reverbDepth: 0x3000};
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-type Tab = "viz" | "inst" | "banks" | "spec";
+type Tab = "viz" | "inst" | "banks" | "spec" | "subs";
 let tab: Tab = "viz";
 
 const status = h("span", {class: "status"});
@@ -313,12 +314,14 @@ const welcome = h(
   h("p", {class: "dim"}, "Everything runs locally in your browser — nothing is uploaded."),
 );
 const specEl = h("section", {class: "spec-view"}, spec.el);
+const subs = new Subtitles((sec) => seekTo(sec));
 const setTab = (t: Tab) => {
   tab = t;
   vizEl.hidden = t !== "viz";
   inst.el.hidden = t !== "inst";
   board.el.hidden = t !== "banks";
   specEl.hidden = t !== "spec";
+  subs.el.hidden = t !== "subs";
   if (t === "spec") void player.ensure();
   for (const b of tabs.children) b.classList.toggle("sel", (b as HTMLElement).dataset.tab === t);
   if (t === "inst") inst.sample.draw();
@@ -329,6 +332,7 @@ for (const [id, label] of [
   ["inst", "Instruments"],
   ["banks", "Banks"],
   ["spec", "Spectrogram"],
+  ["subs", "Subtitles"],
 ] as const) {
   const onclick = () => {
     // A bank or sample picked in the sidebar stays; a click on the open tab returns to the song.
@@ -354,7 +358,7 @@ const header = h(
   album.zipBtn,
   album.jobs.el,
 );
-const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl);
+const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl, subs.el);
 const drop = h("div", {class: "drop"}, "Drop to scan");
 document.getElementById("app")?.append(header, libView.el, main, drop);
 void loadSerials().then((ok) => ok && libView.render());
@@ -484,6 +488,7 @@ function frame(): void {
   if (deck.track) {
     if (tab === "viz") deck.wave.draw(deck.audio.time);
     else if (tab === "spec") spec.draw(player.taps, deck.audio.playing);
+    else if (tab === "subs") subs.update(deck.track, deck.audio.time);
     transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
     return void requestAnimationFrame(frame);
   }
@@ -494,6 +499,7 @@ function frame(): void {
     channels.update(snap);
     voices.draw(snap);
   } else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
+  else if (tab === "subs") subs.update(undefined, t);
   else if (tab === "inst") inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
   requestAnimationFrame(frame);
