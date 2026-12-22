@@ -79,8 +79,10 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   transport.setSong(s, entry);
   board.setSong(s, lib.banks, lib.songs);
   channels.used = s.timeline.channels;
+  libView.selected = {kind: "song", id: s.id};
   libView.playing = s.id;
   libView.render();
+  libView.reveal();
   wasEnded = false;
   if (!bank)
     setStatus(
@@ -285,8 +287,10 @@ const deck = new CdDeck(worker, {
     board.setSong(null, lib.banks, lib.songs);
     showRoll(false);
     transport.setTrack(t);
+    libView.selected = {kind: "track", id: t.id};
     libView.playing = t.id;
     libView.render();
+    libView.reveal();
   },
   release: () => showRoll(true),
   status: setStatus,
