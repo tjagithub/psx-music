@@ -13,10 +13,14 @@ const END = ev(0xff);
 
 /** A .sm file with one song of one track. */
 function song(...events: number[][]): Sequence {
+  return songWith(undefined, ...events);
+}
+
+function songWith(drums: number | undefined, ...events: number[][]): Sequence {
   const table = 8;
   const start = table + 13 * 4;
   const head = [...le(1), ...le(table), ...le(start), ...Array.from({length: 12 * 4}, () => 0)];
-  return parseSm(new Uint8Array([...head, ...events.flat(), ...END]))[0]!;
+  return parseSm(new Uint8Array([...head, ...events.flat(), ...END]), drums)[0]!;
 }
 
 /** [tick, kind, value] of the events of the given kinds. */
@@ -29,6 +33,15 @@ function of(seq: Sequence, ...kinds: number[]) {
 }
 
 describe(".sm song", () => {
+  test("drum notes play the instrument after the disc's drum base", () => {
+    const eu = song(ev(0xd0, 255), ev(0x4a, 48, 50, 100));
+    const us = songWith(0x4f, ev(0xd0, 255), ev(0x4a, 48, 50, 100));
+    expect([of(eu, PROGRAM), of(us, PROGRAM)]).toEqual([
+      [[0, PROGRAM, 0x50]],
+      [[0, PROGRAM, 0x51]],
+    ]);
+  });
+
   test("gates a note to a share of its step", () => {
     const seq = song(ev(0xd0, 255), ev(60, 48, 50, 100), ev(62, 48, 50, 100));
     expect(of(seq, NOTE_ON, NOTE_OFF)).toEqual([

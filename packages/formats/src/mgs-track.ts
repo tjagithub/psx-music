@@ -6,8 +6,9 @@ import type {Track, TrackOut} from "./tracks";
 
 /** Notes from here up are drums: instrument DRUMS + (note - DRUM_NOTE), played as note 36. */
 export const DRUM_NOTE = 0x48;
-/** The driver's `wavs`. The European game sets 0x4E; the decompilation has 0x4F. */
+/** The driver's `wavs`. The European game sets 0x4E; the decompilation and Integral 0x4F. */
 export const DRUMS = 0x4e;
+export const DRUMS_US = 0x4f;
 /** Marks an ADSR override as also making that part of the envelope linear. */
 export const LINEAR = 0x100;
 
@@ -49,7 +50,10 @@ interface Repeat {
   pitch: number;
 }
 
-/** Songs keep reverb on for every voice; an effect starts dry and, if its kind is 0, F6/F7 switch it. */
+/**
+ * Songs keep reverb on for every voice; an effect starts dry and, if its kind is 0, F6/F7 switch
+ * it.
+ */
 export interface Echo {
   start: number;
   toggle: boolean;
@@ -91,6 +95,7 @@ export class SmTrack implements Track {
     private p: number,
     private readonly tempo: number,
     private readonly echo: Echo = SONG_ECHO,
+    private readonly drums = DRUMS,
   ) {}
 
   step(out: TrackOut): void {
@@ -184,7 +189,7 @@ export class SmTrack implements Track {
     this.timing(step, gate);
     this.sweep = null;
     const drum = note >= DRUM_NOTE;
-    if (drum) this.program(out, DRUMS + note - DRUM_NOTE);
+    if (drum) this.program(out, this.drums + note - DRUM_NOTE);
     const [r1, r2] = this.reps;
     const pitch = ((drum ? 36 : note) + this.trans) * 256 + this.detune + r1.pitch + r2.pitch;
     const key = Math.max(0, Math.min(127, Math.round(pitch / 256)));
@@ -280,7 +285,8 @@ export class SmTrack implements Track {
   /** Two counted loops with volume and pitch steps, the song loop and repeat brackets. */
   private flow(out: TrackOut, op: number, a: number, b: number, c: number): void {
     const r = this.reps[op < 0xe9 ? 0 : 1];
-    if (op === 0xe7 || op === 0xe9) Object.assign(r, {start: this.p, tick: this.tick, count: 0, vol: 0, pitch: 0});
+    if (op === 0xe7 || op === 0xe9)
+      Object.assign(r, {start: this.p, tick: this.tick, count: 0, vol: 0, pitch: 0});
     else if (op === 0xe8 || op === 0xea) this.again(r, a, b, c);
     else if (op === 0xeb) [this.song, this.songTick] = [this.p, this.tick];
     else if (op === 0xec) {

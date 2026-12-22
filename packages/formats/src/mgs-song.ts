@@ -1,6 +1,6 @@
 // Metal Gear Solid .sm songs: a count, then for each song a table of 13 track offsets.
 import {u32} from "@psx/disc/bytes";
-import {type Echo, PAN_LEVEL, SmTrack, SONG_ECHO} from "./mgs-track";
+import {DRUMS, type Echo, PAN_LEVEL, SmTrack, SONG_ECHO} from "./mgs-track";
 import {NOTE_ON, type Sequence} from "./seq";
 import {flatten} from "./tracks";
 
@@ -9,7 +9,7 @@ const TRACKS = 13;
 const UPDATE_HZ = 44100 / 448;
 /** Ticks per quarter note. The files have no time signature; this only places the bar lines. */
 const PPQ = 48;
-/** libspu reverb mode "studio C" and the depth, both set at sound init; every song voice is on. */
+/** Libspu reverb mode "studio C" and the depth, both set at sound init; every song voice is on. */
 const REVERB = {type: 4, depth: 0x4000};
 
 /** The tempo a track sets before its first note. */
@@ -23,11 +23,16 @@ function firstTempo(d: Uint8Array, p: number): number {
 }
 
 /** The sequence of tracks that start at these offsets; null when none has a note. */
-export function trackSeq(d: Uint8Array, used: number[], echo = SONG_ECHO): Sequence | null {
+export function trackSeq(
+  d: Uint8Array,
+  used: number[],
+  echo = SONG_ECHO,
+  drums = DRUMS,
+): Sequence | null {
   if (used.length === 0) return null;
   const tempo = firstTempo(d, used[0]) || 255;
   const seq = flatten(
-    () => used.map((s) => new SmTrack(d, s, tempo, echo)),
+    () => used.map((s) => new SmTrack(d, s, tempo, echo, drums)),
     PPQ,
     Math.round((PPQ * 256 * 1e6) / (UPDATE_HZ * tempo)),
     d.length,
@@ -36,19 +41,22 @@ export function trackSeq(d: Uint8Array, used: number[], echo = SONG_ECHO): Seque
   return {...seq, gain: 0.6, mono: true, panLevel: PAN_LEVEL, reverb: REVERB, driverHz: UPDATE_HZ};
 }
 
-function parseSong(d: Uint8Array, table: number): Sequence | null {
+function parseSong(d: Uint8Array, table: number, drums: number): Sequence | null {
   if (table + TRACKS * 4 > d.length) return null;
   const starts = Array.from({length: TRACKS}, (_, t) => u32(d, table + t * 4) & 0xffffff);
   if (starts.some((s) => s && (s % 4 || s >= d.length))) return null;
-  return trackSeq(d, starts.filter(Boolean));
+  return trackSeq(d, starts.filter(Boolean), SONG_ECHO, drums);
 }
 
 /** Where an effect's track data starts, as the driver's `se_data`. */
 const SE_DATA = 0x800;
 const SE_SLOTS = 128;
 
-/** The effects of a .se file: a 16-byte header each (priority, track count, kind, character, 3 offsets). */
-export function parseSeEffects(d: Uint8Array): (Sequence | null)[] {
+/**
+ * The effects of a .se file: a 16-byte header each (priority, track count, kind, character, 3
+ * offsets).
+ */
+export function parseSeEffects(d: Uint8Array, drums = DRUMS): (Sequence | null)[] {
   return Array.from({length: SE_SLOTS}, (_, i) => {
     const h = i * 16;
     const n = Math.min(3, d[h + 1] ?? 0);
@@ -56,13 +64,13 @@ export function parseSeEffects(d: Uint8Array): (Sequence | null)[] {
     const echo: Echo = {start: 0, toggle: d[h + 2] === 0};
     const starts = Array.from({length: n}, (_v, t) => SE_DATA + u32(d, h + 4 + t * 4));
     if (starts.some((s) => s % 4 || s + 4 > d.length)) return null;
-    return trackSeq(d, starts, echo);
+    return trackSeq(d, starts, echo, drums);
   });
 }
 
 /** The songs of a .sm file, in file order; null for a slot without notes. */
-export function parseSm(d: Uint8Array): (Sequence | null)[] {
+export function parseSm(d: Uint8Array, drums = DRUMS): (Sequence | null)[] {
   const n = d.length >= 8 ? u32(d, 0) : 0;
   if (!n || n > 15 || 4 + n * 4 > d.length) return [];
-  return Array.from({length: n}, (_, i) => parseSong(d, u32(d, 4 + i * 4) & 0xffff));
+  return Array.from({length: n}, (_, i) => parseSong(d, u32(d, 4 + i * 4) & 0xffff, drums));
 }

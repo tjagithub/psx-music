@@ -100,7 +100,7 @@ const TRANSPOSE = 0xdf;
  * Adds the notes a .se effect file plays on each instrument. Events are [velocity, gate, step,
  * note].
  */
-export function parseSe(d: Uint8Array, into: Map<number, number[]>): void {
+export function parseSe(d: Uint8Array, into: Map<number, number[]>, drums = DRUMS): void {
   let inst = -1;
   let trans = 0;
   const add = (i: number, note: number) => {
@@ -117,7 +117,7 @@ export function parseSe(d: Uint8Array, into: Map<number, number[]>): void {
     } else if (PROGRAM.includes(note)) inst = arg;
     else if (note === TRANSPOSE) trans = (arg << 24) >> 24;
     else if (note < 0x80 && vel) {
-      if (note >= DRUM_NOTE) add(DRUMS + note - DRUM_NOTE, 36 + trans);
+      if (note >= DRUM_NOTE) add(drums + note - DRUM_NOTE, 36 + trans);
       else if (inst >= 0) add(inst, note + trans);
     }
   }

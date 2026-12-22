@@ -9,6 +9,7 @@ import {
   STAGE_SECTOR,
   stageListSize,
 } from "@psx/formats/mgs-sound";
+import {DRUMS, DRUMS_US} from "@psx/formats/mgs-track";
 import {PROGRAM, type Sequence} from "@psx/formats/seq";
 import {vbFit} from "@psx/formats/vab";
 import type {Source} from "../sources";
@@ -40,6 +41,7 @@ async function readStage(
   dir: DiscFile,
   folder: {name: string; offset: number},
   all: Map<number, number[]>,
+  drums: number,
 ): Promise<Stage> {
   const table = await src.read(dir.offset + folder.offset, STAGE_SECTOR);
   const stage: Stage = {name: folder.name, waves: [], songs: [], effects: [], played: new Map()};
@@ -50,8 +52,8 @@ async function readStage(
     const data = await src.read(offset, f.size);
     if (f.kind === "se") {
       stage.effects.push({data, offset});
-      parseSe(data, stage.played);
-      parseSe(data, all);
+      parseSe(data, stage.played, drums);
+      parseSe(data, all, drums);
     } else if (f.kind === "sm") stage.songs.push({data, offset});
     else {
       const waves = parseSw(data);
@@ -118,7 +120,7 @@ interface Kind {
   /** The first slot number. */
   first: number;
   files: (stage: Stage) => Stage["songs"];
-  parse: (d: Uint8Array) => (Sequence | null)[];
+  parse: (d: Uint8Array, drums: number) => (Sequence | null)[];
 }
 const SONGS: Kind = {type: SONG, label: "Song", first: 1, files: (s) => s.songs, parse: parseSm};
 const EFFECTS: Kind = {
@@ -135,11 +137,11 @@ function addSeqs(
   tag: number,
   taken: Map<string, SongUse[]>,
   waves: Wave[],
-  place: {ctx: ScanCtx; out: ScanResult},
+  place: {ctx: ScanCtx; out: ScanResult; drums: number},
 ) {
   const {ctx, out} = place;
   for (const {data, offset} of kind.files(stage))
-    kind.parse(data).forEach((seq, i) => {
+    kind.parse(data, place.drums).forEach((seq, i) => {
       if (!seq) return;
       const key = kind.label + songKey(seq, waves);
       const slot = kind.first + i;
@@ -154,7 +156,14 @@ function addSeqs(
     });
 }
 
+/** The European disc's boot executable is SLES/SCES; other regions use the decompilation's base. */
+function drumBase(ctx: ScanCtx): number {
+  const exe = ctx.files?.().find((f) => /(^|\/)S[CL][EPU][SMS]_\d+\.\d+/i.test(f.path));
+  return exe && !/(^|\/)S[CL]ES_/i.test(exe.path) ? DRUMS_US : DRUMS;
+}
+
 async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanResult) {
+  const drums = drumBase(ctx);
   const size = stageListSize(await src.read(dir.offset, 4));
   if (!size) return;
   // the common bank stays loaded, so every stage's effects reach it
@@ -162,12 +171,12 @@ async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanRes
   const stages: Stage[] = [];
   for (const folder of parseStageList(await src.read(dir.offset, size)))
     // optilint-disable-next-line await-in-loop -- folders are read in disc order
-    stages.push(await readStage(src, dir, folder, all));
+    stages.push(await readStage(src, dir, folder, all, drums));
   const common = stages.flatMap((s) => s.waves).find((w) => !w.waves.first);
   if (!common) return;
   const seen = new Map<string, Listed>();
   const taken = new Map<string, SongUse[]>();
-  const place = {ctx, path: dir.path, out};
+  const place = {ctx, path: dir.path, out, drums};
   for (const stage of stages) {
     if (!stage.waves.length && !stage.songs.length) continue;
     const listed = stageBank(stage, common, seen, place);
