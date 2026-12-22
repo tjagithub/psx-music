@@ -42,6 +42,10 @@ export interface DiscNode {
   vags: FileNode[];
   /** Sound effects played like songs, kept out of the song folders. */
   effects: FileNode[];
+  /** Gameplay voice clips. */
+  voice: FileNode[];
+  /** Cutscene audio: demo voice and the dialogue over FMVs. */
+  cutscenes: FileNode[];
 }
 export type LibraryLike = Pick<Library, "songs" | "tracks" | "banks" | "vags" | "sources">;
 export interface TreeOpts {
@@ -70,10 +74,15 @@ export function shelfOf(s: SourceEntry): string {
 }
 
 export const leafCount = (d: DiscNode): number =>
-  [d.root, ...d.dirs, {files: d.banks}, {files: d.vags}, {files: d.effects}].reduce(
-    (n, x) => n + x.files.reduce((m, f) => m + f.leaves.length, 0),
-    0,
-  ) + d.cd.length;
+  [
+    d.root,
+    ...d.dirs,
+    {files: d.banks},
+    {files: d.vags},
+    {files: d.effects},
+    {files: d.voice},
+    {files: d.cutscenes},
+  ].reduce((n, x) => n + x.files.reduce((m, f) => m + f.leaves.length, 0), 0) + d.cd.length;
 
 /** The songs in sidebar order. */
 export const songsIn = (discs: DiscNode[]): SongEntry[] =>
@@ -142,6 +151,8 @@ function shelveSources(sources: SourceEntry[], discs: Map<string, DiscNode>) {
           banks: [],
           vags: [],
           effects: [],
+          voice: [],
+          cutscenes: [],
         }),
       );
     return d;
@@ -157,17 +168,23 @@ function shelveSources(sources: SourceEntry[], discs: Map<string, DiscNode>) {
 type Shelf = ReturnType<typeof shelveSources>;
 type Place = (d: DiscNode, path: string, leaf: Leaf) => DirNode;
 
+type List = "banks" | "vags" | "effects" | "voice" | "cutscenes";
+const CUTSCENE = /(^|[/_.-])(DEMO|MOVIE|MOV|ZMOVIE)|\.STR$/i;
+/** Whether a file holds cutscene audio, going by its name. */
+export const isCutscene = (path: string): boolean => CUTSCENE.test(path.split("/").at(-1) ?? "");
+
+/** Adds a leaf to the file of a path in one of a disc's flat lists. */
+function listed(fileIn: FileIn, d: DiscNode, list: List, path: string, leaf: Leaf): void {
+  fileIn(d.name + "\n:" + list, d[list], path, path || OUTSIDE).leaves.push(leaf);
+}
+
 /** Places the matching songs and returns how many of them are short. Effects go to their own list. */
 function placeSongs(songs: SongEntry[], o: TreeOpts, shelf: Shelf, fileIn: FileIn, place: Place) {
   let short = 0;
   for (const s of songs) {
     if (!o.match(s)) continue;
     if (isEffect(s)) {
-      const d = shelf(s);
-      fileIn(d.name + "\n:effects", d.effects, s.file, s.file || OUTSIDE).leaves.push({
-        kind: "song",
-        e: s,
-      });
+      listed(fileIn, shelf(s), "effects", s.file, {kind: "song", e: s});
       continue;
     }
     if (s.timeline.duration < SHORT_SEC && (++short, !o.showShort)) continue;
@@ -176,12 +193,22 @@ function placeSongs(songs: SongEntry[], o: TreeOpts, shelf: Shelf, fileIn: FileI
   return short;
 }
 
-/** XA streams and voice clips go in folders; CD tracks in their disc's list. */
-function placeTracks(tracks: TrackEntry[], o: TreeOpts, shelf: Shelf, place: Place): void {
+/** Cutscene and voice clips have their lists, other XA streams a folder; CD tracks their own. */
+function placeTracks(
+  tracks: TrackEntry[],
+  o: TreeOpts,
+  shelf: Shelf,
+  fileIn: FileIn,
+  place: Place,
+) {
   for (const t of tracks) {
     if (!o.match(t)) continue;
-    if (t.xa || t.vox) place(shelf(t), t.folder ?? "", {kind: "track", e: t}).streams++;
-    else shelf(t).cd.push(t);
+    const path = t.folder ?? "";
+    const leaf: Leaf = {kind: "track", e: t};
+    if (!t.xa && !t.vox) shelf(t).cd.push(t);
+    else if (isCutscene(path)) listed(fileIn, shelf(t), "cutscenes", path, leaf);
+    else if (t.vox) listed(fileIn, shelf(t), "voice", path, leaf);
+    else place(shelf(t), path, leaf).streams++;
   }
 }
 
@@ -202,13 +229,11 @@ export function buildTree(lib: LibraryLike, o: TreeOpts): {discs: DiscNode[]; sh
   const fileIn = fileFinder();
   const place = (d: DiscNode, path: string, leaf: Leaf) => placeLeaf(fileIn, d, path, leaf);
   const short = placeSongs(lib.songs, o, shelf, fileIn, place);
-  placeTracks(lib.tracks, o, shelf, place);
-  const side = (list: "banks" | "vags", e: BankEntry | VagEntry, leaf: Leaf) => {
-    const d = shelf(e);
-    fileIn(d.name + "\n:" + list, d[list], e.file, e.file || OUTSIDE).leaves.push(leaf);
-  };
-  for (const b of lib.banks) if (o.match(b)) side("banks", b, {kind: "bank", e: b});
-  for (const v of lib.vags) if (o.match(v)) side("vags", v, {kind: "vag", e: v});
+  placeTracks(lib.tracks, o, shelf, fileIn, place);
+  for (const b of lib.banks)
+    if (o.match(b)) listed(fileIn, shelf(b), "banks", b.file, {kind: "bank", e: b});
+  for (const v of lib.vags)
+    if (o.match(v)) listed(fileIn, shelf(v), "vags", v.file, {kind: "vag", e: v});
   for (const d of discs.values()) {
     for (const x of [d.root, ...d.dirs]) x.files.forEach(byStages);
     d.effects.forEach(byStages);

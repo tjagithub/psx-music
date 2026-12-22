@@ -84,10 +84,27 @@ describe("sidebar tree", () => {
           ["SUB/C.DAT", 1],
         ],
       ],
-      ["MOVIE", 0, 1, [["X.MOV", 1]]],
     ]);
+    expect(d.cutscenes.map((f) => f.title)).toEqual(["MOVIE/X.MOV"]);
     expect([d.cd.length, d.banks.map((f) => f.title)]).toEqual([1, ["INSTR.ALL"]]);
     expect(songsIn(discs)).toEqual([songs[4], songs[0], songs[1], songs[2], songs[3]]);
+  });
+
+  test("voice clips and cutscene audio get their own lists", () => {
+    const vox = (folder: string) =>
+      ({...xa("a.bin", folder), xa: undefined, vox: {}}) as unknown as TrackEntry;
+    const {discs} = buildTree(
+      lib({
+        sources: [src("a.bin")],
+        tracks: [vox("MGS/VOX.DAT"), vox("MGS/DEMO.DAT"), xa("a.bin", "MGS/ZMOVIE.STR")],
+      }),
+      all,
+    );
+    const [d] = discs;
+    expect([d.voice.map((f) => f.title), d.cutscenes.map((f) => f.title)]).toEqual([
+      ["MGS/VOX.DAT"],
+      ["MGS/DEMO.DAT", "MGS/ZMOVIE.STR"],
+    ]);
   });
 
   test("sound effects get their own list and are never hidden as short", () => {

@@ -212,11 +212,30 @@ export class LibraryView {
         : [];
     };
     const cdLeaves: Leaf[] = d.cd.map((e) => ({kind: "track", e}));
+    const dirs = [d.root, ...d.dirs];
+    const trackLeaves = dirs.flatMap((x) => x.files.flatMap((f) => f.leaves));
     const body = () => [
       ...d.sources
         .filter((s) => s.error)
         .map((s) => h("div", {class: "lib-err"}, s.name + ": " + s.error)),
       ...(leafCount(d) ? [] : [h("div", {class: "lib-none"}, "No music found")]),
+      ...(trackLeaves.length
+        ? [
+            this.fold(
+              key + "/tracks",
+              "sec",
+              ["Tracks", count(trackLeaves.length)],
+              () => [
+                ...this.fileRows(key + "/", d.root.files),
+                ...d.dirs.map((x) => this.dir(key, x)),
+              ],
+              true,
+            ),
+          ]
+        : []),
+      ...sec("/effects", "Sound effects", d.effects),
+      ...sec("/voice", "Voice", d.voice),
+      ...sec("/cutscenes", "Cutscenes", d.cutscenes),
       ...(d.cd.length
         ? [
             this.fold(
@@ -228,9 +247,6 @@ export class LibraryView {
             ),
           ]
         : []),
-      ...this.fileRows(key + "/", d.root.files),
-      ...d.dirs.map((x) => this.dir(key, x)),
-      ...sec("/effects", "Sound effects", d.effects),
       ...sec("/banks", "Sound banks", d.banks),
       ...sec("/vags", "Samples", d.vags),
     ];
