@@ -22,7 +22,6 @@ export interface SubCue {
   text: string;
 }
 
-/** Subtitle times count 30 a second (about 4.6 of them per character spoken). */
 /** Cue ticks a second: 24.6 in every clip, mono or stereo (fit to the audio, not from the code). */
 const CUE_HZ = 24.6;
 

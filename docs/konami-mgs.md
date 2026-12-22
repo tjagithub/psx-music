@@ -102,3 +102,11 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 - SF2 and MIDI export drop instruments above 127.
 - Effects ignore the per-call volume and pan the game picks, and the `se_rev_on` flag for kind 1 reverb. Unchecked by ear.
 - The NTSC releases were not checked.
+
+## Text-only calls: frequencies 140.07 and 140.66 (Integral)
+
+- 128 calls in `RADIO.DAT` have subtitle commands (type 1) and no voice command (type 2): the staff commentary, in Japanese only. The text is in `packages/formats/src/mgs-radiotext.ts`.
+- Calls start on sector boundaries. The 36-byte glyphs for a call follow its end, up to the next call, then zeros.
+- A command 01 is [0xFF][01][length u16][speaker u16][face u16][flag u16][text]. Speaker 0x6588 is Campbell's id; the commentary uses it for every line.
+- Kanji 96 nn to 9B nn index the call's own glyphs: (lead - 0x96) * 256 + nn - 1. Leads 90 to 95 use the shared page as in the clips.
+- About 10% of characters stay unknown (〓): the 〓 runs before each credit are D0 marks that are not decoded.
