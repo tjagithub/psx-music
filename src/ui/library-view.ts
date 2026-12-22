@@ -443,11 +443,6 @@ export class LibraryView {
     return effects ? effectsIn(discs) : songsIn(discs);
   }
 
-  /** Scrolls the playing row into view, after a step or an auto-advance moved it. */
-  reveal(): void {
-    this.list.querySelector(".playing")?.scrollIntoView({block: "nearest"});
-  }
-
   render(): void {
     const {discs, short} = this.tree();
     this.small = discs.reduce((n, d) => n + leafCount(d), 0) <= SMALL;
