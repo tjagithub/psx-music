@@ -10,7 +10,7 @@ import {
 } from "@psx/formats/mgs";
 import {type FoundTrack, openChd} from "./cdda";
 import {findFont} from "./mgs-fontres";
-import {sceneOf} from "./mgs-scenes";
+import {type Scene, sceneOf, scenesFor} from "./mgs-scenes";
 import {stageCalls, type StageCalls, stageSet} from "./mgs-stages";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
@@ -204,7 +204,7 @@ function addCalls(
   found: NonNullable<Awaited<ReturnType<typeof callsFor>>>,
   name: (c: Clip) => string,
   add: AddTrack,
-  stages?: StageCalls,
+  ctx: {stages?: StageCalls; scenes: Scene[]},
 ): void {
   // Calls voiced on the other disc point every line at the blank clip at offset 0.
   const blank = found.calls.some((c) => c.clips.includes(0));
@@ -215,7 +215,7 @@ function addCalls(
   const free = clips.filter((c) => !inCall.has(c.from - f.lba) && (c.from > f.lba || !blank));
   // The briefing's clips come first in the file, before the first one a call plays.
   const firstCalled = Math.min(...[...inCall].filter((o) => o > 0));
-  const scene = new Map(free.map((c) => [c, sceneOf(c.from - f.lba, c.to - f.lba)]));
+  const scene = new Map(free.map((c) => [c, sceneOf(ctx.scenes, c.from - f.lba, c.to - f.lba)]));
   const briefing = free.filter((c) => !scene.get(c) && c.from - f.lba < firstCalled);
   for (const c of free) if (scene.get(c)) add(c, {set: scene.get(c)!, name: name(c)});
   for (const c of briefing) add(c, {set: "Briefing", name: name(c)});
@@ -224,7 +224,7 @@ function addCalls(
     const set = (freq / 100).toFixed(2) + (caller ? " — " + title(caller) : "");
     addContact(set, perFreq.get(freq)!, name, add);
   }
-  addStages(f, free.filter((c) => !briefing.includes(c) && !scene.get(c)), name, add, stages);
+  addStages(f, free.filter((c) => !briefing.includes(c) && !scene.get(c)), name, add, ctx.stages);
 }
 
 /** Clips by the stage whose script plays them, in stage order; the rest are Misc. */
@@ -250,6 +250,7 @@ export async function findMgsVoice(
   chd: boolean,
   first: number,
   names?: GlyphNames,
+  serial?: string,
 ): Promise<FoundTrack[]> {
   const out: FoundTrack[] = [];
   const font = names && (await findFont(files, (lba, n) => user(raw, lba, n), names));
@@ -288,14 +289,31 @@ export async function findMgsVoice(
         cuesAlt: c.head.alt.length ? c.head.alt : undefined,
       });
     };
-    const pairs = new Map(clips.map((c) => [c.from - f.lba, c.to - f.lba]));
-    const vox = /VOX\.DAT$/i.test(f.path);
-    const stages = vox ? await stageCalls((lba, n) => user(raw, lba, n), files, pairs) : undefined;
-    if (found) addCalls(f, clips, found, name, add, stages);
-    else if (stages) addStages(f, clips, name, add, stages);
-    else for (const c of clips) add(c);
+    // optilint-disable-next-line await-in-loop -- files are read one at a time
+    await group({raw, files, f, clips, found, name, add, serial});
   }
   return out;
+}
+
+interface Group {
+  raw: RawReader;
+  files: IsoFile[];
+  f: IsoFile;
+  clips: Clip[];
+  found: Awaited<ReturnType<typeof callsFor>>;
+  name: (c: Clip) => string;
+  add: AddTrack;
+  serial?: string;
+}
+
+/** Adds a file's clips: by call, scene and stage for VOX.DAT, plain otherwise. */
+async function group({raw, files, f, clips, found, name, add, serial}: Group): Promise<void> {
+  const pairs = new Map(clips.map((c) => [c.from - f.lba, c.to - f.lba]));
+  const vox = /VOX\.DAT$/i.test(f.path);
+  const stages = vox ? await stageCalls((lba, n) => user(raw, lba, n), files, pairs) : undefined;
+  if (found) addCalls(f, clips, found, name, add, {stages, scenes: vox ? scenesFor(serial) : []});
+  else if (stages) addStages(f, clips, name, add, stages);
+  else for (const c of clips) add(c);
 }
 
 /** A clip's SPU-ADPCM audio chunks: stereo chunks hold the left half, then the right. */

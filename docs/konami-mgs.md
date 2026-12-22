@@ -35,7 +35,7 @@ After the chunk header: u32 window start, u32 window end (0x7FFFFFFF in the last
 A long clip has a second subtitle chunk after its audio begins (6 clips in disc 1's `VOX.DAT`, 9 in `DEMO.DAT`). The scan does not read it yet.
 Each entry is [next u32][start u32][duration u32][0 u32] and NUL-terminated text, padded to 4 bytes. Next is the entry's size, or 0 on the last.
 In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, B0/D0 nn are slot 168 + nn of the shared page (marks and brackets: D0 02 "、", 03 "。", 06 "ー", 0C "」", 17 "…"; B0 09 "（", 0B "「", 0D "『" open what D0 0A, 0C, 0E close). 90 01 is a blank glyph, a space. 80 nn is ASCII nn (digits, "#N" and "#T{…}" markup).
-Kanji are 12x12 glyphs of 36 bytes (2 bits a pixel, 4 pixels a byte, high bits first). 90 nn to 95 nn index the shared page, the first `font.res` in `STAGE.DIR` (header `00 00 01 88 00 00 09 02`, glyphs from offset 0x902; slot = (lead - 0x90) * 255 + nn + 168). 9C nn index the glyphs after the subtitle chunk's header (offset u32 at +16; slot nn - 1). Names come from the hash table in `data/mgs-glyphs` (CC0): `bun scripts/tools/mgs-glyphs.ts IMAGE...` hashes each glyph the discs use and writes `public/mgs-glyphs.local.json`; without that file they show as 〓. The original Japanese disc's `font.res` header says glyph offset 0x8FF, not 0x902. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
+Kanji are 12x12 glyphs of 36 bytes (2 bits a pixel, 4 pixels a byte, high bits first). 90 nn to 95 nn index the shared page, the first `font.res` in `STAGE.DIR` (header `00 00 01 88 00 00 09 02`, glyphs from offset 0x902; slot = (lead - 0x90) * 255 + nn + 168). 9C nn index the glyphs after the subtitle chunk's header (offset u32 at +16; slot nn - 1). Names come from the hash table in `data/konami/kcej/metal-gear-solid/glyphs` (CC0): `bun scripts/tools/mgs-glyphs.ts IMAGE...` hashes each glyph the discs use and writes `public/mgs-glyphs.local.json`; without that file they show as 〓. The original Japanese disc's `font.res` header says glyph offset 0x8FF, not 0x902. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
 
 ## Codec calls: `MGS/RADIO.DAT`
 
@@ -59,8 +59,14 @@ Failing that, it takes the name of the frequency it shares the most clips with, 
 
 ## In the player (`packages/scan/src/mgs-voice.ts`)
 
-Every clip is listed, however short. `VOX.DAT` folds by frequency (named from the saved contacts), then by call ("3 — <first line>"). Unclaimed clips before the first clip any call plays are the mission briefing ("Briefing", 19 clips, listed first). Hand-made scene sets (`packages/scan/src/mgs-scenes.ts`: Helipad, Truck) come next. The rest go by stage: `STAGE.DIR` is a 4-byte header size, then 12-byte entries (name, 0, start sector) from offset 4, each stage a script that holds its area title (`- Tank hangar -`) and plays a clip as GCL ints `0a <start u32 BE> 0a <end u32 BE>` in `VOX.DAT` sectors. A clip takes its first stage's title (several stages: the titles become its call, over 3: Misc). Clips no stage plays are "Misc". The Japanese disc's titles are not ASCII, so its sets show stage ids. Integral's `RADIO.DAT` (11 MB) now fits the 16 MB search limit.
-Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
+Every clip is listed, however short. `RADIO.DAT` is found by name, as the game does (the executable lists `VOX.DAT`, `RADIO.DAT`, `STAGE.DIR` and `DEMO.DAT`); a folder without it falls back to a content test on files under 16 MB. A `VOX.DAT` clip takes the first of these that claims it:
+
+1. Scene set: hand-made, static, per disc in `data/konami/kcej/metal-gear-solid/<region>/scenes.json` (`eu`, `jp`, `jp-integral`), found by boot serial. `clips` are exact sector pairs, `spans` hold whole runs (Game over, VR missions). A disc with no file has no scenes.
+2. Briefing: unclaimed clips before the first clip any call plays (19 clips).
+3. Frequency (named from the saved contacts), then call ("3 — <first line>").
+4. Stage, then Misc.
+
+Stage grouping: `STAGE.DIR` is a 4-byte header size, then 12-byte entries (name, 0, start sector) from offset 4, each stage a script that holds its area title (`- Tank hangar -`) and plays a clip as GCL ints `0a <start u32 BE> 0a <end u32 BE>` in `VOX.DAT` sectors. A clip takes its first stage's title (several stages: the titles become its call, over 3: Misc). Clips no stage plays are "Misc". The Japanese disc's titles are not ASCII, so its sets show stage ids.Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
 Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
 
 ## Music data: `MGS/STAGE.DIR`

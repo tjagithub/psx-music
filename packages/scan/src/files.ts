@@ -151,7 +151,7 @@ async function scanDisc(
   const r = await scanSource(skipMedia(src, files), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
   const voice = disc.raw
-    ? await findMgsVoice(disc.raw, files, f, f.name, !!disc.chd, xa.length + 1, glyphs)
+    ? await findMgsVoice(disc.raw, files, f, f.name, !!disc.chd, xa.length + 1, glyphs, boot?.serial)
     : [];
   const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa, ...voice];
   return {

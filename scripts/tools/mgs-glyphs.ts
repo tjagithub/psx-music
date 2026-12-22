@@ -1,5 +1,5 @@
 // Builds the local glyph table from MGS discs: bun scripts/tools/mgs-glyphs.ts IMAGE...
-// Names each glyph the discs use through data/mgs-glyphs; writes public/mgs-glyphs.local.json.
+// Names each glyph the discs use through data/konami/kcej/metal-gear-solid/glyphs; writes public/mgs-glyphs.local.json.
 import {listIso} from "@psx/disc/iso9660";
 import {radioTexts} from "@psx/formats/mgs-radiotext";
 import {type MgsFont} from "@psx/formats/mgs-font";
@@ -9,7 +9,7 @@ import {openDisc} from "@psx/scan/sources";
 
 const images = process.argv.slice(2);
 if (!images.length) throw new Error("usage: mgs-glyphs.ts IMAGE...");
-const table = (await Bun.file(new URL("../../data/mgs-glyphs/mgs-glyphs.json", import.meta.url)).json()) as {
+const table = (await Bun.file(new URL("../../data/konami/kcej/metal-gear-solid/glyphs/mgs-glyphs.json", import.meta.url)).json()) as {
   glyphs: Record<string, string>;
 };
 
