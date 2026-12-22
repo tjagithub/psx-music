@@ -49,14 +49,14 @@ function plainWide(c: number, n: number): string | undefined {
   const base = BASE[c];
   if (base !== undefined) return String.fromCharCode(base + n);
   if (c === 0x80) return n === 0x7c ? " " : n >= 0x20 && n < 0x7f ? String.fromCharCode(n) : "";
-  if (c === 0x90) return n === 1 ? " " : undefined;
-  return (c === 0xd0 || c === 0xb0) && n > 1 ? PUNCT[n] : undefined;
+  if (c === 0x90 && n === 1) return " ";
+  return (c === 0xd0 || c === 0xb0 || c === 0x90) && n > 1 ? PUNCT[n] : undefined;
 }
 
 /** Leads whose second byte is an offset: hiragana, katakana, ASCII. */
 const BASE: Record<number, number> = {0x81: 0x3040, 0xc1: 0x3040, 0x82: 0x30a0, 0xc2: 0x30a0, 0xc0: 0};
 
-/** B0/D0 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0 closes). */
+/** B0/D0/90 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0 closes). */
 const PUNCT = [..."　・、。，々ー〜‥（）「」『』￥％＆［］《》／…×＜＞○◆□△"];
 
 /** 80 23 is "#": with a capital it is a command (#N breaks the line, #T{x} is a reading). */

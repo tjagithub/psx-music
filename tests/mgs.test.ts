@@ -107,7 +107,7 @@ describe("Metal Gear Solid voice clips", () => {
   test("kanji read from the shared page and the clip's own glyphs, by bitmap", () => {
     const glyph = (v: number) => new Uint8Array(36).fill(v);
     const shared = new Uint8Array(36 * 500);
-    shared.set(glyph(7), 36 * (168 + 5));
+    shared.set(glyph(7), 36 * (168 + 40));
     shared.set(glyph(9), 36 * (168 + 255 + 2));
     const names = new Map([
       [glyphKey(glyph(7), 0), "核"],
@@ -115,8 +115,13 @@ describe("Metal Gear Solid voice clips", () => {
       [glyphKey(glyph(9), 0), "雪"],
     ]);
     const read = kanjiReader({names, shared}, new Uint8Array([...glyph(1), ...glyph(8)]));
-    const t = [0x90, 5, 0x9c, 2, 0x91, 2, 0x9c, 1, 0xc0, 0x41];
+    const t = [0x90, 40, 0x9c, 2, 0x91, 2, 0x9c, 1, 0xc0, 0x41];
     expect(subtitleText(new Uint8Array([...t, 0]), 0, t.length + 1, read)).toBe("核廃雪〓A");
+  });
+
+  test("90, B0 and D0 nn are marks from the shared page's slot 168 + nn, with no font", () => {
+    const t = [0xb0, 0x0b, 0x90, 0x1b, 0xd0, 0x0c, 0x90, 1, 0xd0, 0x17];
+    expect(subtitleText(new Uint8Array([...t, 0]), 0, t.length + 1)).toBe("「○」 …");
   });
 
   test("stereo chunks decode as left half then right half", () => {
