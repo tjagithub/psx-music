@@ -731,9 +731,16 @@ main {
   padding: 10px 14px 14px;
 }
 .subs {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
   padding: 10px 14px 14px;
   max-height: calc(100vh - 220px);
   overflow-y: auto;
+}
+.sub-lane {
+  flex: 1;
+  min-width: 0;
 }
 .sub {
   display: flex;

@@ -209,6 +209,13 @@ function addCalls(
       add(c, {set: "In-game voice", name: name(c)});
 }
 
+/** Every line a clip speaks, both subtitle tracks, one track a line. */
+const subtitleOf = (h: MgsClipHead): string | undefined =>
+  [h.cues, h.alt]
+    .filter((c) => c.length)
+    .map((c) => c.map((x) => x.text).join(" / "))
+    .join("\n") || undefined;
+
 /** Voice and cutscene clips of MGS chunk stream files, grouped by codec call via RADIO.DAT. */
 export async function findMgsVoice(
   raw: RawReader,
@@ -227,7 +234,10 @@ export async function findMgsVoice(
     if (!parseClipHead(await user(raw, f.lba, 1))) continue;
     const clips = await clipsOf(raw, f, font);
     const found = await callsFor(raw, files, f, clips);
-    const name = (c: Clip): string => c.head.lines[0] ?? "Clip " + (clips.indexOf(c) + 1);
+    const name = (c: Clip): string => {
+      const [a, b] = [c.head.cues[0]?.text, c.head.alt[0]?.text];
+      return (a && b ? a + " · " + b : (a ?? b)) ?? "Clip " + (clips.indexOf(c) + 1);
+    };
     const add: AddTrack = (c, part) => {
       out.push({
         origin,
@@ -242,8 +252,9 @@ export async function findMgsVoice(
         folder: f.path,
         vox: {path: f.path, from: c.from, to: c.to, channels: c.head.channels},
         part,
-        subtitle: c.head.lines.join(" / ") || undefined,
+        subtitle: subtitleOf(c.head),
         cues: c.head.cues.length ? c.head.cues : undefined,
+        cuesAlt: c.head.alt.length ? c.head.alt : undefined,
       });
     };
     if (found) addCalls(f, clips, found, name, add);

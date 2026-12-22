@@ -29,6 +29,8 @@ export interface FoundTrack {
   subtitle?: string;
   /** Its subtitle lines with start and length in seconds. */
   cues?: {at: number; dur: number; text: string}[];
+  /** The clip's second subtitle track (English on Integral), same shape. */
+  cuesAlt?: {at: number; dur: number; text: string}[];
   /** Length guessed from the start of the file; the decode gives the real one. */
   estimated?: boolean;
 }

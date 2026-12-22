@@ -17,10 +17,10 @@ function clip(): Uint8Array {
     ...le(0),
     ...entryPadded,
   ];
-  const sub = [3, ...le(body.length + 4, 3), ...body];
+  const chunk = (type: number) => [type, ...le(body.length + 4, 3), ...body];
   const marker = [0x10, 8, 0, 0, 0, 0, 0, 0];
   const audio = [2, 0x14, 0, 0, 0, 0, 8, 0, 0, 0, 0x10, 0, 1, 0, 0, 0, 0, 0, 0, 0];
-  return new Uint8Array([...marker, ...audio, ...sub, ...Array(64).fill(0)]);
+  return new Uint8Array([...marker, ...audio, ...chunk(3), ...chunk(6), ...Array(64).fill(0)]);
 }
 
 test("subtitle cues carry their start and length in seconds (30 ticks a second)", () => {
@@ -28,4 +28,5 @@ test("subtitle cues carry their start and length in seconds (30 ticks a second)"
   expect(head.lines).toEqual(["スネ"]);
   expect(head.cues[0].at).toBeCloseTo(2);
   expect(head.cues[0].dur).toBeCloseTo(1.5);
+  expect(head.alt.map((c) => c.text)).toEqual(["スネ"]);
 });

@@ -12,6 +12,8 @@ export interface MgsClipHead {
   lines: string[];
   /** The same lines with their start and length in seconds. */
   cues: SubCue[];
+  /** The second subtitle chunk (type 6; English on Integral), when the clip has one. */
+  alt: SubCue[];
 }
 
 export interface SubCue {
@@ -85,7 +87,7 @@ function audioHead(d: Uint8Array, p: number): MgsClipHead | null {
   const channels = d[p + 12];
   if (!pitch || channels < 1 || channels > 2) return null;
   const rate = Math.round((44100 * pitch) / 4096);
-  return {audioBytes: u32be(d, p + 4), rate, channels, lines: [], cues: []};
+  return {audioBytes: u32be(d, p + 4), rate, channels, lines: [], cues: [], alt: []};
 }
 
 /** Reads the chunks before a clip's first audio chunk. Null unless d (user data) starts a clip. */
@@ -99,7 +101,8 @@ export function parseClipHead(d: Uint8Array, font?: MgsFont): MgsClipHead | null
     if (t === 2 && size === 0x14) {
       head = audioHead(d, p);
       if (!head) return null;
-    } else if (t === 3 && head) {
+    } else if (t === 6 && head) head.alt.push(...subtitleLines(d, p, size, font));
+    else if (t === 3 && head) {
       const cues = subtitleLines(d, p, size, font);
       head.cues.push(...cues);
       head.lines.push(...cues.map((c) => c.text));
