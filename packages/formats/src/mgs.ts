@@ -41,22 +41,39 @@ const size24 = (d: Uint8Array, p: number): number => d[p + 1] | (d[p + 2] << 8) 
  * slots) show as 〓.
  */
 function wide(c: number, n: number, kanji?: KanjiReader): string {
-  if (c === 0x80) return n === 0x7c ? " " : "";
-  if (c === 0x81 || c === 0xc1) return String.fromCharCode(0x3040 + n);
-  if (c === 0x82 || c === 0xc2) return String.fromCharCode(0x30a0 + n);
-  if (c === 0xc0) return String.fromCharCode(n);
-  if (c === 0xd0 && PUNCT[n]) return PUNCT[n];
-  return kanji?.(c, n) ?? "〓";
+  return plainWide(c, n) ?? kanji?.(c, n) ?? "〓";
 }
 
-/** D0 nn marks seen in the text; 17 (〜, a held sound) is matched by ear from one clip. */
-const PUNCT: Record<number, string> = {2: "、", 6: "ー", 0x17: "〜"};
+/** The characters that need no font; slot 169 (90 01) is a blank glyph, a space. */
+function plainWide(c: number, n: number): string | undefined {
+  const base = BASE[c];
+  if (base !== undefined) return String.fromCharCode(base + n);
+  if (c === 0x80) return n === 0x7c ? " " : n >= 0x20 && n < 0x7f ? String.fromCharCode(n) : "";
+  if (c === 0x90) return n === 1 ? " " : undefined;
+  return (c === 0xd0 || c === 0xb0) && n > 1 ? PUNCT[n] : undefined;
+}
+
+/** Leads whose second byte is an offset: hiragana, katakana, ASCII. */
+const BASE: Record<number, number> = {0x81: 0x3040, 0xc1: 0x3040, 0x82: 0x30a0, 0xc2: 0x30a0, 0xc0: 0};
+
+/** B0/D0 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0 closes). */
+const PUNCT = [..."　・、。，々ー〜‥（）「」『』￥％＆［］《》／…×＜＞○◆□△"];
+
+/** 80 23 is "#": with a capital it is a command (#N breaks the line, #T{x} is a reading). */
+function textCommand(d: Uint8Array, i: number): {len: number; space: boolean} {
+  const cmd = d[i + 2] === 0x80 ? d[i + 3] : 0;
+  return {len: cmd >= 0x41 && cmd <= 0x5a ? 3 : 1, space: cmd === 0x4e};
+}
 
 /** Subtitle text: CR and 0x80 0x7C break a line; bytes from 0x80 lead a two-byte character. */
 export function subtitleText(d: Uint8Array, from: number, to: number, kanji?: KanjiReader): string {
   let s = "";
   for (let i = from; i < to && d[i]; i++) {
-    if (d[i] >= 0x80) {
+    if (d[i] === 0x80 && d[i + 1] === 0x23) {
+      const skip = textCommand(d, i);
+      if (skip.space) s += " ";
+      i += skip.len;
+    } else if (d[i] >= 0x80) {
       s += wide(d[i], d[i + 1], kanji);
       i++;
     } else s += d[i] < 0x20 ? " " : String.fromCharCode(d[i]);

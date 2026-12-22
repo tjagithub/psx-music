@@ -34,8 +34,8 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 After the chunk header: u32 window start, u32 window end (0x7FFFFFFF in the last chunk), u16 0x10, then a u16 offset (from after the header) to the subtitle entries. Lip-sync data fills the space before them.
 A long clip has a second subtitle chunk after its audio begins (6 clips in disc 1's `VOX.DAT`, 9 in `DEMO.DAT`). The scan does not read it yet.
 Each entry is [next u32][start u32][duration u32][0 u32] and NUL-terminated text, padded to 4 bytes. Next is the entry's size, or 0 on the last.
-In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, D0 02 "、", D0 06 "ー", D0 17 "〜" (by ear: Snake's held "スネーク〜", its only use).
-Kanji are 12x12 glyphs of 36 bytes (2 bits a pixel, 4 pixels a byte, high bits first). 90 nn to 95 nn index the shared page, the first `font.res` in `STAGE.DIR` (header `00 00 01 88 00 00 09 02`, glyphs from offset 0x902; slot = (lead - 0x90) * 255 + nn + 168). 9C nn index the glyphs after the subtitle chunk's header (offset u32 at +16; slot nn - 1). Names come from a bitmap table the user supplies (`scripts/tools/mgs-glyphs.ts`); without it they show as 〓. Other leads (B0, D0 nn 14) are not decoded. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
+In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, B0/D0 nn are slot 168 + nn of the shared page (marks and brackets: D0 02 "、", 03 "。", 06 "ー", 0C "」", 17 "…"; B0 09 "（", 0B "「", 0D "『" open what D0 0A, 0C, 0E close). 90 01 is a blank glyph, a space. 80 nn is ASCII nn (digits, "#N" and "#T{…}" markup).
+Kanji are 12x12 glyphs of 36 bytes (2 bits a pixel, 4 pixels a byte, high bits first). 90 nn to 95 nn index the shared page, the first `font.res` in `STAGE.DIR` (header `00 00 01 88 00 00 09 02`, glyphs from offset 0x902; slot = (lead - 0x90) * 255 + nn + 168). 9C nn index the glyphs after the subtitle chunk's header (offset u32 at +16; slot nn - 1). Names come from a bitmap table the user supplies (`scripts/tools/mgs-glyphs.ts`); without it they show as 〓. The original Japanese disc's `font.res` header says glyph offset 0x8FF, not 0x902. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
 
 ## Codec calls: `MGS/RADIO.DAT`
 
@@ -107,6 +107,7 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 
 - 128 calls in `RADIO.DAT` have subtitle commands (type 1) and no voice command (type 2): the staff commentary, in Japanese only. The text is in `packages/formats/src/mgs-radiotext.ts`.
 - Calls start on sector boundaries. The 36-byte glyphs for a call follow its end, up to the next call, then zeros.
+- `radioTexts` walks the commands in order, so it cannot read a 0xFF inside a payload as a command. Sizes: 1 and 3-8 are length u16 + 1, 2 is 7, 0x10/0x40/0x31/0x80 are 3, 0x11/0x12/0xFF/0x00 are 1, 0x30 is 8 (one byte length + 1 after 0x10, 0x12 or 0x40). The old byte scan lost 17 lines on SLPM-86111 and 52 on the EU disc.
 - A command 01 is [0xFF][01][length u16][speaker u16][face u16][flag u16][text]. Speaker 0x6588 is Campbell's id; the commentary uses it for every line.
-- Kanji 96 nn to 9B nn index the call's own glyphs: (lead - 0x96) * 256 + nn - 1. Leads 90 to 95 use the shared page as in the clips.
+- Kanji 96 nn to 9B nn index the call's own glyphs: (lead - 0x96) * 255 + nn - 1. Leads 90 to 95 use the shared page as in the clips.
 - About 10% of characters stay unknown (〓): the 〓 runs before each credit are D0 marks that are not decoded.
