@@ -6,7 +6,7 @@ import type {
   TrackEntry,
   VagEntry,
 } from "../library/library";
-import {stageOrder} from "./stage-groups";
+import {stageGroups, stageOrder} from "./stage-groups";
 
 /**
  * Songs shorter than this are hidden unless asked for: sound effects, jingles, pieces a game
@@ -89,7 +89,13 @@ export const isEffect = (s: SongEntry): boolean => /effect$/i.test(s.format);
 /** The sound effects in sidebar order. */
 export const effectsIn = (discs: DiscNode[]): SongEntry[] =>
   discs.flatMap((d) =>
-    d.effects.flatMap((f) => f.leaves.flatMap((l) => (l.kind === "song" ? [l.e] : []))),
+    d.effects.flatMap((f) => {
+      const songs = f.leaves.flatMap((l) => (l.kind === "song" ? [l.e] : []));
+      const staged = songs.filter((s) => s.uses);
+      // a shared effect is listed under every stage group that shows it, as the sidebar does
+      const rows = stageGroups(staged).flatMap((g) => g.rows.map((r) => r.song));
+      return [...rows, ...songs.filter((s) => !s.uses)];
+    }),
   );
 
 type FileIn = (key: string, list: FileNode[], path: string, title: string) => FileNode;

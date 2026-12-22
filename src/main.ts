@@ -95,6 +95,7 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
 /** Names a song across sessions, for settings kept per song. */
 const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ""].join("|");
 
+let stepAt = -1;
 function step(dir: number): void {
   const tr = deck.track;
   if (tr)
@@ -105,8 +106,10 @@ function step(dir: number): void {
   // Prev and next follow the sidebar, so they skip what it hides; effects step through effects.
   const list = libView.visibleSongs(!!song && isEffect(song));
   if (!list.length) return;
-  const i = song ? list.indexOf(song) : -1;
-  const next = list[(i + dir + list.length) % list.length];
+  // An effect shared by stages is listed once per stage: carry on from the row last stepped to.
+  const i = song ? (list[stepAt] === song ? stepAt : list.indexOf(song)) : -1;
+  stepAt = (i + dir + list.length) % list.length;
+  const next = list[stepAt];
   void loadSong(next, true);
 }
 

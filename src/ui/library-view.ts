@@ -11,6 +11,7 @@ import {
   leafCount,
   SHORT_SEC,
   effectsIn,
+  isEffect,
   songsIn,
 } from "./library-tree";
 import {stageGroups} from "./stage-groups";
@@ -321,7 +322,7 @@ export class LibraryView {
       (g) => this.filter && g.stages.some((s) => s.toLowerCase().includes(this.filter)),
     );
     return stageRows(named.length ? named : groups, this.playing, ({song, slot}) =>
-      this.songRow(song, {short: "Song " + slot}),
+      this.songRow(song, {short: (isEffect(song) ? "SFX " : "Song ") + slot}),
     );
   }
 

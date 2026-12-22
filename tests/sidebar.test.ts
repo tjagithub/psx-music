@@ -108,6 +108,18 @@ describe("sidebar tree", () => {
     ]);
   });
 
+  test("an effect shared by two stages is stepped to under each of them", () => {
+    const fx = (uses: {stage: string; slot: number}[]) =>
+      ({...song("a.bin", "MGS/STAGE.DIR", 1), format: "MGS effect", uses}) as SongEntry;
+    const a = fx([
+      {stage: "s1", slot: 128},
+      {stage: "s2", slot: 128},
+    ]);
+    const b = fx([{stage: "s2", slot: 160}]);
+    const {discs} = buildTree(lib({sources: [src("a.bin")], songs: [a, b]}), all);
+    expect(effectsIn(discs)).toEqual([a, a, b]);
+  });
+
   test("hides songs under 10 s unless asked for, and counts them", () => {
     const l = lib({
       sources: [src("a.bin")],
