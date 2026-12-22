@@ -76,6 +76,8 @@ export class SmTrack implements Track {
   private volFade: Fade | null = null;
   private panFade: Fade | null = null;
   private sweep: {hold: number; len: number; key: number} | null = null;
+  /** E5: each note starts `from` semitones off and slides back after `hold` steps over `len`. */
+  private slide: {hold: number; len: number; from: number} | null = null;
   private reps: Repeat[] = [0, 1].map(() => ({start: -1, tick: 0, count: 0, vol: 0, pitch: 0}));
   private song = -1;
   private songTick = 0;
@@ -192,8 +194,18 @@ export class SmTrack implements Track {
     if (tied) out.emit(SLUR, 0);
     this.keyOff(out);
     if (!loud) return;
-    out.emit(NOTE_ON, key, loud);
-    this.held = key;
+    const start = this.slideStart(key);
+    out.emit(NOTE_ON, start, loud);
+    this.held = start;
+  }
+
+  /** The key a note starts on; with a slide set, the slide back to `key` is queued. */
+  private slideStart(key: number): number {
+    const s = this.slide;
+    if (!s) return key;
+    const start = Math.max(0, Math.min(127, key + s.from));
+    if (start !== key) this.sweep = {hold: s.hold, len: s.len, key};
+    return start;
   }
 
   /** Choosing an instrument also drops the track's envelope overrides. */
@@ -248,6 +260,9 @@ export class SmTrack implements Track {
         break;
       case 0xe0:
         this.detune = signed(a) * 4;
+        break;
+      case 0xe5:
+        this.slide = b ? {hold: a, len: b, from: -signed(c)} : null;
         break;
       default:
         this.flow(out, op, a, b, c);

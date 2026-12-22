@@ -89,14 +89,14 @@ A note lasts `step` steps and keys off after `gate` percent of them; after a gat
 A track is one hardware voice, so a new note cuts the last. On a step's final tick, gate under 100, a release rate of 8 or slower becomes 7.
 D5/D6 volume is 0-255.
 The pan table gives 80 to each side at centre and 127 to one side at the end, so a panned note is up to 4 dB louder.
-D0 tempo, D2-D4 instrument, D5/D6 volume, D7-D9 envelope (linear), DD/DE pan, DF transpose, E0 detune, E4 sweep, E7-EA counted loops, EB/EC song loop, ED/EE repeat bracket, F2 rest, F3 tie.
+E5 sets a slide: each note starts that many semitones off and glides back after a hold. D0 tempo, D2-D4 instrument, D5/D6 volume, D7-D9 envelope (linear), DD/DE pan, DF transpose, E0 detune, E4 sweep, E7-EA counted loops, EB/EC song loop, ED/EE repeat bracket, F2 rest, F3 tie.
 Songs use reverb "studio C" at depth 0x4000. Bar lines assume 48 steps per quarter note, which the files do not say.
 
 The player lists one bank per set a stage loads (common plus its 128 and 192 banks), numbered as in the game, and each distinct song once, under the first stage that has it.
 
 ## Not done
 
-- Skipped song commands: vibrato (E1, E2), random pitch (E5) and portamento (E6). Few songs use them.
+- Skipped song commands: vibrato (E1, E2), the random LFO (E3) and portamento (E6). Few songs use them.
 - A song pan without its hold flag should give way to the next instrument's pan; it does not.
 - SF2 and MIDI export drop instruments above 127.
 - Effects ignore the per-call volume and pan the game picks, and the `se_rev_on` flag for kind 1 reverb. Unchecked by ear.

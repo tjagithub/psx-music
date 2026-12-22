@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {parseSeEffects} from "@psx/formats/mgs-song";
-import {NOTE_ON} from "@psx/formats/seq";
+import {GLIDE, NOTE_ON} from "@psx/formats/seq";
 import {parseStageFolder, parseSe, parseStageList, parseSw, silent} from "@psx/formats/mgs-sound";
 
 const le = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
@@ -101,6 +101,15 @@ test("reads each effect's track from the table", () => {
   const [first, second] = parseSeEffects(d);
   expect(first?.events.some((e) => e.kind === NOTE_ON && e.a === 40)).toBe(true);
   expect(second).toBeNull();
+});
+
+test("an E5 slide starts the note low and glides back to it", () => {
+  const d = new Uint8Array(0x900);
+  d.set([80, 1, 1, 0, 0, 0, 0, 0], 0);
+  d.set([0, 0, 192, 0xd2, 12, 10, 2, 0xe5, 0x70, 99, 20, 40, 0, 0, 0, 0xff], 0x800);
+  const events = parseSeEffects(d)[0]!.events;
+  expect(events.find((e) => e.kind === NOTE_ON)?.a).toBe(28);
+  expect(events.find((e) => e.kind === GLIDE)?.a).toBe(12);
 });
 
 test("collects the notes effects play per instrument", () => {
