@@ -33,7 +33,7 @@ export function trackSeq(d: Uint8Array, used: number[], echo = SONG_ECHO): Seque
     d.length,
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  return {...seq, gain: 0.6, mono: true, panLevel: PAN_LEVEL, reverb: REVERB};
+  return {...seq, gain: 0.6, mono: true, panLevel: PAN_LEVEL, reverb: REVERB, driverHz: UPDATE_HZ};
 }
 
 function parseSong(d: Uint8Array, table: number): Sequence | null {

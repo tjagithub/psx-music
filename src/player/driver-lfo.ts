@@ -1,10 +1,13 @@
 import {LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_RATE, LFO_SLIDE} from "@psx/formats/seq";
+import {KONAMI, RANDOM, rdmWave, vibWave} from "./konami-lfo";
 
 // Square AKAO driver LFOs (vibrato, tremolo, auto-pan), from our analysis of the FF7 and Parasite Eve drivers.
 // The wave steps every `rate` driver ticks; the delay and depth slides count song ticks.
 
 interface Wave {
-  pts: Int16Array;
+  pts: Int16Array | Int32Array;
+  /** Konami waves add semitones instead of scaling the pitch register. */
+  fine?: "vib" | "rdm";
   /** Index the wave loops back to: past the fade-in cycles. */
   loop: number;
 }
@@ -85,6 +88,19 @@ export const freshLfo = (): Lfo => ({
   value: 0,
 });
 
+const KONAMI_WAVES = new Map<number, Wave>();
+
+/** A driver wave by number; Konami vibrato and random waves are built from their settings. */
+function waveFor(b: number): Wave {
+  if (b < KONAMI) return WAVES[b] ?? WAVES[1];
+  let w = KONAMI_WAVES.get(b);
+  if (!w) {
+    w = b >= RANDOM ? rdmWave(b & 0xff, (b >> 8) & 0xffff) : vibWave(b & 0xff);
+    KONAMI_WAVES.set(b, w);
+  }
+  return w;
+}
+
 export function lfoEvent(l: Lfo, field: number, b: number): void {
   switch (field) {
     case LFO_OFF:
@@ -93,7 +109,8 @@ export function lfoEvent(l: Lfo, field: number, b: number): void {
       return;
     case LFO_ON:
       l.on = true;
-      l.wave = WAVES[b] ?? WAVES[1];
+      l.wave = waveFor(b);
+      if (l.wave.fine) l.slideLeft = 0;
       restartLfo(l);
       return;
     case LFO_RATE:
@@ -145,7 +162,7 @@ export function lfoSongTick(l: Lfo): boolean {
 
 /** Vibrato on a pitch register value: the swing scales with the pitch, and rises count double. */
 export function vibrato(l: Lfo, pitch: number): number {
-  if (!l.on || !l.value) return pitch;
+  if (!l.on || !l.value || l.wave.fine) return pitch;
   const d = (l.depth & 0x7f00) >> 8;
   const amp = Math.floor((d * (l.depth & 0x8000 ? pitch : Math.floor((pitch * 15) / 256))) / 128);
   const out = Math.floor((amp * l.value) / 65536);

@@ -5,6 +5,7 @@ import {
   GLIDE,
   LFO,
   LFO_PAN,
+  LFO_RDM,
   LFO_TREM,
   LFO_VIB,
   NOTE_OFF,
@@ -30,6 +31,7 @@ import {
   tremolo,
   vibrato,
 } from "./driver-lfo";
+import {fineSemis} from "./konami-lfo";
 import type {Bank, ReverbMode} from "./types";
 
 export const CHANNELS = 32;
@@ -66,7 +68,7 @@ const freshChannel = (): Channel => ({
   rev: null,
   mod: 0,
   lfoRate: 16,
-  lfo: [freshLfo(), freshLfo(), freshLfo()],
+  lfo: [freshLfo(), freshLfo(), freshLfo(), freshLfo()],
   slur: false,
 });
 
@@ -368,7 +370,8 @@ export class Sequencer {
     v.volL = g * boost * l;
     v.volR = g * boost * r;
     v.pitch = clamp(
-      vibrato(c.lfo[LFO_VIB], register(this.semis(v, t))) + Math.floor(v.glideAcc / 65536),
+      vibrato(c.lfo[LFO_VIB], register(this.semis(v, t) + fineSemis(c.lfo[LFO_VIB]) + fineSemis(c.lfo[LFO_RDM]))) +
+        Math.floor(v.glideAcc / 65536),
       0,
       0x3fff,
     );
@@ -397,8 +400,7 @@ export class Sequencer {
    */
   lfoTick(): void {
     for (let c = 0; c < CHANNELS; c++) {
-      const [a, b, d] = this.ch[c].lfo.map(lfoTick);
-      if (a || b || d) this.refresh(c);
+      if (this.ch[c].lfo.map(lfoTick).some(Boolean)) this.refresh(c);
     }
     for (const v of this.spu.voices) {
       const w = v.lfoWave;
@@ -416,8 +418,7 @@ export class Sequencer {
   /** One song tick: driver LFO delays, depth slides and pitch slides. */
   songTick(): void {
     for (let c = 0; c < CHANNELS; c++) {
-      const [a, b, d] = this.ch[c].lfo.map(lfoSongTick);
-      if (a || b || d) this.refresh(c);
+      if (this.ch[c].lfo.map(lfoSongTick).some(Boolean)) this.refresh(c);
     }
     for (const v of this.spu.voices) {
       if (!v.on || !v.glideLeft) continue;

@@ -32,6 +32,8 @@ export const REFRESH = 14;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;
+/** Konami's random pitch LFO (MGS), beside the vibrato one. */
+export const LFO_RDM = 3;
 /**
  * LFO fields: off, on (b = wave), rate (driver ticks a step), delay (song ticks), depth (raw),
  * depth slide (len · 0x10000 + depth).

@@ -1,5 +1,6 @@
 // One track of a Metal Gear Solid .sm song: 4-byte events [velocity, gate, step, note], as the
 // sound driver reads them (FoxdieTeam/mgs_reversing, module/sound; docs/konami-mgs.md).
+import {Modulation} from "./mgs-lfo";
 import {ADSR, BEND, CC, GLIDE, NOTE_OFF, NOTE_ON, PROGRAM, RELEASE_CUT, SLUR} from "./seq";
 import type {Track, TrackOut} from "./tracks";
 
@@ -83,6 +84,7 @@ export class SmTrack implements Track {
   private songTick = 0;
   private bracket = {start: -1, after: -1, pass: 0};
   private started = false;
+  private readonly mod = new Modulation();
 
   constructor(
     private readonly d: Uint8Array,
@@ -195,6 +197,7 @@ export class SmTrack implements Track {
     this.keyOff(out);
     if (!loud) return;
     const start = this.slideStart(key);
+    this.mod.arm(out);
     out.emit(NOTE_ON, start, loud);
     this.held = start;
   }
@@ -260,6 +263,11 @@ export class SmTrack implements Track {
         break;
       case 0xe0:
         this.detune = signed(a) * 4;
+        break;
+      case 0xe1:
+      case 0xe2:
+      case 0xe3:
+        this.mod.command(op, a, b, c);
         break;
       case 0xe5:
         this.slide = b ? {hold: a, len: b, from: -signed(c)} : null;
