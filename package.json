@@ -25,11 +25,15 @@
     "@psx/disc": "workspace:*",
     "@psx/formats": "workspace:*",
     "@psx/scan": "workspace:*",
-    "@psx/spu": "workspace:*"
+    "@psx/spu": "workspace:*",
+    "d3-selection": "^3.0.1",
+    "d3-shape": "^3.2.1"
   },
   "devDependencies": {
     "@swc/core": "^1.16.22",
     "@types/bun": "^1.4.5",
+    "@types/d3-selection": "^3.0.14",
+    "@types/d3-shape": "^3.2.0",
     "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.0",
     "oxfmt": "^0.80.0",

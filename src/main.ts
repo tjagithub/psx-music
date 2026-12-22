@@ -26,6 +26,7 @@ import {LibraryView} from "./ui/library-view";
 import {PianoRoll} from "./ui/pianoroll";
 import {Spectrogram} from "./ui/spectrogram";
 import {Subtitles} from "./ui/subtitles";
+import {Sunburst} from "./ui/sunburst";
 import {Transport} from "./ui/transport";
 import {CdDeck} from "./ui/cd-deck";
 import {VoiceScopes} from "./ui/voices";
@@ -47,7 +48,7 @@ let userReverb = {reverbType: 3, reverbDepth: 0x3000};
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-type Tab = "viz" | "inst" | "banks" | "spec" | "subs";
+type Tab = "viz" | "inst" | "banks" | "spec" | "subs" | "sun";
 let tab: Tab = "viz";
 
 const status = h("span", {class: "status"});
@@ -315,6 +316,7 @@ const welcome = h(
 );
 const specEl = h("section", {class: "spec-view"}, spec.el);
 const subs = new Subtitles((sec) => seekTo(sec));
+const sun = new Sunburst((t) => libView.onPick({kind: "track", id: t.id}));
 const setTab = (t: Tab) => {
   tab = t;
   vizEl.hidden = t !== "viz";
@@ -322,6 +324,7 @@ const setTab = (t: Tab) => {
   board.el.hidden = t !== "banks";
   specEl.hidden = t !== "spec";
   subs.el.hidden = t !== "subs";
+  sun.el.hidden = t !== "sun";
   if (t === "spec") void player.ensure();
   for (const b of tabs.children) b.classList.toggle("sel", (b as HTMLElement).dataset.tab === t);
   if (t === "inst") inst.sample.draw();
@@ -333,6 +336,7 @@ for (const [id, label] of [
   ["banks", "Banks"],
   ["spec", "Spectrogram"],
   ["subs", "Subtitles"],
+  ["sun", "Sections"],
 ] as const) {
   const onclick = () => {
     // A bank or sample picked in the sidebar stays; a click on the open tab returns to the song.
@@ -358,7 +362,7 @@ const header = h(
   album.zipBtn,
   album.jobs.el,
 );
-const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl, subs.el);
+const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl, subs.el, sun.el);
 const drop = h("div", {class: "drop"}, "Drop to scan");
 document.getElementById("app")?.append(header, libView.el, main, drop);
 void loadSerials().then((ok) => ok && libView.render());
@@ -397,11 +401,16 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
     setStatus(scanSummary());
   }
 };
-function scan(files: File[]): void {
+/** The glyph names table if built (scripts/tools/mgs-glyphs.ts). A worker would resolve its URL against itself. */
+const glyphTable = fetch("./mgs-glyphs.local.json")
+  .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : undefined))
+  .catch(() => undefined);
+
+async function scan(files: File[]): Promise<void> {
   if (!files.length) return;
   pending++;
   setStatus("Scanning " + files.length + " file(s)…");
-  worker.postMessage({t: "scan", files});
+  worker.postMessage({t: "scan", files, glyphs: await glyphTable});
 }
 fileIn.onchange = () => scan([...(fileIn.files ?? [])]);
 dirIn.onchange = () => scan([...(dirIn.files ?? [])]);
@@ -489,6 +498,7 @@ function frame(): void {
     if (tab === "viz") deck.wave.draw(deck.audio.time);
     else if (tab === "spec") spec.draw(player.taps, deck.audio.playing);
     else if (tab === "subs") subs.update(deck.track, deck.audio.time);
+    else if (tab === "sun") sun.update(lib.tracks, deck.track, deck.audio.time);
     transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
     return void requestAnimationFrame(frame);
   }
@@ -500,6 +510,7 @@ function frame(): void {
     voices.draw(snap);
   } else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
   else if (tab === "subs") subs.update(undefined, t);
+  else if (tab === "sun") sun.update(lib.tracks, undefined, 0);
   else if (tab === "inst") inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
   requestAnimationFrame(frame);
