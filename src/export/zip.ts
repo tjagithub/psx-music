@@ -11,6 +11,28 @@ export function crc32(d: Uint8Array): number {
   return (c ^ -1) >>> 0;
 }
 
+/** Reads a zip this module wrote (store-only, under 4 GB), checking each entry's CRC. */
+export function unzip(d: Uint8Array): Map<string, Uint8Array> {
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  const end = d.length - 22;
+  if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw new Error("not a zip");
+  const out = new Map<string, Uint8Array>();
+  let at = v.getUint32(end + 16, true);
+  for (let i = v.getUint16(end + 10, true); i > 0; i--) {
+    if (v.getUint16(at + 10, true) !== 0) throw new Error("compressed zip entry");
+    const size = v.getUint32(at + 24, true);
+    const len = v.getUint16(at + 28, true);
+    const local = v.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(d.subarray(at + 46, at + 46 + len));
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const data = d.subarray(start, start + size);
+    if (crc32(data) !== v.getUint32(at + 16, true)) throw new Error("damaged zip entry " + name);
+    out.set(name, data);
+    at += 46 + len + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  return out;
+}
+
 export class ZipWriter {
   private parts: BlobPart[] = [];
   private central: Uint8Array[] = [];
