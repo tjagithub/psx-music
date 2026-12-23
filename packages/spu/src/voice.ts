@@ -19,6 +19,9 @@ export class Voice {
   private h2 = 0;
   private h3 = 0;
   readonly env = new Envelope();
+  /** The envelope registers of the last key on. */
+  adsr1 = 0;
+  adsr2 = 0;
   volL = 0;
   volR = 0;
   reverb = false;
@@ -65,6 +68,8 @@ export class Voice {
     this.counter = 0;
     this.h3 = this.h2 = this.h1 = 0;
     this.h0 = this.buf[0];
+    this.adsr1 = adsr1;
+    this.adsr2 = adsr2;
     this.env.setAdsr(adsr1, adsr2);
     this.env.keyOn();
     this.on = true;

@@ -134,8 +134,10 @@ export class AkaoTrack implements Track {
       this.level[LEVEL[op]] = d[this.p++];
       out.emit(CC, LEVEL[op], this.level[LEVEL[op]]);
     } else if (FX.has(op)) this.p = fx(op, d, this.p, out, this.lg, this.gl, this.sh.v1);
-    else if (op in SKIP) this.p += SKIP[op];
-    else this.op(op, out);
+    else if (op in SKIP) {
+      out.skip(op.toString(16));
+      this.p += SKIP[op];
+    } else this.op(op, out);
   }
 
   private op(op: number, out: TrackOut): void {
@@ -205,6 +207,7 @@ export class AkaoTrack implements Track {
         this.fixed = Math.min(Math.max(this.lastDelta + s8(d[this.p++]), 1), 255);
         return;
       default:
+        out.skip(op.toString(16));
         this.sh.unknown.add(op.toString(16));
         this.stop(out);
         return;
@@ -246,8 +249,11 @@ export class AkaoTrack implements Track {
     } else if (op === 0xf8 || op === 0xf9) {
       // Alternate voice: notes take turns on two voices, the old one fading at this release rate.
       out.emit(ADSR, 5, op === 0xf8 ? this.d[this.p++] & 0x1f : -1);
-    } else if (op in V1_SKIP) this.p += V1_SKIP[op];
-    else {
+    } else if (op in V1_SKIP) {
+      out.skip(op.toString(16));
+      this.p += V1_SKIP[op];
+    } else {
+      out.skip(op.toString(16));
       this.sh.unknown.add(op.toString(16));
       this.stop(out);
     }
@@ -280,15 +286,18 @@ export class AkaoTrack implements Track {
   }
 
   /** Passes over a sub-op that isn't played, keeping the first reverb depth. */
-  private skip(op: number): void {
-    if (op === 0x02 && this.sh.depth < 0) this.sh.depth = u16(this.d, this.p);
+  private skip(op: number, out: TrackOut): void {
+    // 0x02 (reverb depth) is taken; 0x15 and 0x16 (time signature, bar number) make no sound.
+    if (op !== 0x02 && op !== 0x15 && op !== 0x16)
+      out.skip("fc" + op.toString(16).padStart(2, "0"));
+    else if (this.sh.depth < 0) this.sh.depth = u16(this.d, this.p);
     this.p += SUB_SKIP[op];
   }
 
   private sub(out: TrackOut, given?: number): void {
     const d = this.d;
     const op = given ?? d[this.p++];
-    if (op in SUB_SKIP) return this.skip(op);
+    if (op in SUB_SKIP) return this.skip(op, out);
     switch (op) {
       case 0x00:
       case 0x01:
@@ -324,6 +333,7 @@ export class AkaoTrack implements Track {
         out.emit(PROGRAM, this.prog);
         return;
       default:
+        out.skip("fc" + op.toString(16).padStart(2, "0"));
         this.sh.unknown.add("fc" + op.toString(16));
         this.stop(out);
         return;

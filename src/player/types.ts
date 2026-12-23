@@ -39,6 +39,48 @@ export type Msg =
 export const VOICE_STRIDE = 7; // phase, ch, note, level, volL, volR, vag
 export const CH_STRIDE = 6; // program, vol, expr, pan, bend, sustain
 
+export type LfoKind = "vib" | "trem" | "pan" | "rdm";
+export type UnitId = LfoKind | "reverb" | "env" | "slide" | "legato";
+
+/** One channel's running LFO, as the rack draws it. */
+export interface RackLfo {
+  kind: LfoKind;
+  ch: number;
+  /** One cycle of the wave, -1..1. */
+  wave: Float32Array;
+  /** Where in the cycle it is, 0..1. */
+  phase: number;
+  /** Driver ticks a cycle. */
+  period: number;
+  /** Peak swing: cents (vib, rdm), percent of the volume (trem) or pan steps (pan). */
+  depth: number;
+  /** Still in its delay after the note. */
+  waiting: boolean;
+}
+
+export interface RackEnv {
+  adsr1: number;
+  adsr2: number;
+  channels: number[];
+  level: number;
+}
+
+export interface RackSnapshot {
+  reverb: {preset: number; depth: number; mode: string; channels: number[]};
+  lfos: RackLfo[];
+  envs: RackEnv[];
+  /** Channels sliding in pitch now. */
+  slides: number[];
+  /** Slurred notes so far, by channel. */
+  slurs: number[];
+}
+
+/** What a song will use, known before it plays. */
+export interface RackPlan {
+  units: {id: UnitId; channels: number[]}[];
+  envs: {adsr1: number; adsr2: number; channels: number[]}[];
+}
+
 export interface Snapshot {
   t: "snap";
   time: number;
@@ -51,4 +93,5 @@ export interface Snapshot {
   voices: Float32Array;
   channels: Float32Array;
   scopes: Float32Array;
+  rack: RackSnapshot;
 }

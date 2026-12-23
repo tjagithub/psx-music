@@ -1,4 +1,5 @@
 import "./style.css";
+import "./rack.css";
 import {Player} from "./audio/player";
 import {fileSafe} from "./export/album";
 import {AlbumExport} from "./ui/album-export";
@@ -10,9 +11,11 @@ import {renderSong} from "./export/render";
 import {encodeRender, encodeWav, pcmToFloat} from "./export/wav";
 import {ZipWriter} from "./export/zip";
 import type {ExportFormat} from "./export/wav";
+import {driverGaps} from "./library/drivers";
 import {Library, type SongEntry} from "./library/library";
 import {loadSerials} from "./library/serials";
 import {playedKeys} from "./player/song-bank";
+import {rackPlan} from "./player/rack-plan";
 import type {Options, Snapshot} from "./player/types";
 import type {ScanReply} from "./scan/worker";
 import ScanWorker from "./scan/worker.ts?worker";
@@ -24,6 +27,7 @@ import {Instruments} from "./ui/instruments";
 import {keyToNote} from "./ui/keyboard";
 import {LibraryView} from "./ui/library-view";
 import {PianoRoll} from "./ui/pianoroll";
+import {Rack} from "./ui/rack";
 import {Spectrogram} from "./ui/spectrogram";
 import {Subtitles} from "./ui/subtitles";
 import {Sunburst} from "./ui/sunburst";
@@ -40,6 +44,7 @@ const channels = new Channels();
 const voices = new VoiceScopes();
 const inst = new Instruments();
 const board = new Banks();
+const rack = new Rack();
 const spec = new Spectrogram();
 const opts: Options = {reverbType: 3, reverbDepth: 0x3000, reverbMode: "tone", master: 1};
 let song: SongEntry | null = null;
@@ -48,7 +53,7 @@ let userReverb = {reverbType: 3, reverbDepth: 0x3000};
 let snap: Snapshot | null = null;
 let snapAt = 0;
 let wasEnded = false;
-type Tab = "viz" | "inst" | "banks" | "spec" | "subs" | "sun";
+type Tab = "viz" | "rack" | "inst" | "banks" | "spec" | "subs" | "sun";
 let tab: Tab = "viz";
 
 const status = h("span", {class: "status"});
@@ -80,6 +85,8 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   roll.setTimeline(s.timeline, songKey(s));
   transport.setSong(s, entry);
   board.setSong(s, lib.banks, lib.songs);
+  const plan = rackPlan(s.seq, bank);
+  rack.setSong({plan, gaps: driverGaps(s.family, s.seq), tickHz: s.seq.driverHz ?? 60});
   channels.used = s.timeline.channels;
   libView.selected = {kind: "song", id: s.id};
   libView.playing = s.id;
@@ -289,6 +296,7 @@ const deck = new CdDeck(worker, {
     song = null;
     inst.setSong(null);
     board.setSong(null, lib.banks, lib.songs);
+    rack.setSong(null);
     showRoll(false);
     transport.setTrack(t);
     libView.selected = {kind: "track", id: t.id};
@@ -320,6 +328,7 @@ const sun = new Sunburst((t) => libView.onPick({kind: "track", id: t.id}));
 const setTab = (t: Tab) => {
   tab = t;
   vizEl.hidden = t !== "viz";
+  rack.el.hidden = t !== "rack";
   inst.el.hidden = t !== "inst";
   board.el.hidden = t !== "banks";
   specEl.hidden = t !== "spec";
@@ -332,6 +341,7 @@ const setTab = (t: Tab) => {
 };
 for (const [id, label] of [
   ["viz", "Visualizer"],
+  ["rack", "Rack"],
   ["inst", "Instruments"],
   ["banks", "Banks"],
   ["spec", "Spectrogram"],
@@ -362,7 +372,20 @@ const header = h(
   album.zipBtn,
   album.jobs.el,
 );
-const main = h("main", {}, transport.el, tabs, welcome, vizEl, inst.el, board.el, specEl, subs.el, sun.el);
+const main = h(
+  "main",
+  {},
+  transport.el,
+  tabs,
+  welcome,
+  vizEl,
+  rack.el,
+  inst.el,
+  board.el,
+  specEl,
+  subs.el,
+  sun.el,
+);
 const drop = h("div", {class: "drop"}, "Drop to scan");
 document.getElementById("app")?.append(header, libView.el, main, drop);
 void loadSerials().then((ok) => ok && libView.render());
@@ -401,7 +424,10 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
     setStatus(scanSummary());
   }
 };
-/** The glyph names table if built (scripts/tools/mgs-glyphs.ts). A worker would resolve its URL against itself. */
+/**
+ * The glyph names table if built (scripts/tools/mgs-glyphs.ts). A worker would resolve its URL
+ * against itself.
+ */
 const glyphTable = fetch("./mgs-glyphs.local.json")
   .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : undefined))
   .catch(() => undefined);
@@ -508,7 +534,8 @@ function frame(): void {
     roll.draw(t);
     channels.update(snap);
     voices.draw(snap);
-  } else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
+  } else if (tab === "rack") rack.update(snap?.rack);
+  else if (tab === "spec") spec.draw(player.taps, !!snap?.playing);
   else if (tab === "subs") subs.update(undefined, t);
   else if (tab === "sun") sun.update(lib.tracks, undefined, 0);
   else if (tab === "inst") inst.update(snap);

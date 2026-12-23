@@ -159,7 +159,10 @@ export class FftTrack implements Track {
         break;
       default:
         if (ADSR_OPS[op]) out.emit(ADSR, ADSR_OPS[op], d[this.p++]);
-        else this.p += ARGS[op] ?? 0;
+        else {
+          out.skip(op.toString(16));
+          this.p += ARGS[op] ?? 0;
+        }
     }
   }
 

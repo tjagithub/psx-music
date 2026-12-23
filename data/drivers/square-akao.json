@@ -1,0 +1,90 @@
+{
+  "family": "akao",
+  "name": "Square AKAO",
+  "doc": "docs/square-akao.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "trem",
+      "name": "Tremolo",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "pan",
+      "name": "Auto-pan",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "slide",
+      "name": "Pitch slide",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "legato",
+      "name": "Legato",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "porta",
+      "name": "Portamento",
+      "runs": "driver",
+      "status": "missing",
+      "evidence": "driver-code",
+      "note": "No FF7 or Parasite Eve disc 1 song uses it.",
+      "events": ["da"]
+    },
+    {
+      "id": "noise",
+      "name": "Noise",
+      "runs": "spu",
+      "status": "missing",
+      "evidence": "ported",
+      "note": "The driver's noise events are skipped.",
+      "events": ["c4", "c5"]
+    },
+    {
+      "id": "fm",
+      "name": "Pitch modulation",
+      "runs": "spu",
+      "status": "missing",
+      "evidence": "ported",
+      "note": "The driver's FM events are skipped.",
+      "events": ["c6", "c7"]
+    },
+    {
+      "id": "overlay",
+      "name": "Overlay voices",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "ported",
+      "events": ["f5", "f6", "f7"],
+      "note": "The second voice and its balance are not played."
+    }
+  ]
+}

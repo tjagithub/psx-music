@@ -167,7 +167,7 @@ export class KdtTrack implements Track {
     if (n === 99 && (v === 20 || v === 30)) this.loopMark(v);
     else if (n === 99) this.msb = v;
     else if (n === 98) this.lsb = v;
-    else if (n === 6) this.dataEntry(v);
+    else if (n === 6) this.dataEntry(out, v);
     else if (n !== 91) out.emit(CC, n, v);
     else if (v) out.emit(CC, 91, v === 1 ? 0 : 127);
   }
@@ -178,16 +178,17 @@ export class KdtTrack implements Track {
     this.msb = v;
   }
 
-  private dataEntry(v: number): void {
+  private dataEntry(out: TrackOut, v: number): void {
     if (this.msb === 20) this.marks.count = v;
     else if (this.msb === 16 && this.lsb === 16) this.info.depth = v;
+    else if (this.msb === 0 || this.msb === 16) out.skip("nrpn");
   }
 }
 
 function loopMarks(d: Uint8Array, a: number, b: number) {
   const t = new KdtTrack(d, a, b, 0, {depth: 0});
   for (let n = 0; n < 200000 && !t.done && (t.marks.start < 0 || t.marks.end < 0); n++)
-    t.step({emit() {}});
+    t.step({emit() {}, skip() {}});
   return t.marks;
 }
 

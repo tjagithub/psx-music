@@ -132,6 +132,12 @@ class WessTrack implements Track {
         break;
       case END:
         this.done = true;
+        break;
+      // 0x23 does nothing: it only marks a loop target.
+      case 0x23:
+        break;
+      default:
+        out.skip(op.toString(16));
     }
   }
 

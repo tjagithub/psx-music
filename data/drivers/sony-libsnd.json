@@ -1,0 +1,26 @@
+{
+  "family": "sony",
+  "name": "Sony SEQ/VAB (libsnd)",
+  "doc": "docs/drivers.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "tonevib",
+      "name": "Tone vibrato and portamento",
+      "runs": "driver",
+      "status": "unknown",
+      "note": "The fields are read but not played; not checked whether libsnd uses them."
+    }
+  ]
+}

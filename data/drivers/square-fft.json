@@ -1,0 +1,25 @@
+{
+  "family": "fft",
+  "name": "Final Fantasy Tactics",
+  "doc": "docs/drivers.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato",
+      "runs": "driver",
+      "status": "played"
+    }
+  ]
+}

@@ -6,6 +6,8 @@ import {END, LOOP_END, LOOP_START, NOTE_OFF, type SeqEvent, type Sequence} from 
 export interface TrackOut {
   /** Dt schedules the event that many ticks after the track's current tick. */
   emit(kind: number, a: number, b?: number, dt?: number): void;
+  /** Notes an event the player leaves out, by opcode or name. */
+  skip(label: string): void;
 }
 
 export interface Track {
@@ -28,13 +30,18 @@ interface Timed extends SeqEvent {
 
 const MAX_STEPS = 200000;
 
-function run(t: Track, ch: number, until: number, sink: Timed[] | null): void {
+type Tally = Record<string, number>;
+
+function run(t: Track, ch: number, until: number, sink: Timed[] | null, skipped: Tally): void {
   const out: TrackOut = {
     emit(kind, a, b = 0, dt = 0) {
       // A note that ends right on the loop point still needs its note-off before the jump back.
       const at = t.tick + dt;
       if (sink && (at < until || (at === until && kind === NOTE_OFF)))
         sink.push({tick: at, delta: 0, kind, ch: t.ch ?? ch, a, b});
+    },
+    skip(label) {
+      if (sink && t.tick < until) skipped[label] = (skipped[label] ?? 0) + 1;
     },
   };
   for (let n = 0; !t.done && t.tick < until && n < MAX_STEPS; n++) {
@@ -62,7 +69,7 @@ export function flatten(
   let maxLen = 0;
   const lens = new Map<number, number>();
   for (const t of probe) {
-    run(t, 0, Infinity, null);
+    run(t, 0, Infinity, null, {});
     if (t.jumped && t.tick > t.loopTick) {
       const len = t.tick - t.loopTick;
       start = Math.max(start, t.loopTick);
@@ -76,7 +83,8 @@ export function flatten(
   const looping = period > 0;
   const until = looping ? start + period : Infinity;
   const all: Timed[] = [];
-  make().forEach((t, ch) => run(t, ch, until, all));
+  const skipped: Tally = {};
+  make().forEach((t, ch) => run(t, ch, until, all, skipped));
   all.sort((x, y) => x.tick - y.tick);
   const endTick = looping ? until : all.reduce((m, e) => Math.max(m, e.tick), 0);
   if (looping) {
@@ -98,5 +106,5 @@ export function flatten(
     last = e.tick;
     return ev;
   });
-  return {resolution, tempo, beats: 0, events, byteLength, linear: true};
+  return {resolution, tempo, beats: 0, events, byteLength, linear: true, skipped};
 }

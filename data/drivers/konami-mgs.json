@@ -1,0 +1,59 @@
+{
+  "family": "mgs",
+  "name": "Konami (Metal Gear Solid)",
+  "doc": "docs/konami-mgs.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "With a hold and depth rise, the rise starts too early."
+    },
+    {
+      "id": "rdm",
+      "name": "Random pitch",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "Its table restarts every note."
+    },
+    {
+      "id": "songpan",
+      "name": "Song pan",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "Without its hold flag it should yield to the next instrument's pan."
+    },
+    {
+      "id": "porta",
+      "name": "Portamento",
+      "runs": "driver",
+      "status": "missing",
+      "evidence": "driver-code",
+      "note": "Song command E6 is skipped.",
+      "events": ["e6"]
+    },
+    {
+      "id": "sfxmix",
+      "name": "Effect volume and pan",
+      "runs": "driver",
+      "status": "missing",
+      "note": "The per-call values the game picks are ignored."
+    }
+  ]
+}

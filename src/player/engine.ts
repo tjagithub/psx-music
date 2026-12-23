@@ -3,6 +3,7 @@ import {oneShot} from "@psx/spu/adpcm";
 import {RATE, Spu, VOICES} from "@psx/spu/spu";
 import {SeqCursor} from "@psx/formats/cursor";
 import {songBank} from "./song-bank";
+import {rackState} from "./rack";
 import {AUDITION, Sequencer} from "./sequencer";
 
 import {type Bank, CH_STRIDE, type Msg, type Options, type Snapshot, VOICE_STRIDE} from "./types";
@@ -272,6 +273,7 @@ export class Engine {
       voices,
       channels,
       scopes: this.spu.scopes(),
+      rack: rackState(this.seqr),
     };
     this.spu.peakL = this.spu.peakR = 0;
     return snap;

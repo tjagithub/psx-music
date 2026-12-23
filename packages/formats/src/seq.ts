@@ -59,6 +59,8 @@ export interface Sequence {
   /** Note value of the time signature's beat (4 = quarter, 8 = eighth), when the file gives one. */
   beatNote?: number;
   events: SeqEvent[];
+  /** Source events the parser left out, counted by opcode or name. */
+  skipped?: Record<string, number>;
   byteLength: number;
   /**
    * Volumes and velocities scale amplitude linearly (driver formats) instead of libsnd's square

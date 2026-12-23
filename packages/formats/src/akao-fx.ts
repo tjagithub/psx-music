@@ -97,6 +97,7 @@ export function fx(
       return p;
     case 0xda:
       // Portamento turns legato on; the glide itself isn't played (no FF7 or PE1 song uses it).
+      out.skip("da");
       lg.start(false);
       return p + 1;
     case 0xcb:

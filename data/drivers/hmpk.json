@@ -1,0 +1,27 @@
+{
+  "family": "mpk",
+  "name": "hMPK with MIDI",
+  "doc": "docs/square-pe2.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played",
+      "events": ["cc:6", "cc:98", "cc:99"]
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "other",
+      "name": "Other effects",
+      "runs": "driver",
+      "status": "unknown",
+      "note": "Not audited; the volume law is a guess."
+    }
+  ]
+}

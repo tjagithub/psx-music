@@ -35,6 +35,8 @@ import {fineSemis} from "./konami-lfo";
 import type {Bank, ReverbMode} from "./types";
 
 export const CHANNELS = 32;
+/** The controllers control() acts on. */
+export const HANDLED_CC = new Set([1, 2, 7, 10, 11, 64, 91, 120, 121, 123]);
 export const AUDITION = CHANNELS;
 
 export interface Channel {
@@ -55,6 +57,8 @@ export interface Channel {
   lfo: Lfo[];
   /** The next note-off and note-on slur (SLUR event). */
   slur: boolean;
+  /** Notes taken over by a slur so far. */
+  slurs: number;
 }
 
 const freshChannel = (): Channel => ({
@@ -70,6 +74,7 @@ const freshChannel = (): Channel => ({
   lfoRate: 16,
   lfo: [freshLfo(), freshLfo(), freshLfo(), freshLfo()],
   slur: false,
+  slurs: 0,
 });
 
 /** Replaces ADSR register fields with the overrides that are set. */
@@ -220,6 +225,7 @@ export class Sequencer {
       for (const v of held) v.keyOff();
       return false;
     }
+    this.ch[c].slurs++;
     this.restartLfos(c);
     for (const v of held) {
       v.note = note;

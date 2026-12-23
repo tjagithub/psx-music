@@ -18,6 +18,8 @@ export class Reverb {
   private r = new Int32Array(32);
   private enabled = false;
   depth = 0x3000;
+  /** The preset last set, as an index into REVERB_PRESETS. */
+  preset = 0;
   outL = 0;
   outR = 0;
   private inL = new Float64Array(64);
@@ -31,6 +33,7 @@ export class Reverb {
 
   setPreset(index: number): void {
     const p = REVERB_PRESETS[index] ?? REVERB_PRESETS[0];
+    this.preset = index;
     this.enabled = index > 0 && index < REVERB_PRESETS.length;
     for (let i = 0; i < 32; i++) this.r[i] = p.regs[i];
     for (const i of [2, 3, 4, 5, 6, 7, 8, 9, 30, 31]) this.r[i] = s16(p.regs[i]);

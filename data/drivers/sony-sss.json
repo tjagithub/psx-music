@@ -1,0 +1,41 @@
+{
+  "family": "sss",
+  "name": "Sony SShd/SSsq",
+  "doc": "docs/sony-sss-driver.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "porta",
+      "name": "Portamento",
+      "runs": "driver",
+      "status": "missing",
+      "note": "CC65 and CC96 are skipped.",
+      "events": ["cc:65", "cc:96"]
+    },
+    {
+      "id": "flag01",
+      "name": "Tone flag 0x01",
+      "runs": "driver",
+      "status": "unknown",
+      "note": "An unknown voice mode."
+    }
+  ]
+}

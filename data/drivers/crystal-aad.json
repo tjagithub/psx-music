@@ -1,0 +1,26 @@
+{
+  "family": "aad",
+  "name": "Crystal Dynamics AAD",
+  "doc": "docs/crystal-aad.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "other",
+      "name": "Other effects",
+      "runs": "driver",
+      "status": "unknown",
+      "note": "Not audited."
+    }
+  ]
+}

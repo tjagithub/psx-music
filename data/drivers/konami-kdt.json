@@ -1,0 +1,36 @@
+{
+  "family": "kdt",
+  "name": "Konami KDT1",
+  "doc": "docs/konami-vh2.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played"
+    },
+    {
+      "id": "lfo",
+      "name": "LFOs",
+      "runs": "driver",
+      "status": "missing",
+      "evidence": "guess",
+      "note": "Probably two per channel.",
+      "events": ["cc:20", "cc:21", "cc:22", "cc:23", "cc:25", "cc:26", "cc:27", "cc:28"]
+    },
+    {
+      "id": "toneedit",
+      "name": "Tone edits",
+      "runs": "driver",
+      "status": "missing",
+      "note": "Vandal Hearts 2's tone-edit NRPNs are ignored.",
+      "events": ["nrpn"]
+    }
+  ]
+}

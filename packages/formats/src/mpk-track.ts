@@ -76,6 +76,7 @@ export class MidiTrack implements Track {
         this.p += 2;
         return;
       case 0xa0:
+        out.skip("a0");
         this.p += 2;
         return;
       case 0xb0:
@@ -87,6 +88,7 @@ export class MidiTrack implements Track {
         this.p += 1;
         return;
       case 0xd0:
+        out.skip("d0");
         this.p += 1;
         return;
       case 0xe0:
@@ -106,6 +108,7 @@ export class MidiTrack implements Track {
       if (back === undefined) this.done = true;
       else this.p = back;
     } else if (s === 0xf0) {
+      out.skip("f0");
       while (this.p < this.end && d[this.p] !== 0xf7) this.p++;
       this.p++;
     } else if (s === 0xff) this.meta(out);

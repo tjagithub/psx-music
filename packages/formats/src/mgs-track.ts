@@ -294,6 +294,7 @@ export class SmTrack implements Track {
       else this.keyOff(out);
     } else if (op === 0xed) Object.assign(this.bracket, {start: this.p, pass: 0});
     else if (op === 0xee) this.repeatEnd();
+    else out.skip(op.toString(16));
   }
 
   /** The end of a counted loop; a count of 0 loops for good. */
