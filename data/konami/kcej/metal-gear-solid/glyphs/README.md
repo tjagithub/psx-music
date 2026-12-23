@@ -18,15 +18,15 @@ A glyph is 36 bytes: 12 x 12 pixels, 2 bits each, row by row, four pixels a byte
 
 Subtitle text is two-byte codes. The Europe disc is ASCII, with a few of the codes below.
 
-| Code | Meaning |
-| --- | --- |
-| `80 nn` | ASCII nn. `80 7C` is a line break. `80 23 80 4E` (#N) is a line break too. `80 23 80 54 80 7B` (#T{) opens a term, closed by `}` |
-| `81 nn`, `C1 nn` | hiragana, U+3040 + nn |
-| `82 nn`, `C2 nn` | katakana, U+30A0 + nn |
-| `C0 nn` | ASCII nn |
+| Code                      | Meaning                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `80 nn`                   | ASCII nn. `80 7C` is a line break. `80 23 80 4E` (#N) is a line break too. `80 23 80 54 80 7B` (#T{) opens a term, closed by `}`           |
+| `81 nn`, `C1 nn`          | hiragana, U+3040 + nn                                                                                                                      |
+| `82 nn`, `C2 nn`          | katakana, U+30A0 + nn                                                                                                                      |
+| `C0 nn`                   | ASCII nn                                                                                                                                   |
 | `90 nn`, `B0 nn`, `D0 nn` | shared page slot 168 + nn: marks and brackets (B0 opens, D0 closes). `90 01` is a blank. D0 02 is 、, D0 03 is 。, D0 06 is ー, D0 17 is … |
-| `90 nn` to `95 nn` | shared page slot (lead - 0x90) * 255 + nn + 168 |
-| `96 nn` to `9B nn` | the call's own glyph (lead - 0x96) * 255 + nn - 1. The stride is 255, not 256 |
+| `90 nn` to `95 nn`        | shared page slot (lead - 0x90) * 255 + nn + 168                                                                                            |
+| `96 nn` to `9B nn`        | the call's own glyph (lead - 0x96) * 255 + nn - 1. The stride is 255, not 256                                                              |
 
 `RADIO.DAT` calls are a frequency (14000 to 14299), then a block of commands. Walk them in order; do not scan for `FF`. Command sizes: 1 and 3 to 8 are [code][length u16] and one byte, 2 is 7, 0x10, 0x31, 0x40 and 0x80 are 3, 0x11, 0x12, 0xFF and 0x00 are 1, 0x30 is 8 (a one-byte length + 1 after 0x10, 0x12 or 0x40). Command 1 is a subtitle line: speaker u16, face u16, flag u16, then text.
 

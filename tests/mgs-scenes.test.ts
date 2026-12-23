@@ -7,7 +7,8 @@ test("each known disc has scenes with sorted, non-empty ranges", () => {
   for (const serial of SERIALS) {
     const scenes = scenesFor(serial);
     expect(scenes.length).toBeGreaterThan(5);
-    for (const s of scenes) for (const [a, b] of [...(s.clips ?? []), ...(s.spans ?? [])]) expect(a).toBeLessThan(b);
+    for (const s of scenes)
+      for (const [a, b] of [...(s.clips ?? []), ...(s.spans ?? [])]) expect(a).toBeLessThan(b);
   }
 });
 

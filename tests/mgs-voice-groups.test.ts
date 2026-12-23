@@ -14,23 +14,44 @@ const clip = (at: number): Clip => ({
 /** Runs addCalls over clips at these offsets and returns each one's set. */
 function run(offsets: number[], called: number[], ctx: Parameters<typeof addCalls>[5]) {
   const clips = offsets.map(clip);
-  const found = {calls: [{freq: 14085, clips: called, intro: []}], names: new Map<number, string>()};
+  const found = {
+    calls: [{freq: 14085, clips: called, intro: []}],
+    names: new Map<number, string>(),
+  };
   const got = new Map<number, string>();
-  addCalls(f, clips, found as never, (c) => "n" + c.from, (c, part) => got.set(c.from - f.lba, part?.set ?? "?"), ctx);
+  addCalls(
+    f,
+    clips,
+    found as never,
+    (c) => "n" + c.from,
+    (c, part) => got.set(c.from - f.lba, part?.set ?? "?"),
+    ctx,
+  );
   return got;
 }
 
 const stages: StageCalls = {
   order: ["s01a"],
   title: new Map([["s01a", "Cell"]]),
-  at: new Map([[400, new Set(["s01a"])], [450, new Set(["s01a"])]]),
+  at: new Map([
+    [400, new Set(["s01a"])],
+    [450, new Set(["s01a"])],
+  ]),
   loose: new Map(),
 };
 
 test("a clip takes the first pass that claims it: scene, Briefing, call, stage, Misc", () => {
   const got = run([50, 100, 300, 400, 450, 500], [300], {
     stages,
-    scenes: [{set: "Helipad", clips: [[50, 60], [450, 460]]}],
+    scenes: [
+      {
+        set: "Helipad",
+        clips: [
+          [50, 60],
+          [450, 460],
+        ],
+      },
+    ],
   });
   expect(got.get(50)).toBe("Helipad");
   expect(got.get(100)).toBe("Briefing");

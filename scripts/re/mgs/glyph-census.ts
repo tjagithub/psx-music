@@ -39,9 +39,13 @@ for (const image of images) {
   await scanFile(new File([Bun.file(image)], image.replace(/^.*\//, "")), [], () => {}, clips);
   const radio = spy();
   const rf = files.find((f) => /RADIO\.DAT$/i.test(f.path));
-  if (rf && font) radioTexts(await disc.src.read(rf.lba * 2048, rf.size), {...font, names: radio} as MgsFont);
+  if (rf && font)
+    radioTexts(await disc.src.read(rf.lba * 2048, rf.size), {...font, names: radio} as MgsFont);
   const used = [...clips.hit, ...clips.miss, ...radio.hit, ...radio.miss];
-  await Bun.write(`${outDir}/${image.replace(/^.*\//, "")}.json`, JSON.stringify([...new Set(used)]));
+  await Bun.write(
+    `${outDir}/${image.replace(/^.*\//, "")}.json`,
+    JSON.stringify([...new Set(used)]),
+  );
   const f = (s: Spy) => `${s.hit.size} named, ${s.miss.size} unknown`;
   console.log(image.replace(/^.*\//, ""));
   console.log("  shared page:", shared);

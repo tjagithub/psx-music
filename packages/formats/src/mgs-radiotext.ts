@@ -41,12 +41,22 @@ function calls(d: Uint8Array) {
 }
 
 /** Commands of fixed size; 1 and 3-8 are [code][length u16] plus one byte. */
-const FIXED: Record<number, number> = {0: 1, 2: 7, 0x10: 3, 0x11: 1, 0x12: 1, 0x31: 3, 0x40: 3, 0x80: 3, 0xff: 1};
+const FIXED: Record<number, number> = {
+  0: 1,
+  2: 7,
+  0x10: 3,
+  0x11: 1,
+  0x12: 1,
+  0x31: 3,
+  0x40: 3,
+  0x80: 3,
+  0xff: 1,
+};
 
 /** Commands in d[from, end), as the mgs1-scripts walk reads them; stops at an unknown code. */
 function* commands(d: Uint8Array, from: number, end: number) {
   let short = false;
-  for (let q = from; q < end; ) {
+  for (let q = from; q < end;) {
     const code = d[q];
     let size = FIXED[code];
     if (code === 0x30) size = short ? d[q + 1] + 1 : 8;
@@ -72,7 +82,10 @@ export function radioTexts(d: Uint8Array, font: MgsFont): RadioText[] {
     for (const {code, at, size} of commands(d, p + 8, end)) {
       if (code === 2) out.voiced = true;
       if (code === 1)
-        out.lines.push({speaker: u16(d, at + 3), text: subtitleText(d, at + 9, at + size - 1, kanji)});
+        out.lines.push({
+          speaker: u16(d, at + 3),
+          text: subtitleText(d, at + 9, at + size - 1, kanji),
+        });
     }
     return out;
   });

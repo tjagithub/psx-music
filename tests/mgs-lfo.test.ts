@@ -23,7 +23,7 @@ test("vibrato depth sets the swing in semitones", () => {
   lfoEvent(l, 1, KONAMI + 0x40);
   lfoEvent(l, 4, 0x1000);
   l.value = 255;
-  expect(fineSemis(l)).toBeCloseTo((((0x1000 >> 7) & 0xfe) * 255 >> 8) / 256, 6);
+  expect(fineSemis(l)).toBeCloseTo(((((0x1000 >> 7) & 0xfe) * 255) >> 8) / 256, 6);
   l.value = -255;
   expect(fineSemis(l)).toBeLessThan(0);
 });
@@ -42,15 +42,15 @@ test("the random LFO adds only masked, positive offsets", () => {
 test("E1 and E2 arm the vibrato LFO before each note, E3 the random one", () => {
   const seq = effect([8, 0x40, 3, 0xe1], [0, 0, 4, 0xe2], [0x20, 0x01, 0x40, 0xe3])!;
   const kinds = seq.events.map((e) => (e.kind === LFO ? e.a : e.kind === NOTE_ON ? "note" : null));
-  expect(kinds.indexOf(LFO_VIB << 3 | LFO_ON)).toBeGreaterThanOrEqual(0);
-  expect(kinds).toContain(LFO_VIB << 3 | LFO_SLIDE);
-  expect(kinds).toContain(LFO_RDM << 3 | LFO_ON);
-  expect(kinds.indexOf("note")).toBeGreaterThan(kinds.indexOf(LFO_VIB << 3 | LFO_ON));
+  expect(kinds.indexOf((LFO_VIB << 3) | LFO_ON)).toBeGreaterThanOrEqual(0);
+  expect(kinds).toContain((LFO_VIB << 3) | LFO_SLIDE);
+  expect(kinds).toContain((LFO_RDM << 3) | LFO_ON);
+  expect(kinds.indexOf("note")).toBeGreaterThan(kinds.indexOf((LFO_VIB << 3) | LFO_ON));
   expect(seq.driverHz).toBeGreaterThan(90);
 });
 
 test("without E2 the depth is set at once", () => {
   const seq = effect([8, 0x40, 3, 0xe1])!;
-  const depth = seq.events.find((e) => e.kind === LFO && e.a === (LFO_VIB << 3 | LFO_DEPTH));
+  const depth = seq.events.find((e) => e.kind === LFO && e.a === ((LFO_VIB << 3) | LFO_DEPTH));
   expect(depth?.b).toBe(8 << 8);
 });

@@ -8,15 +8,15 @@ Final Fantasy Tactics keeps its songs in `SOUND/MUSIC_*.SMD` ("smds") and their 
 
 ## Song header
 
-| Offset | Field                                                        |
-| ------ | ------------------------------------------------------------ |
-| 0x08   | u16 size                                                     |
-| 0x14   | track count                                                  |
-| 0x16   | u16 sample set id                                            |
-| 0x18   | u16, copied to the sequence; no reader found, so not used     |
-| 0x1a   | libspu reverb mode (4 in every song)                         |
-| 0x1b   | reverb depth, the high byte of the register                  |
-| 0x1e   | u16 title, then u16 end of title and u16 track offsets       |
+| Offset | Field                                                     |
+| ------ | --------------------------------------------------------- |
+| 0x08   | u16 size                                                  |
+| 0x14   | track count                                               |
+| 0x16   | u16 sample set id                                         |
+| 0x18   | u16, copied to the sequence; no reader found, so not used |
+| 0x1a   | libspu reverb mode (4 in every song)                      |
+| 0x1b   | reverb depth, the high byte of the register               |
+| 0x1e   | u16 title, then u16 end of title and u16 track offsets    |
 
 ## One tick
 
@@ -32,20 +32,20 @@ An instrument change (0xac) reloads the whole envelope.
 
 ## Opcodes
 
-| Opcode     | Arguments             | Effect                                                         |
-| ---------- | --------------------- | -------------------------------------------------------------- |
-| 97         | beats, note           | time signature; makes no sound                                 |
-| ba, bb     |                       | reverb on, off; a track starts with it off                     |
-| c0         |                       | reload the instrument's envelope                               |
-| c2–c6      | value                 | attack, decay, sustain, release rate, sustain level            |
-| c7         | decay, sustain level  | both                                                           |
-| c8–ca      | mode                  | attack, sustain, release mode                                  |
-| d0, d1, d2 | signed                | detune: set in 1/8 semitone, move by 1/8, move by 1/32         |
-| d8         | period, depth, delay  | vibrato                                                        |
-| d7         | n                     | fade the vibrato in over n + 1 ticks (VGMTrans calls it depth) |
-| da, db     |                       | vibrato on, off                                                |
-| e4, e3     | as d8, d7             | tremolo and its fade-in                                        |
-| e6, e7     |                       | tremolo on, off                                                |
+| Opcode     | Arguments            | Effect                                                         |
+| ---------- | -------------------- | -------------------------------------------------------------- |
+| 97         | beats, note          | time signature; makes no sound                                 |
+| ba, bb     |                      | reverb on, off; a track starts with it off                     |
+| c0         |                      | reload the instrument's envelope                               |
+| c2–c6      | value                | attack, decay, sustain, release rate, sustain level            |
+| c7         | decay, sustain level | both                                                           |
+| c8–ca      | mode                 | attack, sustain, release mode                                  |
+| d0, d1, d2 | signed               | detune: set in 1/8 semitone, move by 1/8, move by 1/32         |
+| d8         | period, depth, delay | vibrato                                                        |
+| d7         | n                    | fade the vibrato in over n + 1 ticks (VGMTrans calls it depth) |
+| da, db     |                      | vibrato on, off                                                |
+| e4, e3     | as d8, d7            | tremolo and its fade-in                                        |
+| e6, e7     |                      | tremolo on, off                                                |
 
 - **Vibrato** is a triangle around the note. Its peak is depth² / 4 in 1/256 semitone, so depth 7 is about 5 cents. A quarter of the cycle takes one period.
 - **Tremolo** goes from the set volume down by the depth and back, each way in one period.

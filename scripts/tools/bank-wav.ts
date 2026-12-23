@@ -32,12 +32,22 @@ const file = Bun.file(image);
 const found = await scanFile(file, [file], () => {});
 const banks = found.banks as any[];
 const b = banks.find((x) => x.name.endsWith(suffix));
-if (!b) throw new Error("no bank ends with " + suffix + "; have " + banks.map((x) => x.name).join(", "));
+if (!b)
+  throw new Error("no bank ends with " + suffix + "; have " + banks.map((x) => x.name).join(", "));
 const vb: Uint8Array = b.vb instanceof Uint8Array ? b.vb : new Uint8Array(await b.vb.arrayBuffer());
 for (let p = first; p <= last; p++) {
   for (const [i, t] of (b.programs[p]?.tones ?? []).entries()) {
     const {pcm} = decodeSample(vb, b.vagOffsets[t.vag], b.vagSizes[t.vag]);
     await Bun.write(outDir + "/p" + p + "_" + i + ".wav", wav(pcm));
-    console.log("p" + p, "tone", i, "vag", t.vag, "center", t.center, (pcm.length / rate).toFixed(2) + "s");
+    console.log(
+      "p" + p,
+      "tone",
+      i,
+      "vag",
+      t.vag,
+      "center",
+      t.center,
+      (pcm.length / rate).toFixed(2) + "s",
+    );
   }
 }

@@ -21,14 +21,21 @@ const seen = new Map<string, {n: number; ctx: string[]}>();
 for (let p = 0; p + 12 < d.length; p++) {
   if (!isCall(p)) continue;
   const end = Math.min(d.length, p + 9 + u16(p + 9));
-  for (let q = p + 11; q + 4 < end; ) {
-    if (d[q] !== 0xff) { q++; continue; }
-    const type = d[q + 1], to = q + 2 + u16(q + 2);
+  for (let q = p + 11; q + 4 < end;) {
+    if (d[q] !== 0xff) {
+      q++;
+      continue;
+    }
+    const type = d[q + 1],
+      to = q + 2 + u16(q + 2);
     if (type === 1) {
       const parts: string[] = [];
       const marks: {at: number; code: string}[] = [];
       for (let i = q + 14; i < to && d[i]; i++) {
-        if (d[i] < 0x80) { parts.push(String.fromCharCode(d[i])); continue; }
+        if (d[i] < 0x80) {
+          parts.push(String.fromCharCode(d[i]));
+          continue;
+        }
         const [c, n] = [d[i], d[i + 1]];
         i++;
         if (c === 0x81 || c === 0xc1) parts.push(String.fromCharCode(0x3040 + n));
@@ -59,7 +66,13 @@ for (let p = 0; p + 12 < d.length; p++) {
       for (const m of marks) {
         const e = seen.get(m.code) ?? {n: 0, ctx: []};
         e.n++;
-        if (e.ctx.length < 3 && !e.ctx.includes(text)) e.ctx.push(text.slice(Math.max(0, text.indexOf("⟦" + m.code) - 14), text.indexOf("⟦" + m.code) + 20));
+        if (e.ctx.length < 3 && !e.ctx.includes(text))
+          e.ctx.push(
+            text.slice(
+              Math.max(0, text.indexOf("⟦" + m.code) - 14),
+              text.indexOf("⟦" + m.code) + 20,
+            ),
+          );
         seen.set(m.code, e);
       }
     }
@@ -68,4 +81,5 @@ for (let p = 0; p + 12 < d.length; p++) {
   p = end - 1;
 }
 for (const [code, e] of [...seen].sort((a, b) => b[1].n - a[1].n))
-  if (!only.length || only.includes(code.split(".")[0])) console.log(code.padEnd(6), String(e.n).padStart(6), e.ctx.join("  |  "));
+  if (!only.length || only.includes(code.split(".")[0]))
+    console.log(code.padEnd(6), String(e.n).padStart(6), e.ctx.join("  |  "));

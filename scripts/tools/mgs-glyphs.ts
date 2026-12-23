@@ -9,7 +9,9 @@ import {openDisc} from "@psx/scan/sources";
 
 const images = process.argv.slice(2);
 if (!images.length) throw new Error("usage: mgs-glyphs.ts IMAGE...");
-const table = (await Bun.file(new URL("../../data/konami/kcej/metal-gear-solid/glyphs/mgs-glyphs.json", import.meta.url)).json()) as {
+const table = (await Bun.file(
+  new URL("../../data/konami/kcej/metal-gear-solid/glyphs/mgs-glyphs.json", import.meta.url),
+).json()) as {
   glyphs: Record<string, string>;
 };
 
@@ -32,7 +34,11 @@ for (const image of images) {
   const font = await findFont(files, read, names);
   await scanFile(new File([Bun.file(image)], image.replace(/^.*\//, "")), [], () => {}, names);
   const rf = files.find((f) => /RADIO\.DAT$/i.test(f.path));
-  if (rf && font) radioTexts(await disc.src.read(rf.lba * 2048, rf.size), {...font, names} as MgsFont);
+  if (rf && font)
+    radioTexts(await disc.src.read(rf.lba * 2048, rf.size), {...font, names} as MgsFont);
 }
-await Bun.write(new URL("../../public/mgs-glyphs.local.json", import.meta.url), JSON.stringify(names.found));
+await Bun.write(
+  new URL("../../public/mgs-glyphs.local.json", import.meta.url),
+  JSON.stringify(names.found),
+);
 console.log(Object.keys(names.found).length, "glyphs named");

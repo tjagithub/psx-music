@@ -9,11 +9,20 @@ const seq: Sequence = {
   beats: 0,
   byteLength: 0,
   // A pickup on beat 4, then a note on the downbeat.
-  events: [ev(1440, NOTE_ON, 67, 90), ev(480, NOTE_OFF, 67), ev(0, NOTE_ON, 60, 100), ev(960, NOTE_OFF, 60), ev(0, END)],
+  events: [
+    ev(1440, NOTE_ON, 67, 90),
+    ev(480, NOTE_OFF, 67),
+    ev(0, NOTE_ON, 60, 100),
+    ev(960, NOTE_OFF, 60),
+    ev(0, END),
+  ],
 };
 
 const rows = (text: string) =>
-  text.split("\n").filter((l) => /^\S+\s+\d+\.\d\d\s+[A-G]/.test(l)).map((l) => l.trim().split(/\s+/));
+  text
+    .split("\n")
+    .filter((l) => /^\S+\s+\d+\.\d\d\s+[A-G]/.test(l))
+    .map((l) => l.trim().split(/\s+/));
 
 test("lists each channel's notes on the given bar grid", () => {
   const text = transcript(seq, {title: "Tune", first: 1920, bars: [1920], beat: 480});
@@ -26,7 +35,11 @@ test("lists each channel's notes on the given bar grid", () => {
 
 test("follows bars of different lengths, the last one repeating", () => {
   const text = transcript(seq, {title: "Tune", first: 0, bars: [960, 1920], beat: 480});
-  expect(rows(text).slice(0, 2).map((r) => r[0])).toEqual(["2:2:000", "2:3:000"]);
+  expect(
+    rows(text)
+      .slice(0, 2)
+      .map((r) => r[0]),
+  ).toEqual(["2:2:000", "2:3:000"]);
 });
 
 test("numbers bars from the start of the song, keeping the downbeat's place", () => {
@@ -35,7 +48,12 @@ test("numbers bars from the start of the song, keeping the downbeat's place", ()
 });
 
 test("marks a tempo only when it changes", () => {
-  const events = [ev(0, TEMPO, 500_000), ev(480, TEMPO, 500_000), ev(480, TEMPO, 250_000), ev(0, END)];
+  const events = [
+    ev(0, TEMPO, 500_000),
+    ev(480, TEMPO, 500_000),
+    ev(480, TEMPO, 250_000),
+    ev(0, END),
+  ];
   const text = transcript({...seq, events}, {title: "Tune", first: 0, bars: [1920], beat: 480});
   expect(text.match(/:\d{3}  tempo /g)).toHaveLength(1);
 });

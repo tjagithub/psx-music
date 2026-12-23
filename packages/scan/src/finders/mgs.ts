@@ -156,7 +156,10 @@ function addSeqs(
     });
 }
 
-/** The European and original Japanese (SLPM_861) discs use 0x4E; later ones use the decompilation's base. */
+/**
+ * The European and original Japanese (SLPM_861) discs use 0x4E; later ones use the decompilation's
+ * base.
+ */
 function drumBase(ctx: ScanCtx): number {
   const exe = ctx.files?.().find((f) => /(^|\/)S[CL][EPU][SMS]_\d+\.\d+/i.test(f.path));
   return exe && !/(^|\/)(S[CL]ES_|SLPM_861\.)/i.test(exe.path) ? DRUMS_US : DRUMS;

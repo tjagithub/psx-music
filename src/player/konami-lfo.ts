@@ -74,7 +74,12 @@ export function rdmWave(speed: number, mask: number): FineWave {
 }
 
 /** The pitch an LFO adds, in semitones: vibrato scales with its depth (the driver's vibd). */
-export function fineSemis(l: {on: boolean; value: number; depth: number; wave: {fine?: Fine | "tick"}}): number {
+export function fineSemis(l: {
+  on: boolean;
+  value: number;
+  depth: number;
+  wave: {fine?: Fine | "tick"};
+}): number {
   const fine = l.wave.fine;
   if (!fine || !l.on || !l.value) return 0;
   if (fine === "rdm") return l.value / 256;

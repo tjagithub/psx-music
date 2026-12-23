@@ -54,9 +54,18 @@ function plainWide(c: number, n: number): string | undefined {
 }
 
 /** Leads whose second byte is an offset: hiragana, katakana, ASCII. */
-const BASE: Record<number, number> = {0x81: 0x3040, 0xc1: 0x3040, 0x82: 0x30a0, 0xc2: 0x30a0, 0xc0: 0};
+const BASE: Record<number, number> = {
+  0x81: 0x3040,
+  0xc1: 0x3040,
+  0x82: 0x30a0,
+  0xc2: 0x30a0,
+  0xc0: 0,
+};
 
-/** B0/D0/90 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0 closes). */
+/**
+ * B0/D0/90 nn is shared page slot 168 + nn, read off the font: marks and brackets (B0 opens, D0
+ * closes).
+ */
 const PUNCT = [..."　・、。，々ー〜‥（）「」『』￥％＆［］《》／…×＜＞○◆□△"];
 
 /** A piece of subtitle text: plain, or a word with its reading (furigana). */

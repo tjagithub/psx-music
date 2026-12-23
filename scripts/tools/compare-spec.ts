@@ -29,7 +29,10 @@ for (const [k, o] of ours) {
   const t = theirs.get(k);
   if (!t) out["only ours"].push(k + ": " + o.meaning);
   else if (o.meaning === t.meaning && o.size === t.size) agree++;
-  else out.conflict.push(`${k}: ours ${o.meaning} (${o.size}, ${o.status}), theirs ${t.meaning} (${t.size})`);
+  else
+    out.conflict.push(
+      `${k}: ours ${o.meaning} (${o.size}, ${o.status}), theirs ${t.meaning} (${t.size})`,
+    );
 }
 for (const [k, t] of theirs) if (!ours.has(k)) out["only theirs"].push(k + ": " + t.meaning);
 

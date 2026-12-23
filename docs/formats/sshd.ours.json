@@ -1,38 +1,301 @@
 [
-  {"struct":"header","offset":0,"size":4,"meaning":"header_size","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"header","offset":4,"size":4,"meaning":"sample_body_size","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"header","offset":8,"size":4,"meaning":"zero","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"header","offset":12,"size":4,"meaning":"magic_SShd","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"header","offset":16,"size":4,"meaning":"program_table_offset","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"header","offset":20,"size":4,"meaning":"velocity_table_offset","status":"game-data","source":"docs/sony-sss-driver.md"},
-  {"struct":"header","offset":24,"size":4,"meaning":"lfo_table_offset","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"program_table","offset":0,"size":2,"meaning":"highest_program","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"velocity_table","offset":0,"size":2,"meaning":"unused","status":"driver-code","source":"docs/sony-sss-driver.md"},
-  {"struct":"velocity_table","offset":2,"size":128,"meaning":"velocity_volumes","status":"driver-code","source":"docs/sony-sss-driver.md"},
-  {"struct":"lfo_table","offset":0,"size":2,"meaning":"highest_wave","status":"verified","source":"packages/formats/src/sss.ts","note":"Ape Escape: 8 waves fit in every bank, and one bank's tones use wave 7."},
-  {"struct":"lfo_table","offset":2,"size":2,"meaning":"wave_offsets_from_table","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"program","offset":0,"size":1,"meaning":"tone_upper_bound_ff_is_sfx","status":"game-data","source":"packages/formats/src/sss.ts","note":"We call 0xff a drum kit."},
-  {"struct":"program","offset":0,"size":1,"bit":7,"meaning":"layered","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"program","offset":1,"size":1,"meaning":"volume","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"program","offset":2,"size":1,"meaning":"pan","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"program","offset":4,"size":1,"meaning":"bend_range","status":"game-data","source":"docs/sony-sss-driver.md","note":"No tone in Ape Escape uses it."},
-  {"struct":"program","offset":5,"size":1,"meaning":"lfo_wave","status":"game-data","source":"docs/sony-sss-driver.md","note":"No tone in Ape Escape uses it."},
-  {"struct":"program","offset":6,"size":1,"meaning":"kit_first_key","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"program","offset":7,"size":1,"meaning":"kit_last_key","status":"verified","source":"packages/formats/src/sss.ts","note":"Ape Escape: all 6 distinct kit programs have this size."},
-  {"struct":"tone","offset":0,"size":1,"meaning":"key_min","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":1,"size":1,"meaning":"key_max","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":2,"size":1,"meaning":"root_key","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":3,"size":1,"meaning":"fine_tune_16th_semitone","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":4,"size":2,"meaning":"sample_address_div8","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":6,"size":4,"meaning":"adsr","status":"game-data","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":10,"size":1,"meaning":"zero","status":"game-data","source":"docs/sony-sss-driver.md"},
-  {"struct":"tone","offset":11,"size":1,"meaning":"volume","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":12,"size":1,"meaning":"pan","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":13,"size":1,"meaning":"bend_range","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":14,"size":1,"meaning":"lfo_wave","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":15,"size":1,"bit":0,"meaning":"unknown","status":"game-data","source":"docs/sony-sss-driver.md"},
-  {"struct":"tone","offset":15,"size":1,"bit":4,"meaning":"bend_range_from_program","status":"game-data","source":"docs/sony-sss-driver.md"},
-  {"struct":"tone","offset":15,"size":1,"bit":5,"meaning":"vibrato","status":"driver-code","source":"packages/formats/src/sss.ts"},
-  {"struct":"tone","offset":15,"size":1,"bit":6,"meaning":"lfo_wave_from_program","status":"game-data","source":"docs/sony-sss-driver.md"},
-  {"struct":"tone","offset":15,"size":1,"bit":7,"meaning":"reverb","status":"game-data","source":"packages/formats/src/sss.ts"}
+  {
+    "struct": "header",
+    "offset": 0,
+    "size": 4,
+    "meaning": "header_size",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "header",
+    "offset": 4,
+    "size": 4,
+    "meaning": "sample_body_size",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "header",
+    "offset": 8,
+    "size": 4,
+    "meaning": "zero",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "header",
+    "offset": 12,
+    "size": 4,
+    "meaning": "magic_SShd",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "header",
+    "offset": 16,
+    "size": 4,
+    "meaning": "program_table_offset",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "header",
+    "offset": 20,
+    "size": 4,
+    "meaning": "velocity_table_offset",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "header",
+    "offset": 24,
+    "size": 4,
+    "meaning": "lfo_table_offset",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "highest_program",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "velocity_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "unused",
+    "status": "driver-code",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "velocity_table",
+    "offset": 2,
+    "size": 128,
+    "meaning": "velocity_volumes",
+    "status": "driver-code",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "lfo_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "highest_wave",
+    "status": "verified",
+    "source": "packages/formats/src/sss.ts",
+    "note": "Ape Escape: 8 waves fit in every bank, and one bank's tones use wave 7."
+  },
+  {
+    "struct": "lfo_table",
+    "offset": 2,
+    "size": 2,
+    "meaning": "wave_offsets_from_table",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program",
+    "offset": 0,
+    "size": 1,
+    "meaning": "tone_upper_bound_ff_is_sfx",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts",
+    "note": "We call 0xff a drum kit."
+  },
+  {
+    "struct": "program",
+    "offset": 0,
+    "size": 1,
+    "bit": 7,
+    "meaning": "layered",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program",
+    "offset": 1,
+    "size": 1,
+    "meaning": "volume",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program",
+    "offset": 2,
+    "size": 1,
+    "meaning": "pan",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program",
+    "offset": 4,
+    "size": 1,
+    "meaning": "bend_range",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md",
+    "note": "No tone in Ape Escape uses it."
+  },
+  {
+    "struct": "program",
+    "offset": 5,
+    "size": 1,
+    "meaning": "lfo_wave",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md",
+    "note": "No tone in Ape Escape uses it."
+  },
+  {
+    "struct": "program",
+    "offset": 6,
+    "size": 1,
+    "meaning": "kit_first_key",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "program",
+    "offset": 7,
+    "size": 1,
+    "meaning": "kit_last_key",
+    "status": "verified",
+    "source": "packages/formats/src/sss.ts",
+    "note": "Ape Escape: all 6 distinct kit programs have this size."
+  },
+  {
+    "struct": "tone",
+    "offset": 0,
+    "size": 1,
+    "meaning": "key_min",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 1,
+    "size": 1,
+    "meaning": "key_max",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 2,
+    "size": 1,
+    "meaning": "root_key",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 3,
+    "size": 1,
+    "meaning": "fine_tune_16th_semitone",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 4,
+    "size": 2,
+    "meaning": "sample_address_div8",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 6,
+    "size": 4,
+    "meaning": "adsr",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 10,
+    "size": 1,
+    "meaning": "zero",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "tone",
+    "offset": 11,
+    "size": 1,
+    "meaning": "volume",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 12,
+    "size": 1,
+    "meaning": "pan",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 13,
+    "size": 1,
+    "meaning": "bend_range",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 14,
+    "size": 1,
+    "meaning": "lfo_wave",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 0,
+    "meaning": "unknown",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 4,
+    "meaning": "bend_range_from_program",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 5,
+    "meaning": "vibrato",
+    "status": "driver-code",
+    "source": "packages/formats/src/sss.ts"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 6,
+    "meaning": "lfo_wave_from_program",
+    "status": "game-data",
+    "source": "docs/sony-sss-driver.md"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 7,
+    "meaning": "reverb",
+    "status": "game-data",
+    "source": "packages/formats/src/sss.ts"
+  }
 ]

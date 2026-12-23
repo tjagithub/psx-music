@@ -18,10 +18,18 @@ function image(stages: [string, number[]][]) {
     d.set(code, (1 + i) * SECTOR);
   });
   const files = [{path: "MGS/STAGE.DIR", lba: 10, size: d.length}] as IsoFile[];
-  return {files, read: async (lba: number, n: number) => d.slice((lba - 10) * SECTOR, (lba - 10 + n) * SECTOR)};
+  return {
+    files,
+    read: async (lba: number, n: number) => d.slice((lba - 10) * SECTOR, (lba - 10 + n) * SECTOR),
+  };
 }
 
-const pairs = new Map([[100, 110], [200, 210], [300, 310], [400, 410]]);
+const pairs = new Map([
+  [100, 110],
+  [200, 210],
+  [300, 310],
+  [400, 410],
+]);
 
 test("a stage script gives its title and the clips it plays", async () => {
   const {files, read} = image([
@@ -59,7 +67,10 @@ test("a clip takes its first stage's title; shared or unplayed clips are Misc", 
 
 test("a few stages share a clip: the first's title is the set, all are the call", async () => {
   const play4 = (n: string) => [...ascii("- " + n + " -\0"), ...play(300, 310)];
-  const {files, read} = image([["s01a", play4("Alpha")], ["s02a", play4("Beta")]]);
+  const {files, read} = image([
+    ["s01a", play4("Alpha")],
+    ["s02a", play4("Beta")],
+  ]);
   const s = (await stageCalls(read, files, pairs))!;
   expect(stageSet(s, 300)).toMatchObject({set: "Alpha", call: "Alpha / Beta", rank: 0});
 });

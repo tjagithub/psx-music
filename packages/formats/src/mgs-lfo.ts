@@ -3,7 +3,10 @@
 import {LFO, LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_RDM, LFO_SLIDE, LFO_VIB} from "./seq";
 import type {TrackOut} from "./tracks";
 
-/** Wave codes the player reads from an LFO_ON: vibrato 0x100 + cadence, random 1 << 24 + mask, speed. */
+/**
+ * Wave codes the player reads from an LFO_ON: vibrato 0x100 + cadence, random 1 << 24 + mask,
+ * speed.
+ */
 const VIBRATO = 0x100;
 const RANDOM = 1 << 24;
 const field = (slot: number, f: number): number => (slot << 3) | f;
@@ -30,11 +33,15 @@ export class Modulation {
     this.armed = on || random;
     if (on) this.vibrato(out, hold, cad, depth << 8);
     else out.emit(LFO, field(LFO_VIB, LFO_OFF), 0);
-    if (random) out.emit(LFO, field(LFO_RDM, LFO_ON), RANDOM + (this.rdm.mask << 8) + this.rdm.speed);
+    if (random)
+      out.emit(LFO, field(LFO_RDM, LFO_ON), RANDOM + (this.rdm.mask << 8) + this.rdm.speed);
     else out.emit(LFO, field(LFO_RDM, LFO_OFF), 0);
   }
 
-  /** The depth rises by depth / steps per step once the hold is over; the player's slide starts at once. */
+  /**
+   * The depth rises by depth / steps per step once the hold is over; the player's slide starts at
+   * once.
+   */
   private vibrato(out: TrackOut, hold: number, cad: number, depth: number): void {
     out.emit(LFO, field(LFO_VIB, LFO_ON), VIBRATO + cad);
     out.emit(LFO, field(LFO_VIB, LFO_DELAY), hold);

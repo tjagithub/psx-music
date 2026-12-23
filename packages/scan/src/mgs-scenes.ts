@@ -17,10 +17,13 @@ interface SceneFile {
 const FILES: SceneFile[] = [eu, jp, integral] as unknown as SceneFile[];
 
 /** The hand-made scenes of the disc with this boot serial (none for an unknown disc). */
-export const scenesFor = (serial?: string): Scene[] => FILES.find((f) => f.serial === serial)?.scenes ?? [];
+export const scenesFor = (serial?: string): Scene[] =>
+  FILES.find((f) => f.serial === serial)?.scenes ?? [];
 
 /** The scene set of a clip at these sectors from the start of its file. */
 export const sceneOf = (scenes: Scene[], at: number, end: number): string | undefined =>
   scenes.find(
-    (s) => s.clips?.some(([a, b]) => a === at && b === end) || s.spans?.some(([a, b]) => a <= at && end <= b),
+    (s) =>
+      s.clips?.some(([a, b]) => a === at && b === end)
+      || s.spans?.some(([a, b]) => a <= at && end <= b),
   )?.set;

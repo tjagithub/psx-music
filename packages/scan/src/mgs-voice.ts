@@ -224,14 +224,28 @@ export function addCalls(
     const set = (freq / 100).toFixed(2) + (caller ? " — " + title(caller) : "");
     addContact(set, perFreq.get(freq)!, name, add);
   }
-  addStages(f, free.filter((c) => !briefing.includes(c) && !scene.get(c)), name, add, ctx.stages);
+  addStages(
+    f,
+    free.filter((c) => !briefing.includes(c) && !scene.get(c)),
+    name,
+    add,
+    ctx.stages,
+  );
 }
 
 /** Clips by the stage whose script plays them, in stage order; the rest are Misc. */
-function addStages(f: IsoFile, clips: Clip[], name: (c: Clip) => string, add: AddTrack, st?: StageCalls): void {
-  const set = (c: Clip) => (st ? stageSet(st, c.from - f.lba) : {set: MISC, bare: "set" as const, rank: 0});
+function addStages(
+  f: IsoFile,
+  clips: Clip[],
+  name: (c: Clip) => string,
+  add: AddTrack,
+  st?: StageCalls,
+): void {
+  const set = (c: Clip) =>
+    st ? stageSet(st, c.from - f.lba) : {set: MISC, bare: "set" as const, rank: 0};
   const rows = clips.map((c) => ({c, ...set(c)}));
-  for (const r of rows.sort((a, b) => a.rank - b.rank)) add(r.c, {set: r.set, call: r.call, bare: r.bare, name: name(r.c)});
+  for (const r of rows.sort((a, b) => a.rank - b.rank))
+    add(r.c, {set: r.set, call: r.call, bare: r.bare, name: name(r.c)});
 }
 
 /** Every line a clip speaks, both subtitle tracks, one track a line. */

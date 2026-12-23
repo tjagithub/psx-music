@@ -2,12 +2,12 @@
 
 `data/drivers/<driver>.json` records each sound driver's "kit": the effects it has and how much of each the player runs. The Rack tab reads these files.
 
-| Field    | Meaning                                                                       |
-| -------- | ----------------------------------------------------------------------------- |
-| family   | The song family it describes (`akao`, `sss`…), one file each                    |
-| name     | The driver's name                                                             |
-| doc      | Where the findings are written up                                             |
-| effects  | One entry per effect                                                          |
+| Field   | Meaning                                                      |
+| ------- | ------------------------------------------------------------ |
+| family  | The song family it describes (`akao`, `sss`…), one file each |
+| name    | The driver's name                                            |
+| doc     | Where the findings are written up                            |
+| effects | One entry per effect                                         |
 
 Each effect has:
 

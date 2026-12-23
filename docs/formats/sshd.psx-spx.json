@@ -1,44 +1,305 @@
 [
-  {"struct":"header","offset":0,"size":4,"meaning":"header_size","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":4,"size":4,"meaning":"sample_body_size","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":8,"size":4,"meaning":"zero","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":12,"size":4,"meaning":"magic_SShd","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":16,"size":4,"meaning":"program_table_offset","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":20,"size":4,"meaning":"velocity_table_offset","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":24,"size":4,"meaning":"lfo_table_offset","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":28,"size":4,"meaning":"sfx_sequence_set_offset","source":"cdromfileformats.md:4351"},
-  {"struct":"header","offset":32,"size":4,"meaning":"embedded_sssq_offset","source":"cdromfileformats.md:4351"},
-  {"struct":"program_table","offset":0,"size":2,"meaning":"highest_program","source":"cdromfileformats.md:4361"},
-  {"struct":"velocity_table","offset":0,"size":2,"meaning":"unused","source":"cdromfileformats.md:4395"},
-  {"struct":"velocity_table","offset":2,"size":128,"meaning":"velocity_volumes","source":"cdromfileformats.md:4395"},
-  {"struct":"lfo_table","offset":0,"size":2,"meaning":"highest_wave","source":"cdromfileformats.md:4401"},
-  {"struct":"lfo_table","offset":2,"size":2,"meaning":"wave_offsets_from_table","source":"cdromfileformats.md:4401"},
-  {"struct":"program","offset":0,"size":1,"meaning":"tone_upper_bound_ff_is_sfx","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":0,"size":1,"bit":7,"meaning":"layered","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":1,"size":1,"meaning":"volume","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":2,"size":1,"meaning":"pan","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":3,"size":1,"meaning":"unused","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":4,"size":1,"meaning":"bend_range","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":5,"size":1,"meaning":"lfo_wave","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":6,"size":1,"meaning":"kit_first_key","source":"cdromfileformats.md:4369"},
-  {"struct":"program","offset":7,"size":1,"meaning":"kit_tone_count","source":"cdromfileformats.md:4369"},
-  {"struct":"tone","offset":0,"size":1,"meaning":"key_min","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":1,"size":1,"meaning":"key_max","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":2,"size":1,"meaning":"root_key","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":3,"size":1,"meaning":"fine_tune_16th_semitone","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":4,"size":2,"meaning":"sample_address_div8","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":6,"size":4,"meaning":"adsr","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":10,"size":1,"meaning":"volume_override","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":11,"size":1,"meaning":"volume","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":12,"size":1,"meaning":"pan","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":13,"size":1,"meaning":"bend_range","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":14,"size":1,"meaning":"lfo_wave","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":0,"meaning":"high_priority","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":1,"meaning":"noise","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":2,"meaning":"unknown","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":3,"meaning":"unknown","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":4,"meaning":"bend_range_from_program","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":5,"meaning":"vibrato","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":6,"meaning":"lfo_wave_from_program","source":"cdromfileformats.md:4380"},
-  {"struct":"tone","offset":15,"size":1,"bit":7,"meaning":"reverb","source":"cdromfileformats.md:4380"}
+  {
+    "struct": "header",
+    "offset": 0,
+    "size": 4,
+    "meaning": "header_size",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 4,
+    "size": 4,
+    "meaning": "sample_body_size",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 8,
+    "size": 4,
+    "meaning": "zero",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 12,
+    "size": 4,
+    "meaning": "magic_SShd",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 16,
+    "size": 4,
+    "meaning": "program_table_offset",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 20,
+    "size": 4,
+    "meaning": "velocity_table_offset",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 24,
+    "size": 4,
+    "meaning": "lfo_table_offset",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 28,
+    "size": 4,
+    "meaning": "sfx_sequence_set_offset",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "header",
+    "offset": 32,
+    "size": 4,
+    "meaning": "embedded_sssq_offset",
+    "source": "cdromfileformats.md:4351"
+  },
+  {
+    "struct": "program_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "highest_program",
+    "source": "cdromfileformats.md:4361"
+  },
+  {
+    "struct": "velocity_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "unused",
+    "source": "cdromfileformats.md:4395"
+  },
+  {
+    "struct": "velocity_table",
+    "offset": 2,
+    "size": 128,
+    "meaning": "velocity_volumes",
+    "source": "cdromfileformats.md:4395"
+  },
+  {
+    "struct": "lfo_table",
+    "offset": 0,
+    "size": 2,
+    "meaning": "highest_wave",
+    "source": "cdromfileformats.md:4401"
+  },
+  {
+    "struct": "lfo_table",
+    "offset": 2,
+    "size": 2,
+    "meaning": "wave_offsets_from_table",
+    "source": "cdromfileformats.md:4401"
+  },
+  {
+    "struct": "program",
+    "offset": 0,
+    "size": 1,
+    "meaning": "tone_upper_bound_ff_is_sfx",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 0,
+    "size": 1,
+    "bit": 7,
+    "meaning": "layered",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 1,
+    "size": 1,
+    "meaning": "volume",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 2,
+    "size": 1,
+    "meaning": "pan",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 3,
+    "size": 1,
+    "meaning": "unused",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 4,
+    "size": 1,
+    "meaning": "bend_range",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 5,
+    "size": 1,
+    "meaning": "lfo_wave",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 6,
+    "size": 1,
+    "meaning": "kit_first_key",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "program",
+    "offset": 7,
+    "size": 1,
+    "meaning": "kit_tone_count",
+    "source": "cdromfileformats.md:4369"
+  },
+  {
+    "struct": "tone",
+    "offset": 0,
+    "size": 1,
+    "meaning": "key_min",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 1,
+    "size": 1,
+    "meaning": "key_max",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 2,
+    "size": 1,
+    "meaning": "root_key",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 3,
+    "size": 1,
+    "meaning": "fine_tune_16th_semitone",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 4,
+    "size": 2,
+    "meaning": "sample_address_div8",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 6,
+    "size": 4,
+    "meaning": "adsr",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 10,
+    "size": 1,
+    "meaning": "volume_override",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 11,
+    "size": 1,
+    "meaning": "volume",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 12,
+    "size": 1,
+    "meaning": "pan",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 13,
+    "size": 1,
+    "meaning": "bend_range",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 14,
+    "size": 1,
+    "meaning": "lfo_wave",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 0,
+    "meaning": "high_priority",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 1,
+    "meaning": "noise",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 2,
+    "meaning": "unknown",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 3,
+    "meaning": "unknown",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 4,
+    "meaning": "bend_range_from_program",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 5,
+    "meaning": "vibrato",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 6,
+    "meaning": "lfo_wave_from_program",
+    "source": "cdromfileformats.md:4380"
+  },
+  {
+    "struct": "tone",
+    "offset": 15,
+    "size": 1,
+    "bit": 7,
+    "meaning": "reverb",
+    "source": "cdromfileformats.md:4380"
+  }
 ]

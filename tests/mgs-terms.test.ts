@@ -2,7 +2,8 @@ import {expect, test} from "bun:test";
 import {plainText, subtitleText, termParts} from "@psx/formats/mgs";
 
 /** ASCII as 80 nn pairs; "、" as D0 02. */
-const enc = (s: string) => [...s].flatMap((c) => (c === "、" ? [0xd0, 2] : [0x80, c.charCodeAt(0)]));
+const enc = (s: string) =>
+  [...s].flatMap((c) => (c === "、" ? [0xd0, 2] : [0x80, c.charCodeAt(0)]));
 const t = (s: string) => {
   const d = new Uint8Array([...enc(s), 0]);
   return subtitleText(d, 0, d.length);
