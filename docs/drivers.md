@@ -26,4 +26,4 @@ Crystal Dynamics AAD and the Sony SEQ and SSsq parsers don't count skipped event
 
 ## Gaps
 
-The `sony` (libsnd) and `fft` drivers have no page of their own. For libsnd, `VagAtr`'s vibrato and portamento fields are parsed in `packages/formats/src/vab.ts` and never played. For FFT, the skipped opcodes are the argument table in `packages/formats/src/fft-track.ts`.
+The `sony` (libsnd) driver has no page of its own. `VagAtr`'s vibrato and portamento fields are parsed in `packages/formats/src/vab.ts` and never played.

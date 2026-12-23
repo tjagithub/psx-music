@@ -1,5 +1,6 @@
 import {
   ADSR,
+  ATTACK_MODE,
   BEND,
   CC,
   GLIDE,
@@ -13,8 +14,10 @@ import {
   PROGRAM,
   REFRESH,
   RELEASE_CUT,
+  RELEASE_MODE,
   type SeqEvent,
   SLUR,
+  SUSTAIN_MODE,
 } from "@psx/formats/seq";
 import {LINEAR} from "@psx/formats/mgs-track";
 import type {Program, Tone} from "@psx/formats/vab";
@@ -30,6 +33,7 @@ import {
   restartLfo,
   tremolo,
   vibrato,
+  volumeSwing,
 } from "./driver-lfo";
 import {fineSemis} from "./konami-lfo";
 import type {Bank, ReverbMode} from "./types";
@@ -46,7 +50,7 @@ export interface Channel {
   pan: number;
   bend: number;
   sustain: boolean;
-  /** Driver ADSR overrides (AR, DR, SL, SR, RR; -1 = use the tone's), applied at key on. */
+  /** Driver ADSR overrides by event field - 1 (-1 = use the tone's), applied at key on. */
   adsr: number[];
   /** Driver reverb switch; null = use the tone's flag. */
   rev: boolean | null;
@@ -61,6 +65,9 @@ export interface Channel {
   slurs: number;
 }
 
+/** AR, DR, SL, SR, RR, an unused slot (RELEASE_CUT), then the attack, sustain and release modes. */
+export const freshAdsr = (): number[] => Array(RELEASE_MODE).fill(-1);
+
 const freshChannel = (): Channel => ({
   program: 0,
   vol: 127,
@@ -68,7 +75,7 @@ const freshChannel = (): Channel => ({
   pan: 64,
   bend: 0,
   sustain: false,
-  adsr: [-1, -1, -1, -1, -1],
+  adsr: freshAdsr(),
   rev: null,
   mod: 0,
   lfoRate: 16,
@@ -88,6 +95,14 @@ export function overrideAdsr(a1: number, a2: number, o: number[]): [number, numb
   if (o[2] >= 0) a1 = (a1 & ~0xf) | (o[2] & 0xf);
   if (o[3] >= 0) a2 = (a2 & ~0x1fc0) | ((o[3] & 0x7f) << 6);
   if (o[4] >= 0) a2 = (a2 & ~0x1f) | (o[4] & 0x1f);
+  return overrideModes(a1, a2, o);
+}
+
+function overrideModes(a1: number, a2: number, o: number[]): [number, number] {
+  const [attack, sustain, release] = [ATTACK_MODE, SUSTAIN_MODE, RELEASE_MODE].map((f) => o[f - 1]);
+  if (attack >= 0) a1 = (a1 & ~0x8000) | ((attack & 4) << 13);
+  if (sustain >= 0) a2 = (a2 & ~0xc000) | ((sustain & 6) << 13);
+  if (release >= 0) a2 = (a2 & ~0x20) | ((release & 4) << 3);
   return [a1, a2];
 }
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -113,6 +128,7 @@ export class Sequencer {
   linear = false;
   mono = false;
   panLevel: number[] | undefined;
+  panSides: [number[], number[]] | undefined;
   gain = 1;
   /** Crystal Dynamics' mix (see Sequence.latched). */
   latched = false;
@@ -159,7 +175,7 @@ export class Sequencer {
         this.latch(e.ch);
         break;
       case ADSR:
-        if (e.a === RELEASE_CUT) this.cutRelease(e.ch);
+        if (e.a === RELEASE_CUT) this.cutRelease(e.ch, e.b);
         else if (e.a === 0) this.ch[e.ch].adsr.fill(-1);
         else this.ch[e.ch].adsr[e.a - 1] = e.b;
         break;
@@ -255,6 +271,8 @@ export class Sequencer {
     const l = this.ch[c].lfo;
     for (const x of l) restartLfo(x);
     l[LFO_VIB].value = l[LFO_TREM].value = 0;
+    // FFT's LFOs step in the tick of the key on too
+    for (const x of l) if (x.wave.fine === "tick") lfoSongTick(x);
   }
 
   /** The driver's voice restarts even when the new note's instrument is empty. */
@@ -263,10 +281,11 @@ export class Sequencer {
     for (const v of this.spu.voices) if (v.ch === c) v.kill();
   }
 
-  /** Release rates of 8 and slower (the envelope keeps them times 4) become 7. */
-  private cutRelease(c: number): void {
+  /** Sets the release rate, or without one makes rates of 8 and slower 7 (the envelope has them times 4). */
+  private cutRelease(c: number, rate: number): void {
     for (const v of this.spu.voices)
-      if (v.on && v.ch === c && v.env.releaseRate >= 8 << 2) v.env.releaseRate = 7 << 2;
+      if (v.on && v.ch === c && (rate || v.env.releaseRate >= 8 << 2))
+        v.env.releaseRate = (rate || 7) << 2;
   }
 
   releaseChannel(c: number): void {
@@ -364,14 +383,12 @@ export class Sequencer {
       : (v.vel / 127)
         * (t.vol / 127)
         * (p.mvol / 127)
-        * (mix.vol / 127)
+        * (clamp(mix.vol + volumeSwing(c.lfo[LFO_TREM]), 0, 128) / 127)
         * (mix.expr / 127)
         * v.bankGain;
     const g = (this.linear ? lin : lin * lin) * this.gain * tremolo(c.lfo[LFO_TREM]);
     const pan = clamp(c.pan + panSwing(c.lfo[LFO_PAN]) + (t.pan - 64) + (p.mpan - 64), 0, 127);
-    const [l, r] = this.latched
-      ? squarePan(mix.pan, t.pan)
-      : [pan <= 64 ? 1 : (127 - pan) / 63, pan >= 64 ? 1 : pan / 64];
+    const [l, r] = this.sides(mix.pan, t.pan, pan);
     const boost = this.panLevel?.[Math.round(pan)] ?? 1;
     v.volL = g * boost * l;
     v.volR = g * boost * r;
@@ -383,6 +400,14 @@ export class Sequencer {
     );
     v.reverb =
       this.reverbMode === "all" || (this.reverbMode === "tone" && (c.rev ?? (t.mode & 4) !== 0));
+  }
+
+  /** Left and right levels: for a `latched` song from the channel's and tone's pans, else their sum. */
+  private sides(chan: number, tone: number, pan: number): [left: number, right: number] {
+    if (this.latched) return squarePan(chan, tone);
+    const s = this.panSides;
+    if (s) return [s[0][Math.round(pan)], s[1][Math.round(pan)]];
+    return [pan <= 64 ? 1 : (127 - pan) / 63, pan >= 64 ? 1 : pan / 64];
   }
 
   /** Semitones above the tone's root, bends included: the pitch before LFOs and slides. */

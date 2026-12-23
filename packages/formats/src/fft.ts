@@ -18,17 +18,21 @@ export interface DriverBank {
   lfo?: Uint8Array[];
 }
 
-/** "dwds" entries store the envelope fields as bytes. */
+/** The driver's timer; its LFOs count song ticks instead. */
+const DRIVER_HZ = 240;
+
+/** "dwds" entries store the envelope fields as bytes, the three modes as libspu's numbers. */
 function dwdsRegs(d: Uint8Array, e: number): [number, number] {
+  const [attack, sustain, release] = d.subarray(e + 13, e + 16);
   return adsrRegs(
-    d[e + 13] > 1 ? 1 : 0,
+    attack >> 2,
     d[e + 8],
     d[e + 9],
     d[e + 12],
-    1,
-    1,
+    sustain >> 2,
+    sustain >> 1,
     d[e + 10],
-    1,
+    release >> 2,
     d[e + 11],
   );
 }
@@ -71,7 +75,7 @@ export function parseWds(d: Uint8Array, o: number): DriverBank | null {
     const tone = makeTone({
       vag: i + 1,
       center: 60 - semi,
-      shift: d[e + 6] >> 1,
+      shift: d[e + 6] / 2,
       adsr1: regs[0],
       adsr2: regs[1],
       prog: i,
@@ -91,6 +95,18 @@ export function parseWds(d: Uint8Array, o: number): DriverBank | null {
   };
 }
 
+/** The driver's pan curve for pans 0..127: both sides get 0.71 at centre and 1 when hard over. */
+const PAN_SIDES = ((): [number[], number[]] => {
+  const near = (a: number): number => (0x7f00 - ((a * 37 * 256) >> 14)) / 0x7f00;
+  const far = (a: number): number => ((a * 45 * 512) >> 14) / 0x7f00;
+  const side = (p: number): [number, number] => {
+    if (p < 64) return [near(p << 8), far(p << 8)];
+    return [far(0x8000 - (p << 8)), near(0x8000 - (p << 8))];
+  };
+  const all = Array.from({length: 128}, (_, p) => side(p));
+  return [all.map((s) => s[0]), all.map((s) => s[1])];
+})();
+
 export interface Smds {
   seq: Sequence;
   title: string;
@@ -109,6 +125,14 @@ export function parseSmds(d: Uint8Array, o: number): Smds | null {
   for (let i = 0; i < nt; i++) ptrs.push(u16(d, o + 0x22 + i * 2));
   if (ptrs.some((p) => p < 0x22 || p >= size)) return null;
   const title = ascii(d, o + tp, pp - tp).trim();
-  const seq = flatten(() => ptrs.map((p) => new FftTrack(d, o + p, o + size)), 48, 500000, size);
+  let tracks: FftTrack[] = [];
+  const make = (): FftTrack[] => (tracks = ptrs.map((p) => new FftTrack(d, o + p, o + size)));
+  const seq = flatten(make, 48, 500000, size);
+  const meter = tracks.find((t) => t.meter)?.meter;
+  if (meter) [seq.beats, seq.beatNote] = meter;
+  seq.mono = true;
+  seq.panSides = PAN_SIDES;
+  seq.driverHz = DRIVER_HZ;
+  seq.reverb = {type: d[o + 0x1a], depth: d[o + 0x1b] << 8};
   return {seq, title, wdsId: u16(d, o + 0x16)};
 }

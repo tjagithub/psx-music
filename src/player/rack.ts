@@ -44,6 +44,7 @@ const cents = (ratio: number): number => 1200 * Math.log2(ratio);
 
 /** An AKAO or Konami LFO's peak swing, in the units RackLfo.depth names. */
 function swing(kind: LfoKind, l: Lfo, peak: number): number {
+  if (kind === "trem" && l.wave.fine) return (100 * (peak >> 16)) / 0x7f00;
   if (l.wave.fine) return 100 * fineSemis({...l, value: peak});
   const hi = l.depth >> 8;
   if (kind === "trem") return (hi * peak * 100) / 4194304;
@@ -54,7 +55,7 @@ function swing(kind: LfoKind, l: Lfo, peak: number): number {
   return cents(1 + (2 * Math.floor((amp * peak) / 65536)) / 0x1000);
 }
 
-function channelLfo(kind: LfoKind, ch: number, l: Lfo): RackLfo {
+function channelLfo(kind: LfoKind, ch: number, l: Lfo, songTick: number): RackLfo {
   const s = shape(l.wave.pts, l.wave.loop);
   const at = l.pos - 1 - l.wave.loop;
   return {
@@ -62,7 +63,7 @@ function channelLfo(kind: LfoKind, ch: number, l: Lfo): RackLfo {
     ch,
     wave: s.wave,
     phase: (((at % s.len) + s.len) % s.len) / s.len,
-    period: s.len * Math.max(1, l.rate),
+    period: s.len * (l.wave.fine === "tick" ? songTick : Math.max(1, l.rate)),
     depth: swing(kind, l, s.peak),
     waiting: l.wait > 0,
   };
@@ -92,15 +93,15 @@ function voiceVibrato(v: Voice, w: Uint8Array): RackLfo {
   };
 }
 
-/** What every unit is doing now, for the channels that have a voice sounding. */
-export function rackState(seqr: Sequencer): RackSnapshot {
+/** What every unit does now on the sounding channels; songTick is a song tick in driver ticks. */
+export function rackState(seqr: Sequencer, songTick = 1): RackSnapshot {
   const voices = seqr.spu.voices.filter((v) => v.on && v.tone && v.ch >= 0 && v.ch < CHANNELS);
   const live = [...new Set(voices.map((v) => v.ch))].sort((a, b) => a - b);
   const lfos: RackLfo[] = [];
   for (const ch of live) {
     for (const [kind, i] of LFO_KINDS) {
       const l = seqr.ch[ch].lfo[i];
-      if (l.on) lfos.push(channelLfo(kind, ch, l));
+      if (l.on) lfos.push(channelLfo(kind, ch, l, songTick));
     }
     const v = voices.find((x) => x.ch === ch && x.lfoWave && x.lfoDepth);
     if (v?.lfoWave) lfos.push(voiceVibrato(v, v.lfoWave));

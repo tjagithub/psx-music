@@ -11,7 +11,7 @@ import {
   SLUR,
 } from "@psx/formats/seq";
 import {LFO_KINDS} from "./rack";
-import {CHANNELS, overrideAdsr} from "./sequencer";
+import {CHANNELS, freshAdsr, overrideAdsr} from "./sequencer";
 import {songBank} from "./song-bank";
 import type {Bank, RackPlan, UnitId} from "./types";
 
@@ -76,7 +76,7 @@ export function rackPlan(seq: Sequence, raw: Bank | null): RackPlan {
   const envs: Envs = new Map();
   const tracks: Track[] = Array.from({length: CHANNELS}, () => ({
     program: 0,
-    adsr: [-1, -1, -1, -1, -1],
+    adsr: freshAdsr(),
     mod: false,
     wavy: false,
   }));

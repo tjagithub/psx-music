@@ -15,6 +15,8 @@ export const NOP = 9;
 export const ADSR = 10;
 /** ADSR field that drops the sounding notes' slow releases to rate 7 (Konami's end of a step). */
 export const RELEASE_CUT = 6;
+/** ADSR fields with libspu's mode numbers (1 and 5 rise, 3 and 7 fall; 5 and 7 are exponential). */
+export const [ATTACK_MODE, SUSTAIN_MODE, RELEASE_MODE] = [7, 8, 9];
 /** Driver LFO (AKAO): a = LFO_VIB/TREM/PAN · 8 + LFO_* field, b = value; see player/driver-lfo. */
 export const LFO = 11;
 /**
@@ -39,6 +41,8 @@ export const LFO_RDM = 3;
  * depth slide (len · 0x10000 + depth).
  */
 export const [LFO_OFF, LFO_ON, LFO_RATE, LFO_DELAY, LFO_DEPTH, LFO_SLIDE] = [0, 1, 2, 3, 4, 5];
+/** Fade-in step of an FFT wave: it starts at step/256 of its height; 256 = none. */
+export const LFO_RAMP = 6;
 
 /**
  * Kind-specific: note/vel, controller/value, program, bend (-8192..8191), tempo (us/quarter), loop
@@ -71,6 +75,8 @@ export interface Sequence {
   mono?: boolean;
   /** Level of both sides for each CC 10 value, 1 at centre, when the driver's pan boosts the sides. */
   panLevel?: number[];
+  /** Left and right level for each CC 10 value, for a driver with its own pan curve. */
+  panSides?: [left: number[], right: number[]];
   /** Extra amplitude factor for the whole song (driver master volume, headroom). */
   gain?: number;
   /** Reverb the game code sets for this driver: libspu mode and depth register. */

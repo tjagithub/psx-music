@@ -75,6 +75,7 @@ export class Engine {
     this.seqr.linear = !!seq?.linear;
     this.seqr.mono = !!seq?.mono;
     this.seqr.panLevel = seq?.panLevel;
+    this.seqr.panSides = seq?.panSides;
     this.seqr.latched = !!seq?.latched;
     this.seqr.gain = seq?.gain ?? 1;
     this.lfoWait = lfoStep(seq);
@@ -273,7 +274,7 @@ export class Engine {
       voices,
       channels,
       scopes: this.spu.scopes(),
-      rack: rackState(this.seqr),
+      rack: rackState(this.seqr, this.spt() / lfoStep(this.seq)),
     };
     this.spu.peakL = this.spu.peakR = 0;
     return snap;

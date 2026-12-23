@@ -1,4 +1,14 @@
-import {LFO_DELAY, LFO_DEPTH, LFO_OFF, LFO_ON, LFO_RATE, LFO_SLIDE} from "@psx/formats/seq";
+import {FFT_WAVE} from "@psx/formats/fft-mod";
+import {
+  LFO_DELAY,
+  LFO_DEPTH,
+  LFO_OFF,
+  LFO_ON,
+  LFO_RAMP,
+  LFO_RATE,
+  LFO_SLIDE,
+} from "@psx/formats/seq";
+import {tickWave} from "./fft-lfo";
 import {KONAMI, RANDOM, rdmWave, vibWave} from "./konami-lfo";
 
 // Square AKAO driver LFOs (vibrato, tremolo, auto-pan), from our analysis of the FF7 and Parasite Eve drivers.
@@ -6,8 +16,8 @@ import {KONAMI, RANDOM, rdmWave, vibWave} from "./konami-lfo";
 
 interface Wave {
   pts: Int16Array | Int32Array;
-  /** Konami waves add semitones instead of scaling the pitch register. */
-  fine?: "vib" | "rdm";
+  /** Konami and FFT ("tick") waves add semitones instead of scaling the pitch register. */
+  fine?: "vib" | "rdm" | "tick";
   /** Index the wave loops back to: past the fade-in cycles. */
   loop: number;
 }
@@ -72,6 +82,9 @@ export interface Lfo {
   pos: number;
   /** Wave value of the current step. */
   value: number;
+  /** FFT fade-in: height of the next step in 1/256, and what each step adds. */
+  ramp: number;
+  rampStep: number;
 }
 
 export const freshLfo = (): Lfo => ({
@@ -86,17 +99,20 @@ export const freshLfo = (): Lfo => ({
   count: 1,
   pos: 0,
   value: 0,
+  ramp: 256,
+  rampStep: 256,
 });
 
-const KONAMI_WAVES = new Map<number, Wave>();
+const BUILT_WAVES = new Map<number, Wave>();
 
-/** A driver wave by number; Konami vibrato and random waves are built from their settings. */
+/** A driver wave by number; Konami and FFT waves are built from their settings. */
 function waveFor(b: number): Wave {
   if (b < KONAMI) return WAVES[b] ?? WAVES[1];
-  let w = KONAMI_WAVES.get(b);
+  let w = BUILT_WAVES.get(b);
   if (!w) {
-    w = b >= RANDOM ? rdmWave(b & 0xff, (b >> 8) & 0xffff) : vibWave(b & 0xff);
-    KONAMI_WAVES.set(b, w);
+    if (b >= FFT_WAVE) w = tickWave(b);
+    else w = b >= RANDOM ? rdmWave(b & 0xff, (b >> 8) & 0xffff) : vibWave(b & 0xff);
+    BUILT_WAVES.set(b, w);
   }
   return w;
 }
@@ -122,6 +138,9 @@ export function lfoEvent(l: Lfo, field: number, b: number): void {
     case LFO_DEPTH:
       l.depth = b;
       return;
+    case LFO_RAMP:
+      l.ramp = l.rampStep = b;
+      return;
     case LFO_SLIDE:
       l.slideLeft = b >>> 16;
       l.slideStep = Math.trunc(((b & 0xffff) - l.depth) / l.slideLeft);
@@ -134,13 +153,16 @@ export function restartLfo(l: Lfo): void {
   l.wait = l.delay;
   l.count = 1;
   l.pos = 0;
+  if (l.wave.fine !== "tick") return;
+  l.ramp = l.rampStep;
+  l.value = 0;
 }
 
 const peek = (l: Lfo): number => l.wave.pts[l.pos < l.wave.pts.length ? l.pos : l.wave.loop];
 
 /** One driver tick; true when the output changed. */
 export function lfoTick(l: Lfo): boolean {
-  if (!l.on || l.wait > 0 || --l.count > 0) return false;
+  if (!l.on || l.wave.fine === "tick" || l.wait > 0 || --l.count > 0) return false;
   l.count = l.rate;
   if (l.pos >= l.wave.pts.length) l.pos = l.wave.loop;
   const v = l.wave.pts[l.pos++];
@@ -149,8 +171,27 @@ export function lfoTick(l: Lfo): boolean {
   return true;
 }
 
+/** One song tick of an FFT LFO: its delay, then its wave, faded in; true when the output changed. */
+function tickStep(l: Lfo): boolean {
+  if (!l.on) return false;
+  if (l.wait > 0) {
+    l.wait--;
+    return false;
+  }
+  let v = l.wave.pts[l.pos++];
+  if (l.pos >= l.wave.pts.length) l.pos = l.wave.loop;
+  if (l.ramp < 256) {
+    v = (v >> 8) * l.ramp;
+    l.ramp += l.rampStep;
+  }
+  if (v === l.value) return false;
+  l.value = v;
+  return true;
+}
+
 /** One song tick: the delay counts down and the depth slides; true when the output changed. */
 export function lfoSongTick(l: Lfo): boolean {
+  if (l.wave.fine === "tick") return tickStep(l);
   if (l.wait > 0) l.wait--;
   if (!l.slideLeft) return false;
   l.slideLeft--;
@@ -171,7 +212,11 @@ export function vibrato(l: Lfo, pitch: number): number {
 
 /** Tremolo as a volume factor. */
 export const tremolo = (l: Lfo): number =>
-  l.on && l.value ? Math.max(0, 1 + ((l.depth >> 8) * l.value) / 4194304) : 1;
+  l.on && l.value && !l.wave.fine ? Math.max(0, 1 + ((l.depth >> 8) * l.value) / 4194304) : 1;
+
+/** What an FFT volume LFO adds to a CC 7 volume. */
+export const volumeSwing = (l: Lfo): number =>
+  l.on && l.wave.fine === "tick" ? (l.value >> 16) / 256 : 0;
 
 /** Auto-pan offset in pan steps (0..127 scale). */
 export const panSwing = (l: Lfo): number =>

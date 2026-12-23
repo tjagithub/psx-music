@@ -1,36 +1,40 @@
-// Final Fantasy Tactics "smds" sequences: one track's event interpreter.
-// Ported from VGMTrans (zlib license, (c) The VGMTrans Team), src/main/formats/FFT.
+// Final Fantasy Tactics "smds" tracks, ported from VGMTrans (zlib license, (c) The VGMTrans Team),
+// then checked against the driver in SCUS_942.21 (docs/square-fft.md).
+import * as S from "./seq";
 import {ADSR, CC, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "./seq";
+import {FftMod, MOD_ARGS} from "./fft-mod";
 import type {Track, TrackOut} from "./tracks";
 
 const DELTA = [0, 192, 144, 96, 72, 64, 48, 36, 32, 24, 18, 16, 12, 9, 8, 6, 4, 3, 2];
-// 0x9c and 0xc3 aren't in VGMTrans; their argument counts make every looping track of MUSIC_09/11/17/19/97 the same length.
+// Argument counts from the driver's handlers; the probes in scripts/re/fft need the played ones too.
 export const ARGS: Record<number, number> = {
+  ...MOD_ARGS,
   0x97: 2,
-  0x9c: 3,
   0xc3: 1,
+  0xc6: 1,
+  0xc7: 2,
+  0xc8: 1,
+  0x9c: 3,
   0xa2: 2,
   0xa9: 1,
   0xad: 1,
   0xb8: 3,
-  0xc6: 1,
-  0xc7: 2,
-  0xc8: 1,
-  0xd0: 1,
-  0xd1: 1,
-  0xd2: 1,
+  0xc1: 3,
+  0xd3: 2,
   0xd4: 2,
   0xd6: 1,
-  0xd7: 1,
-  0xd8: 3,
   0xd9: 3,
-  0xe3: 1,
-  0xe4: 3,
   0xe5: 3,
   0xe9: 1,
   0xeb: 1,
   0xec: 3,
   0xed: 3,
+  0xf0: 3,
+  0xf1: 3,
+  0xf2: 2,
+  0xf5: 1,
+  0xf6: 1,
+  0xf7: 1,
   0xf8: 3,
   0xf9: 2,
   0xfb: 1,
@@ -38,18 +42,36 @@ export const ARGS: Record<number, number> = {
   0xfd: 1,
   0xfe: 1,
 };
-// Sequence ADSR opcodes → sequencer ADSR fields (see ADSR_* in player/sequencer.ts).
-const ADSR_OPS: Record<number, number> = {0xc2: 1, 0xc9: 2, 0xca: 3, 0xc4: 4, 0xc5: 5};
+/** Envelope opcodes → the ADSR event fields their bytes set. */
+const ADSR_OPS: Record<number, number[]> = {
+  0xc2: [1],
+  0xc3: [2],
+  0xc4: [4],
+  0xc5: [5],
+  0xc6: [3],
+  0xc7: [2, 3],
+  0xc8: [S.ATTACK_MODE],
+  0xc9: [S.SUSTAIN_MODE],
+  0xca: [S.RELEASE_MODE],
+};
+/** The release rate a note gets when the next one follows without a rest. */
+const JOIN_RELEASE = 6;
 
 export class FftTrack implements Track {
   tick = 0;
   loopTick = -1;
   jumped = false;
   done = false;
-  private octave = 3;
+  /** The first time signature: beats, beat note. */
+  meter: [number, number] | null = null;
+  private octave = 5;
   private on = -1;
+  /** Length of the sounding note's last step, in ticks. */
+  private held = 0;
+  private started = false;
+  private readonly mod = new FftMod();
   private loopPt = -1;
-  private loopOct = 3;
+  private loopOct = 5;
   private vol = 127;
   private pan = 64;
   private layer = 0;
@@ -67,13 +89,20 @@ export class FftTrack implements Track {
     private readonly end: number,
   ) {}
 
-  private off(out: TrackOut): void {
-    if (this.on >= 0) out.emit(NOTE_OFF, this.on);
+  /** Keys the note off one tick before its end, as the driver does unless a tie follows. */
+  private off(out: TrackOut, joined = false): void {
+    const dt = this.held > 1 ? -1 : 0;
+    if (this.on >= 0 && joined) out.emit(ADSR, S.RELEASE_CUT, JOIN_RELEASE, dt);
+    if (this.on >= 0) out.emit(NOTE_OFF, this.on, 0, dt);
     this.on = -1;
   }
 
+  release(out: TrackOut): void {
+    this.off(out);
+  }
+
   private slide(out: TrackOut, ctrl: number, from: number, to: number, dur: number): void {
-    const steps = Math.min(dur, 32);
+    const steps = Math.min(dur, Math.max(1, Math.abs(to - from)));
     for (let k = 1; k <= steps; k++)
       out.emit(
         CC,
@@ -85,6 +114,9 @@ export class FftTrack implements Track {
 
   step(out: TrackOut): void {
     const d = this.d;
+    // reverb is off until 0xba
+    if (!this.started) out.emit(CC, 91, 0);
+    this.started = true;
     if (this.p >= this.end) {
       this.off(out);
       this.done = true;
@@ -101,7 +133,8 @@ export class FftTrack implements Track {
         this.tick += d[this.p++];
         break;
       case 0x81:
-        this.tick += d[this.p++];
+        this.held = d[this.p++];
+        this.tick += this.held;
         break;
       case 0x90:
         this.restart(out);
@@ -142,6 +175,11 @@ export class FftTrack implements Track {
         break;
       case 0xac:
         out.emit(PROGRAM, d[this.p++]);
+        out.emit(ADSR, 0, 0);
+        break;
+      case 0x97:
+        this.meter ??= [d[this.p], d[this.p + 1]];
+        this.p += 2;
         break;
       case 0xba:
       case 0xbb:
@@ -158,7 +196,10 @@ export class FftTrack implements Track {
         this.mix(op, out);
         break;
       default:
-        if (ADSR_OPS[op]) out.emit(ADSR, ADSR_OPS[op], d[this.p++]);
+        if (op in MOD_ARGS) {
+          this.mod.play(op, d.subarray(this.p, this.p + MOD_ARGS[op]), out);
+          this.p += MOD_ARGS[op];
+        } else if (ADSR_OPS[op]) for (const f of ADSR_OPS[op]) out.emit(ADSR, f, d[this.p++]);
         else {
           out.skip(op.toString(16));
           this.p += ARGS[op] ?? 0;
@@ -171,7 +212,8 @@ export class FftTrack implements Track {
     const data = d[this.p++];
     let dt = DELTA[data % 19];
     if (!dt) dt = d[this.p++];
-    this.off(out);
+    this.off(out, true);
+    this.held = dt;
     this.on = this.octave * 12 + Math.floor(data / 19);
     out.emit(NOTE_ON, this.on, op);
     this.tick += dt;

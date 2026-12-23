@@ -1,25 +1,44 @@
 {
   "family": "fft",
   "name": "Final Fantasy Tactics",
-  "doc": "docs/drivers.md",
+  "doc": "docs/square-fft.md",
   "effects": [
     {
       "id": "reverb",
       "name": "Reverb",
       "runs": "spu",
-      "status": "played"
+      "status": "played",
+      "evidence": "driver-code"
     },
     {
       "id": "env",
       "name": "Envelopes (ADSR)",
       "runs": "spu",
-      "status": "played"
+      "status": "played",
+      "evidence": "driver-code"
     },
     {
       "id": "vib",
       "name": "Vibrato",
       "runs": "driver",
-      "status": "played"
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "trem",
+      "name": "Tremolo",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "cue",
+      "name": "Opcode 9c",
+      "runs": "driver",
+      "status": "unknown",
+      "evidence": "driver-code",
+      "note": "Not worked out; perhaps triggers a sound effect.",
+      "events": ["9c"]
     }
   ]
 }
