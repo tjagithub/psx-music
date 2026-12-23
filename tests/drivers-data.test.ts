@@ -31,8 +31,9 @@ describe("driver manifests", () => {
   test("give a song the gaps it uses, and list what nothing accounts for", () => {
     const ids = (cc?: number): string[] => driverGaps("kdt", seq(cc)).map((e) => e.id);
     expect(ids()).toEqual([]);
-    expect(ids(20)).toEqual(["lfo"]);
-    expect(ids(3)).toEqual(["unhandled"]);
+    expect(ids(20)).toEqual([]);
+    expect(ids(16)).toEqual(["keypan"]);
+    expect(ids(99)).toEqual(["unhandled"]);
     expect(driverGaps("akao", {...seq(), skipped: {c4: 2}})[0].note).toContain("c4 ×2");
     expect(driverGaps("mpk", seq(99)).map((e) => e.id)).toEqual(["other"]);
   });

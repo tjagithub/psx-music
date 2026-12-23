@@ -4,6 +4,7 @@ import {RATE, Spu, VOICES} from "@psx/spu/spu";
 import {SeqCursor} from "@psx/formats/cursor";
 import {songBank} from "./song-bank";
 import {rackState} from "./rack";
+import {Kcet} from "./kcet";
 import {AUDITION, Sequencer} from "./sequencer";
 
 import {type Bank, CH_STRIDE, type Msg, type Options, type Snapshot, VOICE_STRIDE} from "./types";
@@ -77,6 +78,7 @@ export class Engine {
     this.seqr.panLevel = seq?.panLevel;
     this.seqr.panSides = seq?.panSides;
     this.seqr.latched = !!seq?.latched;
+    this.seqr.kcet = seq?.kcet ? new Kcet() : null;
     this.seqr.gain = seq?.gain ?? 1;
     this.lfoWait = lfoStep(seq);
     this.playing = false;
@@ -254,7 +256,7 @@ export class Engine {
       voices[o + 2] = v.note;
       voices[o + 3] = v.env.level / 32767;
       voices[o + 4] = v.volL;
-      voices[o + 5] = v.volR;
+      voices[o + 5] = Math.abs(v.volR);
       voices[o + 6] = v.vag;
     });
     const channels = new Float32Array(this.seqr.ch.length * CH_STRIDE);

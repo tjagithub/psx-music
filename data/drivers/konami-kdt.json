@@ -16,20 +16,77 @@
       "status": "played"
     },
     {
-      "id": "lfo",
-      "name": "LFOs",
       "runs": "driver",
-      "status": "missing",
-      "evidence": "guess",
-      "note": "Probably two per channel.",
-      "events": ["cc:20", "cc:21", "cc:22", "cc:23", "cc:25", "cc:26", "cc:27", "cc:28"]
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "vib",
+      "name": "Vibrato",
+      "events": ["cc:3", "cc:20", "cc:21", "cc:22", "cc:23"]
     },
     {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "trem",
+      "name": "Tremolo",
+      "events": ["cc:25", "cc:26", "cc:27", "cc:28"]
+    },
+    {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "rdm",
+      "name": "Random pitch",
+      "events": ["cc:13", "cc:14"]
+    },
+    {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "slide",
+      "name": "Portamento",
+      "events": ["cc:4", "cc:5"]
+    },
+    {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "legato",
+      "name": "Mono mode",
+      "events": ["cc:126"]
+    },
+    {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
+      "id": "volume",
+      "name": "Song volume, squared volume, inverted right side",
+      "events": ["cc:12", "cc:15", "cc:30"]
+    },
+    {
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code",
       "id": "toneedit",
       "name": "Tone edits",
+      "events": ["cc:119"]
+    },
+    {
       "runs": "driver",
       "status": "missing",
-      "note": "Vandal Hearts 2's tone-edit NRPNs are ignored.",
+      "evidence": "driver-code",
+      "id": "keypan",
+      "name": "Pan by key",
+      "note": "CC16 is ignored.",
+      "events": ["cc:16"]
+    },
+    {
+      "runs": "driver",
+      "status": "missing",
+      "evidence": "driver-code",
+      "id": "revset",
+      "name": "Reverb delay and feedback",
+      "note": "The song's own echo delay and feedback are ignored.",
       "events": ["nrpn"]
     }
   ]

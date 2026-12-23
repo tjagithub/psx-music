@@ -18,6 +18,7 @@ import {
   type SeqEvent,
   SLUR,
   SUSTAIN_MODE,
+  TONE_EDIT,
 } from "@psx/formats/seq";
 import {LINEAR} from "@psx/formats/mgs-track";
 import type {Program, Tone} from "@psx/formats/vab";
@@ -35,6 +36,7 @@ import {
   vibrato,
   volumeSwing,
 } from "./driver-lfo";
+import {Kcet} from "./kcet";
 import {fineSemis} from "./konami-lfo";
 import type {Bank, ReverbMode} from "./types";
 
@@ -132,6 +134,8 @@ export class Sequencer {
   gain = 1;
   /** Crystal Dynamics' mix (see Sequence.latched). */
   latched = false;
+  /** Konami's KCET driver state, for its songs. */
+  kcet: Kcet | null = null;
   reverbMode: ReverbMode = "tone";
   private clock = 0;
 
@@ -139,6 +143,7 @@ export class Sequencer {
 
   reset(): void {
     for (let i = 0; i < this.ch.length; i++) this.ch[i] = freshChannel();
+    if (this.kcet) this.kcet = new Kcet();
     for (const v of this.spu.voices) v.kill();
   }
 
@@ -171,6 +176,9 @@ export class Sequencer {
         this.ch[e.ch].bend = e.a;
         this.refresh(e.ch);
         break;
+      case TONE_EDIT:
+        this.editTone(e.ch, e.a, e.b);
+        break;
       case REFRESH:
         this.latch(e.ch);
         break;
@@ -188,16 +196,49 @@ export class Sequencer {
     this.cutMono(c);
     const prog = bank.programs[this.ch[c].program];
     if (!prog) return;
+    if (this.kcet && c < CHANNELS) return this.kcetNote(this.kcet, c, prog, bank, note, vel);
     this.restartLfos(c);
     for (const t of prog.tones)
       if (!(note < t.min || note > t.max)) this.keyTone(c, t, prog, bank, note, vel);
   }
 
+  private editTone(c: number, a: number, val: number): void {
+    if (a === 23) this.kcet?.slideFrom(c, val);
+    else this.kcet?.tones.edit(this.bank?.programs[this.ch[c].program], a, val);
+  }
+
+  /** KCET's note on: a mono channel stays on its voice, without a new key on if that is held. */
+  private kcetNote(k: Kcet, c: number, prog: Program, bank: Bank, note: number, vel: number): void {
+    for (const t of k.tones.tones(prog)) {
+      if (note < t.min || note > t.max) continue;
+      if (k.chans[c].centre) this.ch[c].bend = 0;
+      const own = this.spu.voices[k.monoVoice(c)];
+      if (own && k.held(own.index)) {
+        Object.assign(own, {note, vel, tone: t, prog});
+        own.env.setAdsr(t.adsr1, t.adsr2);
+        this.ch[c].slurs++;
+        k.noteOn(own.index, c, note);
+        this.apply(own);
+        continue;
+      }
+      own?.kill();
+      this.keyTone(c, t, prog, bank, note, vel, own);
+    }
+  }
+
   /** Starts a voice on one tone of the channel's program, if the bank has its sample. */
-  private keyTone(c: number, t: Tone, prog: Program, bank: Bank, note: number, vel: number): void {
+  private keyTone(
+    c: number,
+    t: Tone,
+    prog: Program,
+    bank: Bank,
+    note: number,
+    vel: number,
+    own?: Voice,
+  ): void {
     const start = bank.vagOffsets[t.vag];
     if (start === undefined || !bank.vagSizes[t.vag]) return;
-    const v = this.alloc();
+    const v = own ?? this.alloc();
     const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
     v.keyOn(bank.vb, start, a1, a2);
     if (t.loop !== undefined) v.repeat = t.loop;
@@ -216,11 +257,13 @@ export class Sequencer {
     v.startedAt = ++this.clock;
     v.glide = v.glideAcc = v.glideLeft = 0;
     v.latch = {...this.ch[c]};
+    this.kcet?.noteOn(v.index, c, note);
     this.apply(v);
   }
 
   noteOff(c: number, note: number): void {
     const {sustain, slur} = this.ch[c];
+    if (!sustain) this.kcet?.noteOff(c, note);
     for (const v of this.spu.voices) {
       if (!v.on || !v.keyed || v.ch !== c || v.note !== note) continue;
       if (slur) v.slurred = true;
@@ -281,7 +324,10 @@ export class Sequencer {
     for (const v of this.spu.voices) if (v.ch === c) v.kill();
   }
 
-  /** Sets the release rate, or without one makes rates of 8 and slower 7 (the envelope has them times 4). */
+  /**
+   * Sets the release rate, or without one makes rates of 8 and slower 7 (the envelope has them
+   * times 4).
+   */
   private cutRelease(c: number, rate: number): void {
     for (const v of this.spu.voices)
       if (v.on && v.ch === c && (rate || v.env.releaseRate >= 8 << 2))
@@ -298,6 +344,7 @@ export class Sequencer {
 
   control(c: number, n: number, val: number): void {
     const s = this.ch[c];
+    if (this.kcet?.control(c, n, val)) this.refresh(c);
     switch (n) {
       case 1:
         this.setModDepth(c, val);
@@ -390,11 +437,19 @@ export class Sequencer {
     const pan = clamp(c.pan + panSwing(c.lfo[LFO_PAN]) + (t.pan - 64) + (p.mpan - 64), 0, 127);
     const [l, r] = this.sides(mix.pan, t.pan, pan);
     const boost = this.panLevel?.[Math.round(pan)] ?? 1;
-    v.volL = g * boost * l;
-    v.volR = g * boost * r;
+    if (this.kcet && !muted) {
+      const [a, b] = this.kcet.volume(v.index, v.ch, lin * l, lin * r);
+      v.volL = a * this.gain;
+      v.volR = b * this.gain;
+    } else {
+      v.volL = g * boost * l;
+      v.volR = g * boost * r;
+    }
     v.pitch = clamp(
-      vibrato(c.lfo[LFO_VIB], register(this.semis(v, t) + fineSemis(c.lfo[LFO_VIB]) + fineSemis(c.lfo[LFO_RDM]))) +
-        Math.floor(v.glideAcc / 65536),
+      vibrato(
+        c.lfo[LFO_VIB],
+        register(this.semis(v, t) + fineSemis(c.lfo[LFO_VIB]) + fineSemis(c.lfo[LFO_RDM])),
+      ) + Math.floor(v.glideAcc / 65536),
       0,
       0x3fff,
     );
@@ -414,7 +469,8 @@ export class Sequencer {
   private semis(v: Voice, t: NonNullable<Voice["tone"]>): number {
     const c = this.ch[v.ch];
     const bend = c.bend >= 0 ? (c.bend / 8192) * t.pbmax : (c.bend / 8192) * t.pbmin;
-    return v.note - t.center + t.shift / 128 + bend + v.lfoSemis;
+    const own = this.kcet?.semis(v.index, v.ch) ?? 0;
+    return v.note - t.center + t.shift / 128 + bend + v.lfoSemis + own;
   }
 
   private startLfo(v: Voice, wave: Uint8Array, c: Channel): void {
@@ -430,6 +486,10 @@ export class Sequencer {
    * step; the wave swings ±depth/2 around 0x80.
    */
   lfoTick(): void {
+    if (this.kcet) {
+      this.kcet.tick();
+      this.refresh();
+    }
     for (let c = 0; c < CHANNELS; c++) {
       if (this.ch[c].lfo.map(lfoTick).some(Boolean)) this.refresh(c);
     }

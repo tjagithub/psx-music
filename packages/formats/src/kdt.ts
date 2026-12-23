@@ -1,13 +1,22 @@
 // Konami (KCET) "SDSQ" sound blocks with KDT1 sequences, as in Vandal Hearts 2. Event rules follow
 // VGMTrans KonamiPS1Seq (zlib) and the game's driver (SLES_024.69, track reader at 0x800ebe60).
 import {u16, u32} from "@psx/disc/bytes";
-import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO} from "./seq";
+import {BAR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO, TONE_EDIT} from "./seq";
 import {flatten, type Track, type TrackOut} from "./tracks";
 
-/** The game sets libspu reverb mode 5 (hall) at sound init; songs only set the depth. */
+/** Vandal Hearts 2 sets libspu reverb mode 5 (hall) at sound init; a song can pick its own. */
 const REVERB_MODE = 5;
 /** Driver updates per second: root counter 2 at sysclock/8 with target 0x1ca0 (0x800e182c). */
 const UPDATE_HZ = 33868800 / 8 / 0x1ca0;
+/** The LFOs and slides run on every 11th update (0x800e1728). */
+const LFO_HZ = UPDATE_HZ / 11;
+/** Controllers without a handler in the driver (0x8009ae84). */
+const IGNORED_CC = new Set([65, 110]);
+/** The driver's pan (0x800e8058): one side stays full, the other falls to 1/64 or 0. */
+const PAN_SIDES: [number[], number[]] = [
+  Array.from({length: 128}, (_, p) => (p <= 64 ? 1 : (128 - p) / 64)),
+  Array.from({length: 128}, (_, p) => (p < 64 ? p / 64 : 1)),
+];
 /** Each update adds the tempo step (2x+2; 104 at load) to an 8-bit counter; a carry is one tick. */
 const DEFAULT_STEP = 104;
 
@@ -24,9 +33,11 @@ function driverPpq(ppq: number): number {
 const stepTempo = (ppq: number, step: number): number =>
   Math.round((driverPpq(ppq) * 256 * 1e6) / (UPDATE_HZ * step));
 
-/** NRPN 99=16/98=16 sets the reverb depth; other 99=0/16 NRPNs edit tone ADSR (not handled). */
+/** NRPN 99=16/98=16 sets the reverb depth; the ones below 98=14 edit tones. */
 interface SongInfo {
   depth: number;
+  /** Libspu reverb mode a song asks for (98=15), as Silent Hill's do. */
+  mode?: number;
 }
 
 /**
@@ -168,8 +179,15 @@ export class KdtTrack implements Track {
     else if (n === 99) this.msb = v;
     else if (n === 98) this.lsb = v;
     else if (n === 6) this.dataEntry(out, v);
+    else if (n === 118) this.bar(out, v);
+    else if (IGNORED_CC.has(n)) return;
     else if (n !== 91) out.emit(CC, n, v);
     else if (v) out.emit(CC, 91, v === 1 ? 0 : 127);
+  }
+
+  /** CC118: sixteenths per bar, and a bar starts; from 0x40 on it marks a place for the game. */
+  private bar(out: TrackOut, v: number): void {
+    if (v && v < 0x40) out.emit(BAR, (v * this.ppq) / 4);
   }
 
   private loopMark(v: number): void {
@@ -181,7 +199,12 @@ export class KdtTrack implements Track {
   private dataEntry(out: TrackOut, v: number): void {
     if (this.msb === 20) this.marks.count = v;
     else if (this.msb === 16 && this.lsb === 16) this.info.depth = v;
-    else if (this.msb === 0 || this.msb === 16) out.skip("nrpn");
+    else if (this.msb < 0 || this.msb > 16 || this.lsb < 1) return;
+    else if (this.lsb < 14) out.emit(TONE_EDIT, this.msb * 32 + this.lsb, v);
+    else if (this.lsb === 23) out.emit(TONE_EDIT, 23, v);
+    // libspu has modes 0-9 and the driver ignores 0; Vandal Hearts 2 sends 80, which does nothing
+    else if (this.lsb === 15 && v && v < 10) this.info.mode = v;
+    else if (this.lsb > 16) out.skip("nrpn");
   }
 }
 
@@ -228,7 +251,13 @@ export function parseKdt(d: Uint8Array, o: number, end = d.length): Sequence | n
     p - o,
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  return {...seq, gain: 0.3, reverb: {type: REVERB_MODE, depth: info.depth << 8}};
+  const driver = {kcet: true, driverHz: LFO_HZ, panSides: PAN_SIDES};
+  return {
+    ...seq,
+    ...driver,
+    gain: 0.3,
+    reverb: {type: info.mode ?? REVERB_MODE, depth: info.depth << 8},
+  };
 }
 
 /**

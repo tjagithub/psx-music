@@ -1,4 +1,5 @@
-import {NOTE_ON, type Sequence, TEMPO} from "./seq";
+import {BarMap, type Section} from "./bars";
+import {BAR, LOOP_END, LOOP_START, NOTE_ON, type Sequence, TEMPO} from "./seq";
 
 /** Bars for the ruler, in ticks: beat length, beats per bar, and the tick of a downbeat. */
 export interface Meter {
@@ -9,6 +10,8 @@ export interface Meter {
   note: number;
   /** True when guessed from the notes; false when the file gives a time signature. */
   guessed: boolean;
+  /** The song's own bars, when it names their lengths; beat to offset then give the commonest. */
+  sections?: Section[];
 }
 
 /** The beat length the guess aims for: 60-200 BPM. */
@@ -27,6 +30,58 @@ function headerMeter(seq: Sequence): Meter | null {
     note,
     guessed: false,
   };
+}
+
+/** How late a song's notes are against its bar events: up to half a sixteenth. */
+export function barLead(seq: Sequence): number {
+  const {on} = onsets(seq);
+  const lead = on.length ? leadIn(on, seq.resolution) : 0;
+  return lead <= seq.resolution / 8 ? lead : 0;
+}
+
+/** True for a song whose only bar event is the driver's default 4/4: it may be in any meter. */
+function defaultBars(seq: Sequence): boolean {
+  const bars = seq.events.filter((e) => e.kind === BAR);
+  return bars.length === 1 && bars[0].a === seq.resolution * 4;
+}
+
+/** Whether the song's loop is a whole number of bars of this length, to within a 32nd. */
+function loopFits(seq: Sequence, bar: number): boolean {
+  let tick = 0;
+  let start = -1;
+  for (const e of seq.events) {
+    tick += e.delta;
+    if (e.kind === LOOP_START) start = tick;
+    if (e.kind === LOOP_END) break;
+  }
+  const len = tick - start;
+  return start >= 0 && Math.abs(len - Math.round(len / bar) * bar) <= seq.resolution / 8;
+}
+
+/** True when a guessed bar doesn't fit the loop and the driver's default 4/4 does. */
+const needsFour = (seq: Sequence, bar: number): boolean =>
+  defaultBars(seq) && !loopFits(seq, bar) && loopFits(seq, seq.resolution * 4);
+
+/** The meter of a song that names its bar lengths. */
+function ownMeter(seq: Sequence): Meter | null {
+  if (!seq.events.some((e) => e.kind === BAR) || defaultBars(seq)) return null;
+  const map = new BarMap(seq.resolution, barLead(seq));
+  let tick = 0;
+  for (const e of seq.events) {
+    tick += e.delta;
+    if (e.kind === BAR) map.set(tick, e.a);
+  }
+  const sections = map.sections();
+  const spans = new Map<number, number>();
+  sections.forEach((s, i) => {
+    const span = (sections[i + 1]?.tick ?? tick) - s.tick;
+    spans.set(s.len, (spans.get(s.len) ?? 0) + span);
+  });
+  const len = [...spans].sort((a, b) => b[1] - a[1])[0][0];
+  const note = [4, 8, 16].find((n) => (len * n) % (seq.resolution * 4) === 0) ?? 16;
+  const beat = (seq.resolution * 4) / note;
+  const offset = (sections.find((s) => s.len === len)?.tick ?? 0) % len;
+  return {beat, perBar: len / beat, offset, note, guessed: false, sections};
 }
 
 interface Onset {
@@ -95,11 +150,11 @@ function cycleBar(n: number): number | null {
   return n === 10 || n === 14 ? n / 2 : null;
 }
 
-// Sony SEQ headers give the signature; driver formats don't, so it guesses 3 or 4 beats from which
+// Sony SEQ headers and KDT1 songs give the signature; other formats don't, so it guesses 3 or 4 beats from which
 // downbeats carry the most note weight (bass notes count most).
 export function meterOf(seq: Sequence): Meter {
-  const header = headerMeter(seq);
-  if (header) return header;
+  const known = headerMeter(seq) ?? ownMeter(seq);
+  if (known) return known;
   const res = seq.resolution;
   const {on, low, tempo} = onsets(seq);
   const secPerRes = tempo / 1e6;
@@ -112,8 +167,10 @@ export function meterOf(seq: Sequence): Meter {
   const score = (m: number) =>
     Math.max(accents(notes, shift, res / 2, m * 2).r, accents(notes, shift, res, m).r);
   const cycle = bassCycle(low, beat);
-  const perBar = cycleBar(cycle?.beats ?? 0) ?? (score(3) > score(4) ? 3 : 4);
-  const offset = cycle && perBar ? cycle.down : shift + accents(on, shift, beat, perBar).ph * beat;
+  const heard = cycleBar(cycle?.beats ?? 0) ?? (score(3) > score(4) ? 3 : 4);
+  const wrong = needsFour(seq, heard * beat);
+  const perBar = wrong ? 4 : heard;
+  const offset = cycle && !wrong ? cycle.down : shift + accents(on, shift, beat, perBar).ph * beat;
   return {beat, perBar, offset, note: perBar % 3 && perBar % 4 ? 8 : 4, guessed: true};
 }
 

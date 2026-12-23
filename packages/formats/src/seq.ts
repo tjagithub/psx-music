@@ -31,6 +31,10 @@ export const SLUR = 12;
 export const GLIDE = 13;
 /** The channel's volume and pan reach its sounding notes (`latched` songs: only then). */
 export const REFRESH = 14;
+/** Edits a tone of the channel's program (KCET): a = tone (16 = all) * 32 + field, b = value. */
+export const TONE_EDIT = 15;
+/** A bar starts, and bars are a ticks long from here. */
+export const BAR = 16;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;
@@ -85,6 +89,8 @@ export interface Sequence {
   instruments?: Record<number, SongRegion[]>;
   /** Crystal Dynamics' mix: pan falls with the square, CC 7/10/11 reach sounding notes on REFRESH. */
   latched?: boolean;
+  /** Konami's KCET driver: player/kcet.ts runs its LFOs, slides, mono mode and tone edits. */
+  kcet?: boolean;
   /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
   driverHz?: number;
 }

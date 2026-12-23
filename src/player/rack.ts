@@ -2,6 +2,7 @@ import {LFO_PAN, LFO_RDM, LFO_TREM, LFO_VIB} from "@psx/formats/seq";
 import type {Voice} from "@psx/spu/voice";
 import type {Lfo} from "./driver-lfo";
 import {fineSemis} from "./konami-lfo";
+import {triangle} from "./kcet";
 import {CHANNELS, type Sequencer} from "./sequencer";
 import type {LfoKind, RackEnv, RackLfo, RackSnapshot} from "./types";
 
@@ -93,6 +94,20 @@ function voiceVibrato(v: Voice, w: Uint8Array): RackLfo {
   };
 }
 
+const TRIANGLE = Float32Array.from({length: POINTS}, (_, k) => triangle((k * 256) / POINTS) / 128);
+/** A KCET voice's vibrato and tremolo, at their full depth. */
+function kcetLfos(seqr: Sequencer, v: Voice): RackLfo[] {
+  const w = seqr.kcet?.waves(v.index);
+  if (!w) return [];
+  const one = (kind: "vib" | "trem", depth: number): RackLfo[] => {
+    const {phase, rate, wait, delay} = w[kind];
+    if (!w[kind].depth) return [];
+    const at = {phase: phase / 256, period: 256 / Math.max(1, rate), waiting: wait < delay};
+    return [{kind, ch: v.ch, wave: TRIANGLE, depth, ...at}];
+  };
+  return [...one("vib", (100 * w.vib.depth) / 1024), ...one("trem", (50 * w.trem.depth) / 0x3fff)];
+}
+
 /** What every unit does now on the sounding channels; songTick is a song tick in driver ticks. */
 export function rackState(seqr: Sequencer, songTick = 1): RackSnapshot {
   const voices = seqr.spu.voices.filter((v) => v.on && v.tone && v.ch >= 0 && v.ch < CHANNELS);
@@ -105,6 +120,8 @@ export function rackState(seqr: Sequencer, songTick = 1): RackSnapshot {
     }
     const v = voices.find((x) => x.ch === ch && x.lfoWave && x.lfoDepth);
     if (v?.lfoWave) lfos.push(voiceVibrato(v, v.lfoWave));
+    const last = voices.filter((x) => x.ch === ch).sort((a, b) => b.startedAt - a.startedAt)[0];
+    if (seqr.kcet) lfos.push(...kcetLfos(seqr, last));
   }
   const envs = new Map<string, RackEnv>();
   for (const v of voices) {
@@ -124,7 +141,9 @@ export function rackState(seqr: Sequencer, songTick = 1): RackSnapshot {
     },
     lfos,
     envs: [...envs.values()],
-    slides: live.filter((ch) => voices.some((v) => v.ch === ch && v.glideLeft > 0)),
+    slides: live.filter(
+      (ch) => seqr.kcet?.sliding(ch) || voices.some((v) => v.ch === ch && v.glideLeft > 0),
+    ),
     slurs: seqr.ch.slice(0, CHANNELS).map((c) => c.slurs),
   };
 }

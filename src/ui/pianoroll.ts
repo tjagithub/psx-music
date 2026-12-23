@@ -1,3 +1,4 @@
+import {barsIn} from "@psx/formats/bars";
 import type {Meter} from "@psx/formats/meter";
 import type {Timeline} from "@psx/formats/timeline";
 import {chColor, fit, h, isBlack, noteName} from "./dom";
@@ -116,11 +117,12 @@ export class PianoRoll {
     const a = this.auto;
     if (!a) return;
     if (v === "auto") this.meter = a;
-    else if (v === "off") this.meter = {...a, perBar: 0};
+    else if (v === "off") this.meter = {...a, perBar: 0, sections: undefined};
     else {
       const [, len, n] = METERS[Number(v)];
       this.meter = {
         ...(this.meter ?? a),
+        sections: undefined,
         beat: Math.round(quarter(a) * len),
         perBar: n,
         note: len === 1 ? 4 : 8,
@@ -144,7 +146,12 @@ export class PianoRoll {
     if (!near) return;
     const k = Math.round((this.tickAt(near.t) - m.offset) / m.beat);
     const bar = m.beat * m.perBar;
-    this.meter = {...m, offset: (((m.offset + k * m.beat) % bar) + bar) % bar, guessed: false};
+    this.meter = {
+      ...m,
+      sections: undefined,
+      offset: (((m.offset + k * m.beat) % bar) + bar) % bar,
+      guessed: false,
+    };
     this.save();
     this.rebuild();
   }
@@ -165,6 +172,7 @@ export class PianoRoll {
     this.fillMeterSel(m);
     this.meterSel.hidden = !tl;
     if (!tl || !m || !m.perBar || m.beat <= 0) return;
+    if (m.sections) return this.ownBars(tl, m);
     const map = tl.tempoMap;
     let i = 0;
     for (let k = -Math.floor(m.offset / m.beat); this.grid.length < 50_000; k++) {
@@ -181,6 +189,26 @@ export class PianoRoll {
     }
   }
 
+  /** The grid of a song that names its bar lengths: each section's bars, cut where the next starts. */
+  private ownBars(tl: Timeline, m: Meter): void {
+    const res = quarter(m);
+    const map = tl.tempoMap;
+    let i = 0;
+    m.sections?.forEach((s, n, all) => {
+      const end = all[n + 1]?.tick ?? tl.ticks;
+      const step = s.len % res ? res / 2 : res;
+      const bars = barsIn(s.tick, s.len, end, res);
+      for (let k = 0; k < bars; k++)
+        for (let b = 0; b * step < s.len && this.grid.length < 50_000; b++) {
+          const tick = s.tick + k * s.len + b * step;
+          if (tick >= end - res / 8) break;
+          while (i + 1 < map.length && map[i + 1].tick <= tick) i++;
+          const t = map[i].t + (tick - map[i].tick) * map[i].spt;
+          this.grid.push({t, bar: s.bar + k, beat: b});
+        }
+    });
+  }
+
   /** The METERS entry a picked grid matches, or -1. */
   private pickedMeter(m: Meter | null): number {
     if (!m || m === this.auto) return -1;
@@ -192,7 +220,8 @@ export class PianoRoll {
 
   private fillMeterSel(m: Meter | null): void {
     const cur = this.pickedMeter(m);
-    const autoName = this.auto ? this.auto.perBar + "/" + this.auto.note : "";
+    const mixed = new Set(this.auto?.sections?.map((s) => s.len)).size > 1 ? ", changes" : "";
+    const autoName = this.auto ? this.auto.perBar + "/" + this.auto.note + mixed : "";
     this.meterSel.replaceChildren(
       h(
         "option",

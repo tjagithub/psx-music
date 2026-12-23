@@ -1,4 +1,5 @@
 // A song's notes as text: one section per channel, placed on a bar:beat:tick grid.
+import type {Section} from "@psx/formats/bars";
 import type {Meter} from "@psx/formats/meter";
 import {
   END,
@@ -18,19 +19,29 @@ export interface Grid {
   first: number;
   bars: number[];
   beat: number;
+  /** The song's own bars, used instead of first and bars. */
+  sections?: Section[];
 }
 
 /** A one-meter grid, moved back by whole bars so the song does not start at a negative bar. */
-export function gridOf(title: string, {beat, perBar, offset}: Meter): Grid {
+export function gridOf(title: string, {beat, perBar, offset, sections}: Meter): Grid {
   const bar = perBar * beat;
-  return {title, first: offset % bar, bars: [bar], beat};
+  return {title, first: offset % bar, bars: [bar], beat, sections};
 }
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const noteName = (n: number) => NAMES[n % 12] + (Math.floor(n / 12) - 1);
 const bpm = (usPerQuarter: number) => (60e6 / usPerQuarter).toFixed(1);
 
-function position(t: number, {first, bars, beat}: Grid): string {
+const place = (bar: number, r: number, beat: number): string =>
+  [bar, Math.floor(r / beat) + 1, String(r % beat).padStart(3, "0")].join(":");
+
+function position(t: number, {first, bars, beat, sections}: Grid): string {
+  if (sections?.length) {
+    const s = sections.filter((x) => x.tick <= t).at(-1) ?? sections[0];
+    const k = Math.floor((t - s.tick) / s.len);
+    return place(s.bar + k, t - s.tick - k * s.len, beat);
+  }
   let bar = 1;
   let start = first;
   if (t < first) {
@@ -42,8 +53,7 @@ function position(t: number, {first, bars, beat}: Grid): string {
     start += len;
     bar++;
   }
-  const r = t - start;
-  return [bar, Math.floor(r / beat) + 1, String(r % beat).padStart(3, "0")].join(":");
+  return place(bar, t - start, beat);
 }
 
 interface Note {

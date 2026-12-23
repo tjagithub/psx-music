@@ -49,11 +49,40 @@ The track reader is at 0x800ebe60. Controllers go through 0x800eb8bc to the tabl
 - The driver rescales deltas to 120 ticks per quarter (0x800ec118): a timebase of 480 divides them by 4.
 - So the tempo is 1.128 × step BPM. Song 7 (step 164) plays at 185 BPM, and its loop is 98.6 s.
 - NRPN 99=16 with 98=16 sets the reverb depth (register = value << 8). The game sets reverb mode 5 (hall) at sound init (0x800e7678).
-- NRPN 99=16 with 98 < 14, and 99=0, edit tone parameters (ADSR, volume, pan) of the channel's program. The sound effects use these. The player ignores them.
+- NRPN 98=15 picks a libspu reverb mode. Silent Hill's songs all pick 1 (room). Vandal Hearts 2 only sends 80, which libspu doesn't have.
+- NRPN 99=0..15 edits that tone of the channel's program, and 99=16 all of them (0x800e9f78). The field is 98: 1 mode, 2 lowest key, 3 highest key, 4 and 5 attack (linear, exponential), 6 decay, 7 sustain level, 8 and 9 sustain rate, 10 and 11 release, 12 sustain direction, 13 puts the envelope back. An edit lasts until CC119 puts every envelope of the bank back.
 - CC91 is the reverb send: 0 = the tone's reverb flag, 1 = off, 2 = on (0x800e9bb4).
-- CC20-23 and CC25-28 probably set two LFOs per channel (depth, rate, delay, fade-in). The player does not play them yet.
+- CC118 is the bar length in sixteenths, and a bar starts there (0x800eabd0). 456 of the 479 stretches between two of them are a whole number of such bars. Values of 0x40 and up are a marker the game can poll. Neither makes a sound.
+- A song starts at 16, so a lone CC118 of 16 says nothing: Silent Hill has it in all 40 songs, and song 5's loop is 46 bars of 3/4. The player then guesses, and takes 4/4 only when the loop needs it.
+- The driver subtracts 0x21 from values of 0x21 to 0x3f. Song 61 has 44, and its notes repeat every 44 sixteenths, so the player takes the value as written.
+- CC20-23 set the vibrato and CC25-28 the tremolo: delay (× 2), rate, depth, fade-in. See "LFOs".
+- CC13 and CC14 set the speed and depth of a random pitch LFO.
+- CC5 is the portamento time: a note slides from the channel's last key in time / 4 updates (0x800e87ac). NRPN 98=23 sets that key.
+- CC126 is mono mode (0 = off): a channel stays on its voice, and a note over a held one gets no new key on.
+- CC4 of 64 and up puts the bend back to the centre at each note. CC30 is the song volume.
+- CC15 inverts the right side of a voice (0x800e8260), which sounds wide. The tremolo writes the sides without it.
+- CC1 and CC2 are depth and rate of a triangle all the channel's notes share; CC3 of 64 and up swaps them. Silent Hill's songs send CC1 alone, which does nothing.
+- CC12 of 64 and up squares the volume. Without it the volume is linear.
+
+## LFOs
+
+The LFOs update on every 11th sequencer update (0x800e1728), so 52.5 times per second whatever the tempo. A note copies its channel's settings at key on, and both waves start at 0. Each LFO update waits out the delay, then adds the rate to an 8-bit phase. The wave is a triangle: 128 at phase 64, -128 at phase 192.
+
+- Vibrato (0x800e7e74): triangle × depth × 16 / 1024, in 1/128 semitone. Depth 12 peaks at 0.19 semitone.
+- Tremolo (0x800e7c04): triangle × depth × 128 / 256, added to both sides of the voice volume (0..0x3fff).
+- Fade-in: the depth grows in equal steps over that many updates.
+- Random pitch (0x800e7fb4): the next signed byte of the table at 0x80088268, × CC14 / 4.
+
+## Relatives
+
+`scripts/re/shared-code.ts` compares the driver with other executables, addresses masked out.
+
+- Silent Hill (trade demo, `SILENT`): 39% of the driver's instructions match in runs of 16 or more. It is the same driver in another build.
+- Metal Gear Solid (`MGS/MGS1.EXE`): no run matches. The random table is the same, though: 256 bytes here and in Silent Hill, and its first 129 bytes in MGS. So the drivers share that data but no code.
+- Vandal Hearts 1 uses Sony's SEQ player.
 
 ## Open
 
-- The volume law is a guess (linear), as for Parasite Eve 2.
-- The player does not handle the LFO controllers or the tone-edit NRPNs.
+- CC16 (pan by key) and the reverb delay and feedback NRPNs (98=17 to 19) are not played. No song on the two discs uses them.
+- The Silent Hill findings come from its songs and the trade demo's driver. The Europe disc's own driver code has not been read.
+- Nothing here has been compared with the game by ear.

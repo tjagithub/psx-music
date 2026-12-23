@@ -21,6 +21,8 @@ export interface Tone {
   pbmax: number;
   /** Driver vibrato waveform index (SShd tones with the vibrato flag). */
   lfo?: number;
+  /** Place in the program's tone block, when unusable tones before it were left out. */
+  slot?: number;
   /** Repeat address the driver writes itself, for samples without a loop-start flag. */
   loop?: number;
   adsr1: number;
@@ -96,6 +98,7 @@ function readBlock(d: Uint8Array, at: number, n: number, vs: number, i: number) 
     const t = readTone(d, at + k * 32);
     if (t.vag < 1 || t.vag > vs || t.min > t.max) continue;
     if (t.prog === i) score++;
+    if (k !== tones.length) t.slot = k;
     tones.push(t);
   }
   return {tones, score};
