@@ -1215,6 +1215,19 @@ header {
   height: 5px;
   margin: 2px 0;
 }
+.scans .job-row {
+  grid-template-columns: 26px minmax(0, 1fr) auto auto auto;
+}
+.job-act {
+  padding: 0 5px;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  cursor: pointer;
+}
+.job-act:hover {
+  color: var(--acc);
+}
 .job-row.queued {
   opacity: 0.5;
 }

@@ -3,6 +3,7 @@ import "./rack.css";
 import {Player} from "./audio/player";
 import {fileSafe} from "./export/album";
 import {AlbumExport} from "./ui/album-export";
+import {ScanJobs} from "./ui/scan-jobs";
 import {seqToMidi} from "./export/midi";
 import {bankToSf2} from "./export/sf2";
 import {gridOf, transcript} from "./export/transcript";
@@ -360,12 +361,8 @@ for (const [id, label] of [
 }
 const fileIn = h("input", {type: "file", multiple: true, hidden: true});
 const dirIn = h("input", {type: "file", multiple: true, hidden: true, webkitdirectory: true});
-const scanning = new Set<AbortController>();
-const cancelScan = h(
-  "button",
-  {class: "btn", hidden: true, onclick: () => scanning.forEach((c) => c.abort())},
-  "Cancel scan",
-);
+const scanJobs = new ScanJobs();
+let scansOpen = 0;
 const header = h(
   "header",
   {},
@@ -375,7 +372,7 @@ const header = h(
   fileIn,
   dirIn,
   status,
-  cancelScan,
+  scanJobs.el,
   album.zipBtn,
   album.jobs.el,
 );
@@ -424,11 +421,9 @@ function scanEvent(e: ScanEvent): void {
   if (e.t === "file") fileScanned(e);
   else setStatus("Scanning " + e.file + " — " + Math.round(e.frac * 100) + "%");
 }
-function scanEnded(cancelled: boolean): void {
-  if (scanning.size > 0) return;
-  cancelScan.hidden = true;
-  const kept = lib.sources.length > 0 ? " — " + scanSummary() : "";
-  setStatus(cancelled ? "Scan cancelled" + kept : scanSummary());
+function scanEnded(): void {
+  const stopped = scanJobs.finish();
+  setStatus(scanSummary() + (stopped ? " — " + stopped : ""));
 }
 /**
  * The glyph names table if built (scripts/tools/mgs-glyphs.ts). A worker would resolve its URL
@@ -440,17 +435,14 @@ const glyphTable = fetch("./mgs-glyphs.local.json")
 
 async function scan(files: File[]): Promise<void> {
   if (files.length === 0) return;
-  const c = new AbortController();
-  scanning.add(c);
-  cancelScan.hidden = false;
+  scansOpen++;
+  scanJobs.start();
   setStatus("Scanning " + files.length + " file(s)…");
   try {
-    await scans.scan(files, await glyphTable, scanEvent, c.signal);
-  } catch (err) {
-    if (!c.signal.aborted) throw err;
+    await scans.scan(files, await glyphTable, scanEvent, (t) => scanJobs.add(t));
   } finally {
-    scanning.delete(c);
-    scanEnded(c.signal.aborted);
+    scansOpen--;
+    if (scansOpen === 0) scanEnded();
   }
 }
 fileIn.onchange = () => scan([...(fileIn.files ?? [])]);

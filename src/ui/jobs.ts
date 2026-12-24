@@ -1,6 +1,7 @@
 import type {ZipPart} from "../export/album";
 import type {AlbumUi, TrackState} from "../export/album-job";
 import {download, fmtBytes, fmtTime, h} from "./dom";
+import {type JobRow, JobsPanel} from "./jobs-panel";
 
 const size = (n: number) => (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + " GB" : fmtBytes(n));
 
@@ -13,63 +14,29 @@ const LABEL: Record<TrackState, string> = {
   cancelled: "cancelled",
 };
 
-/**
- * Header icon with a progress ring; its popover lists each track of a running export with a
- * progress bar.
- */
-export class JobsView implements AlbumUi {
-  readonly el = h("details", {class: "jobs", hidden: true});
-  running = false;
+interface TrackRow extends JobRow {
+  expect: number;
+  s: TrackState;
+}
+
+/** The progress popover of an album export: each track, under its zip if there are zips. */
+export class JobsView extends JobsPanel<TrackRow> implements AlbumUi {
   /** Cancel was clicked during this run. */
   cancelRequested = false;
   private saves: HTMLButtonElement[] = [];
   private partNames: string[] = [];
   onCancel = () => {};
-  private ring = h("span", {class: "jobs-ring"});
-  private head = h("div", {class: "jobs-head"});
-  private sub = h("div", {class: "jobs-sub"});
-  private bar = h("div", {class: "job-bar total"}, h("i"));
-  private list = h("div", {class: "jobs-list"});
-  private btn = h("button", {class: "btn"}, "Cancel");
-  private rows: {
-    el: HTMLElement;
-    state: HTMLElement;
-    bar: HTMLElement;
-    expect: number;
-    frac: number;
-    s: TrackState;
-  }[] = [];
 
   constructor() {
-    this.el.append(
-      h("summary", {class: "btn jobs-btn", title: "Export progress"}, this.ring, "⤓"),
-      h(
-        "div",
-        {class: "jobs-panel"},
-        this.head,
-        this.sub,
-        this.bar,
-        this.list,
-        h("div", {class: "jobs-foot"}, this.btn),
-      ),
-    );
-    this.btn.onclick = () => {
-      if (this.running) {
-        this.btn.disabled = true;
-        this.cancelRequested = true;
-        this.onCancel();
-      } else this.el.hidden = true;
-    };
-    document.addEventListener("click", (e) => {
-      // isTrusted: the hidden link that download() clicks is not an outside click.
-      if (e.isTrusted && this.el.open && !this.el.contains(e.target as Node)) this.el.open = false;
-    });
+    super("Export progress", "⤓");
   }
 
-  /**
-   * Parts: the zips planned for the tracks, shown as a tree with a Save button each (none for a
-   * folder export).
-   */
+  protected cancelAll(): void {
+    this.cancelRequested = true;
+    this.onCancel();
+  }
+
+  /** Parts: the zips planned for the tracks, each with a Save button (none for a folder). */
   start(
     title: string,
     tracks: {title: string; expect: number}[],
@@ -81,19 +48,11 @@ export class JobsView implements AlbumUi {
     this.head.textContent = title;
     this.btn.textContent = "Cancel";
     this.btn.disabled = false;
-    this.rows = tracks.map((t, i) => {
-      const state = h("span", {class: "job-state"}, "queued");
-      const bar = h("div", {class: "job-bar"}, h("i"));
-      const el = h(
-        "div",
-        {class: "job-row queued"},
-        h("span", {class: "job-n"}, String(i + 1)),
-        h("span", {class: "job-title", title: t.title}, t.title),
-        state,
-        bar,
-      );
-      return {el, state, bar, expect: Math.max(1, t.expect), frac: 0, s: "queued" as TrackState};
-    });
+    this.rows = tracks.map((t, i) => ({
+      ...this.row(i + 1, t.title, "queued"),
+      expect: Math.max(1, t.expect),
+      s: "queued",
+    }));
     this.saves = [];
     this.partNames = parts?.map((p) => p.name) ?? [];
     if (parts) {
@@ -136,10 +95,7 @@ export class JobsView implements AlbumUi {
     this.update();
   }
 
-  /**
-   * A zip part is complete: Save downloads it (each download is its own click, so save dialogs
-   * never pile up).
-   */
+  /** A zip part is complete: Save downloads it, one click each so save dialogs never pile up. */
   partReady(p: number, blob: Blob | null): void {
     const b = this.saves[p];
     if (!b) return;
@@ -189,19 +145,13 @@ export class JobsView implements AlbumUi {
   }
 
   private update(): void {
-    const n = this.rows.length || 1;
-    const p = this.rows.reduce((t, r) => t + r.frac, 0) / n;
-    for (const r of this.rows) (r.bar.firstChild as HTMLElement).style.width = r.frac * 100 + "%";
-    (this.bar.firstChild as HTMLElement).style.width = p * 100 + "%";
-    this.ring.style.setProperty("--p", String(p));
-    this.el.classList.toggle("busy", this.running);
+    const p = this.draw();
     if (!this.running) return;
-    const count = (s: TrackState) => this.rows.filter((r) => r.s === s).length;
     const parts = [
-      count("done") + " of " + this.rows.length + " done",
-      count("rendering") + " rendering on " + this.sub.dataset.workers + " workers",
+      this.count("done") + " of " + this.rows.length + " done",
+      this.count("rendering") + " rendering on " + this.sub.dataset.workers + " workers",
     ];
-    if (count("failed")) parts.push(count("failed") + " failed");
+    if (this.count("failed")) parts.push(this.count("failed") + " failed");
     this.sub.textContent = parts.join(" · ") + " · " + Math.round(p * 100) + "%";
   }
 }

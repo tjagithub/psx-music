@@ -70,6 +70,12 @@ export class JobQueue<Req> {
     });
   }
 
+  /** Moves a waiting job to the front. */
+  first(req: Req): void {
+    const e = this.waiting.find((x) => x.req === req);
+    if (e) this.waiting = [e, ...this.waiting.filter((x) => x !== e)];
+  }
+
   private pump(): void {
     const queued = this.waiting;
     this.waiting = [];

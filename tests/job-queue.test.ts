@@ -116,6 +116,15 @@ describe("job queue", () => {
     expect(made.map((w) => w.dead)).toEqual([true, false]);
   });
 
+  test("a waiting job can be moved to the front", async () => {
+    const ran: string[] = [];
+    const {queue} = setup(async (req) => (ran.push(req), {data: req}), {limits: {scan: 1}});
+    const all = ["a", "b", "c"].map((r) => queue.run(r, {kind: "scan"}));
+    queue.first("c");
+    await Promise.all(all);
+    expect(ran).toEqual(["a", "c", "b"]);
+  });
+
   test("a crashed worker fails its jobs and the queue goes on", async () => {
     const {made, queue} = setup(
       async (req) => (req === "crash" ? new Promise(() => {}) : {data: req}),
