@@ -1,85 +1,32 @@
 import {ascii} from "@psx/disc/bytes";
-import {rebuildSector} from "@psx/disc/cd-ecc";
-import {crc16} from "@psx/disc/bits";
 import {decodeMap, Hunk, type HunkMap} from "@psx/disc/chd-map";
-import {flacDecodeStereo} from "@psx/disc/flac";
-import {lzmaDecode} from "@psx/disc/lzma";
+import {checked, CODECS, type Decoded, decodeHunk, FRAME, SECTOR} from "./chd-codecs";
 
 // MAME CHD v5 CD images: hunks decode on demand (cdlz, cdzl, cdfl and their plain forms).
-export const FRAME = 2448;
-const SECTOR = 2352;
 const be32 = (d: Uint8Array, o: number): number =>
   ((d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3]) >>> 0;
 const be64 = (d: Uint8Array, o: number): number => be32(d, o) * 2 ** 32 + be32(d, o + 4);
 const tag = (v: number): string =>
   v ? String.fromCharCode(v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255) : "";
 
-async function inflateRaw(src: Uint8Array, len: number): Promise<Uint8Array> {
-  const s = new Blob([src as BlobPart])
-    .stream()
-    .pipeThrough(new DecompressionStream("deflate-raw"));
-  const d = new Uint8Array(await new Response(s).arrayBuffer());
-  if (d.length < len) throw new Error("CHD: short deflate hunk");
-  return d.subarray(0, len);
-}
-
-type Codec = (src: Uint8Array, out: Uint8Array) => Promise<void> | void;
-const CODECS: Record<string, Codec> = {
-  zlib: async (s, o) => o.set(await inflateRaw(s, o.length)),
-  lzma: (s, o) => lzmaDecode(s, o),
-  cdzl: (s, o) => cdCodec(s, o, async (b, n) => inflateRaw(b, n)),
-  cdlz: (s, o) =>
-    cdCodec(s, o, async (b, n) => {
-      const d = new Uint8Array(n);
-      await lzmaDecode(b, d);
-      return d;
-    }),
-  cdfl: (s, o) => {
-    const frames = o.length / FRAME;
-    const pcm = new Uint8Array(frames * SECTOR);
-    flacDecodeStereo(s, pcm);
-    for (let f = 0; f < frames; f++) o.set(pcm.subarray(f * SECTOR, (f + 1) * SECTOR), f * FRAME);
-  },
-};
-
-/** CD codecs: ECC flags, base length, sector data, then subcode (skipped: nothing reads it). */
-async function cdCodec(
-  src: Uint8Array,
-  out: Uint8Array,
-  base: (b: Uint8Array, n: number) => Promise<Uint8Array>,
-): Promise<void> {
-  const frames = out.length / FRAME;
-  const eccBytes = (frames + 7) >> 3;
-  const wide = out.length >= 65536;
-  let len = (src[eccBytes] << 8) | src[eccBytes + 1];
-  if (wide) len = (len << 8) | src[eccBytes + 2];
-  const head = eccBytes + (wide ? 3 : 2);
-  const data = await base(src.subarray(head, head + len), frames * SECTOR);
-  for (let f = 0; f < frames; f++) {
-    out.set(data.subarray(f * SECTOR, (f + 1) * SECTOR), f * FRAME);
-    if (src[f >> 3] & (1 << (f & 7))) rebuildSector(out, f * FRAME);
-  }
-}
-
-/** Decodes one compressed hunk of `size` bytes with the named codec. */
-export async function decodeHunk(
-  codec: string,
-  src: Uint8Array,
-  size: number,
-): Promise<Uint8Array> {
-  const out = new Uint8Array(size);
-  await CODECS[codec](src, out);
-  return out;
-}
-
 /** Decodes hunks elsewhere (worker threads); `src` may be transferred. */
 export interface HunkPool {
-  decode(codec: string, src: Uint8Array, size: number): Promise<Uint8Array>;
+  decode(codec: string, src: Uint8Array, size: number, crc?: number): Promise<Decoded>;
 }
 let pool: HunkPool | null = null;
 export const useHunkPool = (p: HunkPool | null): void => {
   pool = p;
 };
+
+// Above the longest CD (99 minutes) and chdman's largest hunk: a damaged header can claim any size.
+const MAX_FRAMES = 500_000;
+const MAX_HUNK = 1 << 20;
+
+function checkSizes(logical: number, hunkBytes: number): void {
+  if (hunkBytes === 0 || hunkBytes > MAX_HUNK || hunkBytes % FRAME)
+    throw new Error("not a CD CHD (hunk size " + hunkBytes + ")");
+  if (logical > MAX_FRAMES * FRAME) throw new Error("not a CD CHD (" + logical + " bytes)");
+}
 
 export interface ChdTrack {
   type: string;
@@ -89,6 +36,8 @@ export interface ChdTrack {
 }
 
 export class Chd {
+  /** Hunks read so far that do not match their checksum. */
+  readonly damaged = new Set<number>();
   private cache = new Map<number, Promise<Uint8Array>>();
   private constructor(
     private b: Blob,
@@ -120,7 +69,7 @@ export class Chd {
     const mapOff = be64(h, 40);
     const hunkBytes = be32(h, 56);
     const unitBytes = be32(h, 60);
-    if (hunkBytes % FRAME) throw new Error("not a CD CHD (hunk size " + hunkBytes + ")");
+    checkSizes(logical, hunkBytes);
     const hunks = Math.ceil(logical / hunkBytes);
     let map: HunkMap;
     if (names[0]) {
@@ -144,6 +93,11 @@ export class Chd {
 
   get hunks(): number {
     return this.map.type.length;
+  }
+
+  /** The track that holds the file system. */
+  get dataTrack(): ChdTrack {
+    return this.tracks.find((t) => t.type !== "AUDIO") ?? this.tracks[0];
   }
 
   hunk(i: number): Promise<Uint8Array> {
@@ -188,25 +142,36 @@ export class Chd {
     return p;
   }
 
-  /** True when hunk i decodes to the checksum its map entry stores (copies and raw maps have none). */
-  async verify(i: number): Promise<boolean> {
-    const t = this.map.type[i];
-    if (t === Hunk.Self || (!this.map.crc[i] && t === Hunk.None)) return true;
-    return crc16(await this.hunk(i)) === this.map.crc[i];
-  }
-
   private async load(i: number, src?: Uint8Array): Promise<Uint8Array> {
     const {type, offset, length} = this.map;
     const t = type[i];
-    if (t === Hunk.Self) return this.hunk(offset[i]);
+    if (t === Hunk.Self) return this.copy(i, offset[i]);
     if (t === Hunk.Parent) throw new Error("CHD hunk needs a parent CHD");
     src ??= new Uint8Array(await this.b.slice(offset[i], offset[i] + length[i]).arrayBuffer());
-    if (t === Hunk.None) return src.slice();
-    const codec = this.codecs[t];
+    const r = await this.decode(t, src, this.codecs[0] ? this.map.crc[i] : undefined);
+    if (r.damaged) this.damaged.add(i);
+    return r.data;
+  }
+
+  private async decode(type: number, src: Uint8Array, crc?: number): Promise<Decoded> {
+    if (type === Hunk.None) {
+      const data = new Uint8Array(this.hunkBytes);
+      data.set(src);
+      return src.length < data.length ? {data, damaged: true} : checked(data, crc);
+    }
+    const codec = this.codecs[type];
     if (!codec) throw new Error("CHD hunk uses an empty codec slot");
     return pool
-      ? pool.decode(codec, src.slice(), this.hunkBytes)
-      : decodeHunk(codec, src, this.hunkBytes);
+      ? pool.decode(codec, src.slice(), this.hunkBytes, crc)
+      : decodeHunk(codec, src, this.hunkBytes, crc);
+  }
+
+  /** Hunk i repeats an earlier one; a later one could lead back here and never end. */
+  private async copy(i: number, from: number): Promise<Uint8Array> {
+    if (from >= i) throw new Error("CHD map: hunk " + i + " copies a later one");
+    const d = await this.hunk(from);
+    if (this.damaged.has(from)) this.damaged.add(i);
+    return d;
   }
 
   /** The 2352 bytes of CHD frame f. */

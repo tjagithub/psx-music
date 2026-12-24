@@ -32,6 +32,7 @@ export interface FileFound {
   tracks?: FoundTrack[];
   tags?: Record<string, string>;
   error?: string;
+  warning?: string;
 }
 export type ScanEvent = {t: "progress"; file: string; frac: number} | FileFound;
 

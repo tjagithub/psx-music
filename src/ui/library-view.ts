@@ -218,6 +218,9 @@ export class LibraryView {
       ...d.sources
         .filter((s) => s.error)
         .map((s) => h("div", {class: "lib-err"}, s.name + ": " + s.error)),
+      ...d.sources
+        .filter((s) => s.warning)
+        .map((s) => h("div", {class: "lib-warn"}, "⚠ " + s.warning)),
       ...(leafCount(d) ? [] : [h("div", {class: "lib-none"}, "No music found")]),
       ...(trackLeaves.length > 0
         ? [

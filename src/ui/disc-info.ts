@@ -50,7 +50,7 @@ function sourceLine(s: DiscNode["sources"][number]): string {
     plural(s.xa, "XA stream"),
     plural(s.voice, "voice clip"),
   ];
-  return s.name + " — " + s.kind + ": " + counts.join(", ");
+  return s.name + " — " + s.kind + ": " + counts.join(", ") + (s.warning ? "\n⚠ " + s.warning : "");
 }
 
 export function discTip(d: DiscNode): string {

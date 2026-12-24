@@ -14,6 +14,7 @@ import {
   sweep,
 } from "./scanner";
 import {chdTracks, type FoundTrack} from "./cdda";
+import {damageNote} from "./damage";
 import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
 import {findMgsVoice} from "./mgs-voice";
@@ -30,6 +31,8 @@ const at = (name: string, inner: number): string => (inner ? name + "@" + hex(in
 export interface FileScan extends ScanResult {
   kind: string;
   note?: string;
+  /** Damage found while reading: the scan went on without the damaged parts. */
+  warning?: string;
   /** PSF tags (title, game, artist…) when the file is a rip. */
   tags?: Record<string, string>;
   /** Red Book audio tracks of a disc. */
@@ -86,10 +89,11 @@ export async function discSerial(b: Blob): Promise<Record<string, string> | null
   return readBoot(disc.src, files);
 }
 
-/** A disc's jobs from its manifest, else from a sweep, which then writes the manifest. */
+/** A disc's jobs from its manifest, else from a sweep, which writes one if the disc is `intact`. */
 async function discJobs(
   src: Source,
   ctx: ScanCtx,
+  intact: () => boolean,
   serial?: string,
   store?: ManifestStore,
 ): Promise<Job[]> {
@@ -100,7 +104,7 @@ async function discJobs(
   const known = await knownJobs(store, id, by, src);
   if (known) return known;
   const jobs = await sweep(src, ctx.onProgress);
-  await store.put(id, {sweep: by, jobs});
+  if (intact()) await store.put(id, {sweep: by, jobs});
   return jobs;
 }
 
@@ -180,7 +184,8 @@ async function scanDisc(
     },
   };
   const data = skipMedia(src, files);
-  const r = await parseJobs(data, await discJobs(data, ctx, boot?.serial, manifests), ctx);
+  const intact = () => !disc.chd?.damaged.size;
+  const r = await parseJobs(data, await discJobs(data, ctx, intact, boot?.serial, manifests), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
   const voice = disc.raw
     ? await findMgsVoice(
@@ -199,6 +204,7 @@ async function scanDisc(
     ...r,
     tracks,
     tags: boot ?? undefined,
+    warning: disc.chd && damageNote(disc.chd, fileAt),
     format: disc.format,
     kind: disc.format.toUpperCase() + " disc image, " + files.length + " files",
   };

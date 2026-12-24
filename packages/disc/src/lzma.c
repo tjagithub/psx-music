@@ -4,7 +4,14 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 #define INLINE static inline __attribute__((always_inline))
+#ifdef __wasm__
 #define EXPORT(name) __attribute__((export_name(name)))
+#define CONTRACT(rule)
+#else // scripts/tools/fuzz-lzma.ts builds it natively, with the contracts checked
+#include <assert.h>
+#define EXPORT(name)
+#define CONTRACT(rule) assert(rule)
+#endif
 
 #define END_MARKER 0xffffffffu
 
@@ -121,6 +128,7 @@ INLINE u32 matched(Coder *c, u16 *p, u32 match) {
 
 INLINE void literal(Stream *s) {
   u32 prev = s->pos ? s->out[s->pos - 1] : 0, state = s->state;
+  CONTRACT(state < 7 || s->rep0 < s->pos);
   u16 *p = probs + LITERAL + 0x300 * (prev >> 5);
   u32 sym = state >= 7 ? matched(&s->c, p, s->out[s->pos - s->rep0 - 1]) : 1;
   s->out[s->pos++] = tree(&s->c, p, sym, 0x100);
@@ -173,17 +181,22 @@ INLINE u32 match(Stream *s, u32 ps) {
 
 INLINE void copy(Stream *s, u32 len, u32 size) {
   u32 pos = s->pos;
+  CONTRACT(pos < size && s->rep0 < pos);
   u32 stop = size - pos < len ? size : pos + len;
   for (; pos < stop; pos++) s->out[pos] = s->out[pos - s->rep0 - 1];
   s->pos = pos;
 }
 
+#ifdef __wasm__
 extern u8 __heap_base;
 /** Where free memory starts: the caller puts its two buffers there. */
 EXPORT("heap") u8 *heap(void) { return &__heap_base; }
+#endif
 
-/** Fills out[0, size) from in[0, n); returns 1 if a match starts before the output does. */
+/** Fills out[0, size) from in[0, n), any bytes at all; the two must not overlap.
+ * Returns 1 if a match starts before the output does; 0 does not prove the data is right. */
 EXPORT("decode") int decode(const u8 *in, u32 n, u8 *out, u32 size) {
+  CONTRACT(in + n <= out || out + size <= in);
   for (u32 i = 0; i < PROBS; i++) probs[i] = 1024;
   Stream s = {{in + 1, in + n, -1, 0}, out};
   for (int i = 0; i < 4; i++) shift(&s.c);
@@ -197,5 +210,6 @@ EXPORT("decode") int decode(const u8 *in, u32 n, u8 *out, u32 size) {
     if (s.rep0 >= s.pos) return s.rep0 != END_MARKER;
     copy(&s, len, size);
   }
+  CONTRACT(s.pos == size);
   return 0;
 }

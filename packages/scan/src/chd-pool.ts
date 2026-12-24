@@ -1,21 +1,23 @@
 import type {HunkPool} from "./chd";
+import type {Decoded} from "./chd-codecs";
 
 export interface HunkJob {
   id: number;
   codec: string;
   src: Uint8Array;
+  crc?: number;
 }
 export interface HunkBatch {
   size: number;
   jobs: HunkJob[];
 }
-export type HunkReply = {id: number; data?: Uint8Array; error?: string};
+export type HunkReply = {id: number; decoded?: Decoded; error?: string};
 
 interface Slot {
   w: Worker;
   ids: Set<number>;
 }
-type Waiter = [(d: Uint8Array) => void, (e: Error) => void];
+type Waiter = [(d: Decoded) => void, (e: Error) => void];
 
 /**
  * Spreads hunk decodes over up to `n` workers. Calls made in one tick go out as one batch per
@@ -30,8 +32,8 @@ export function hunkPool(spawn: () => Worker, n: number): HunkPool {
     const p = waiting.get(r.id);
     waiting.delete(r.id);
     s.ids.delete(r.id);
-    if (r.error || !r.data) p?.[1](new Error(r.error ?? "CHD worker sent nothing"));
-    else p?.[0](r.data);
+    if (r.error || !r.decoded) p?.[1](new Error(r.error ?? "CHD worker sent nothing"));
+    else p?.[0](r.decoded);
   };
   const make = (): Slot => {
     const s: Slot = {w: spawn(), ids: new Set()};
@@ -64,9 +66,9 @@ export function hunkPool(spawn: () => Worker, n: number): HunkPool {
     }
   };
   return {
-    decode(codec, src, size) {
+    decode(codec, src, size, crc) {
       if (queue.length === 0) queueMicrotask(flush);
-      const job: HunkJob = {id: ++next, codec, src};
+      const job: HunkJob = {id: ++next, codec, src, crc};
       queue.push({job, size});
       return new Promise((res, rej) => waiting.set(job.id, [res, rej]));
     },

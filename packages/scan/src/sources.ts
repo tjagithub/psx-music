@@ -1,5 +1,6 @@
 import {ascii} from "@psx/disc/bytes";
-import {Chd, FRAME} from "./chd";
+import {Chd} from "./chd";
+import {FRAME} from "./chd-codecs";
 import {indexEcm, readEcm} from "./ecm";
 
 /** Random-access bytes. Disc images expose their logical 2048-byte sector space. */
@@ -68,7 +69,7 @@ const COOKED: Record<string, number> = {
 
 /** The first data track of a CHD, as 2048-byte sectors. */
 function chdSource(chd: Chd): Source {
-  const t = chd.tracks.find((x) => x.type !== "AUDIO") ?? chd.tracks[0];
+  const t = chd.dataTrack;
   const cooked = COOKED[t.type];
   const size = t.frames * 2048;
   const per = chd.hunkBytes / FRAME;
@@ -113,7 +114,7 @@ export const rawBin =
 
 /** Raw sectors of a CHD's data track; cooked Mode 2 frames get a sync and header put back in front. */
 export function rawChd(chd: Chd): RawReader {
-  const t = chd.tracks.find((x) => x.type !== "AUDIO") ?? chd.tracks[0];
+  const t = chd.dataTrack;
   const cooked = COOKED[t.type] !== undefined;
   const per = chd.hunkBytes / FRAME;
   return async (lba, count) => {

@@ -1,6 +1,7 @@
-import {Chd, FRAME} from "./chd";
+import {Chd} from "./chd";
+import {FRAME, SECTOR} from "./chd-codecs";
 
-export const SECTOR = 2352;
+export {SECTOR};
 /** Red Book audio: 588 stereo 16-bit frames per sector, 75 sectors a second. */
 export const CD_RATE = 44100;
 export const SECTORS_PER_SEC = 75;

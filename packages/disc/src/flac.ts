@@ -37,7 +37,8 @@ const FIXED = [[], [1], [2, -1], [3, -3, 1], [4, -6, 4, -1]];
 function wastedBits(br: BitReader): number {
   if (!br.read(1)) return 0;
   let wasted = 1;
-  while (!br.read(1)) wasted++;
+  // Past the end every bit reads as zero, so a damaged stream needs a limit.
+  while (!br.read(1)) if (++wasted > 32) throw new Error("flac: bad wasted bits");
   return wasted;
 }
 

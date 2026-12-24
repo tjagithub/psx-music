@@ -1,5 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {Chd, useHunkPool} from "@psx/scan/chd";
+import {flacDecodeStereo} from "@psx/disc/flac";
 import {hunkPool} from "@psx/scan/chd-pool";
 import {scanFile} from "@psx/scan/files";
 import {openDisc} from "@psx/scan/sources";
@@ -14,7 +15,17 @@ describe("CHD images", () => {
     const chd = await Chd.open(blob());
     expect(chd.tracks.map((t) => t.type)).toEqual(["MODE2_RAW", "AUDIO"]);
     expect(new Set(chd.map.type)).toEqual(new Set([0, 1, 2, 5]));
-    for (let i = 0; i < chd.hunks; i++) expect(await chd.verify(i)).toBe(true);
+    for (let i = 0; i < chd.hunks; i++) await chd.hunk(i);
+    expect(chd.damaged.size).toBe(0);
+  });
+
+  test.each(["cdlz", "cdzl", "cdfl"])("%s blocks with real subcode are intact", async (codec) => {
+    const path = CHD_FIXTURE.replace("tiny", "subcode-" + codec);
+    const chd = await Chd.open(Bun.file(path));
+    expect(chd.map.type[0]).toBe(0);
+    const d = await chd.hunk(0);
+    expect(chd.damaged.size).toBe(0);
+    expect(d.subarray(2352, 2448).some((x) => x)).toBe(true);
   });
 
   test("sectors match the source tracks, with sync and parity rebuilt", async () => {
@@ -63,6 +74,36 @@ describe("CHD images", () => {
       expect(await chd.src.read(0, chd.src.size)).toEqual(await bin.src.read(0, bin.src.size));
     } finally {
       useHunkPool(null);
+    }
+  });
+
+  test("a damaged block is reported, and the scan keeps the rest", async () => {
+    const good = await Chd.open(blob());
+    const lz = good.map.type.indexOf(0);
+    const bytes = new Uint8Array(await blob().arrayBuffer());
+    bytes[good.map.offset[lz] + (good.map.length[lz] >> 1)] ^= 0x55;
+    const chd = await Chd.open(new Blob([bytes]));
+    for (let i = 0; i < chd.hunks; i++) await chd.hunk(i);
+    expect(chd.damaged.has(lz)).toBe(true);
+    const f = new File([bytes], "tiny.chd");
+    const stored: string[] = [];
+    const store = {get: async () => undefined, put: async (id: string) => void stored.push(id)};
+    const r = await scanFile(f, [f], () => {}, undefined, store);
+    expect(r.kind).toStartWith("CHD disc image");
+    expect(r.warning).toMatch(/^\d+ damaged blocks?/);
+    expect(stored).toEqual([]);
+  });
+
+  test("a FLAC stream that ends inside its header is refused, not read forever", () => {
+    const head = Uint8Array.of(0xff, 0xf8, 0x10, 0, 0, 0, 1);
+    expect(() => flacDecodeStereo(head, new Uint8Array(4))).toThrow();
+  });
+
+  test("a header with sizes no CD can have is refused", async () => {
+    for (const at of [35, 56]) {
+      const d = new Uint8Array(await blob().arrayBuffer());
+      d[at] = 0xff;
+      await expect(Chd.open(new Blob([d]))).rejects.toThrow(/not a CD CHD/);
     }
   });
 

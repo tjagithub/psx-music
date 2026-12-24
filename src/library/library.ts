@@ -45,6 +45,7 @@ export interface SourceEntry {
   name: string;
   kind: string;
   error?: string;
+  warning?: string;
   tags?: Record<string, string>;
   counts: [number, number, number];
   tracks: number;
@@ -139,7 +140,7 @@ export class Library {
   add(
     file: string,
     kind: string,
-    r: ScanResult & {tracks?: FoundTrack[]},
+    r: ScanResult & {tracks?: FoundTrack[]; warning?: string},
     error?: string,
     tags?: Record<string, string>,
   ): void {
@@ -209,6 +210,7 @@ export class Library {
       name: file,
       kind,
       error,
+      warning: r.warning,
       tags,
       counts: [sm.kept.length, bm.kept.length, r.vags.length],
       tracks: tracks.filter((t) => !t.xa && !t.vox).length,

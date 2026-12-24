@@ -54,10 +54,12 @@ export class ScanClient {
       first: () => this.queue.first(job),
     });
     const errors: string[] = [];
+    const warnings: string[] = [];
     let read = 0;
     const event = (e: ScanEvent) => {
       if (e.t === "file") read++;
       if (e.t === "file" && e.error) errors.push(e.file + ": " + e.error);
+      if (e.t === "file" && e.warning) warnings.push(e.file + ": " + e.warning);
       row.progress((read + (e.t === "progress" ? e.frac : 0)) / n);
       onEvent(e);
     };
@@ -67,6 +69,6 @@ export class ScanClient {
       if (c.signal.aborted) return row.end("cancelled");
       event({t: "file", file, kind: "error", ...nothing(), error: String(err)});
     }
-    row.end(errors.length > 0 ? "failed" : "done", errors.join("\n"));
+    row.end(errors.length > 0 ? "failed" : "done", [...errors, ...warnings].join("\n"));
   }
 }

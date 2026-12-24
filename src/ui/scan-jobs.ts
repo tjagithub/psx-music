@@ -54,7 +54,7 @@ export class ScanJobs extends JobsPanel<DiscRow> {
       end: (s, note = "") => {
         if (s === "done") r.frac = 1;
         r.state.title = note;
-        this.set(r, s, s);
+        this.set(r, s, s === "done" && note ? "done ⚠" : s);
       },
     };
   }

@@ -54,9 +54,9 @@ async function scanItem(
       manifests,
       signal,
     );
-    const {kind, banks, seqs, vags, tags} = r;
+    const {kind, banks, seqs, vags, tags, warning} = r;
     const tracks = await tracksOf(r, f, cd);
-    send({t: "file", file: f.name, kind, banks, seqs, vags, tracks, tags}, [
+    send({t: "file", file: f.name, kind, banks, seqs, vags, tracks, tags, warning}, [
       ...banks.map((b) => b.vb.buffer as ArrayBuffer),
       ...vags.map((v) => v.data.buffer as ArrayBuffer),
     ]);
