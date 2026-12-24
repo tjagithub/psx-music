@@ -2,6 +2,7 @@ import {cueTracks, type FoundTrack, readPcm} from "@psx/scan/cdda";
 import {guessTracks} from "@psx/scan/cd-guess";
 import {readXa} from "@psx/scan/xa-scan";
 import {readVox} from "@psx/scan/mgs-voice";
+import {browserManifests} from "./manifest-store";
 import {decodeMgs} from "./mgs-decode";
 import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
@@ -34,6 +35,7 @@ if (typeof Worker !== "undefined")
 
 const post = (m: ScanReply, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(m, transfer);
+const manifests = browserManifests();
 const empty = {banks: [], seqs: [], vags: []};
 
 /** Audio tracks from the cue sheets, keyed by the image holding each disc's first track. */
@@ -84,6 +86,7 @@ async function scan(files: File[], table?: Record<string, string>): Promise<void
         files,
         (frac) => post({t: "progress", file: f.name, index: i, count: files.length, frac}),
         glyphs,
+        manifests,
       );
       const transfer = [
         ...r.banks.map((b) => b.vb.buffer),

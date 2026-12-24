@@ -3,7 +3,16 @@ import {type IsoFile, listIso} from "@psx/disc/iso9660";
 import {entryAt, type LvlEntry, parseLvlIndex} from "@psx/disc/lvl";
 import {unpackPsf} from "@psx/disc/psf";
 import type {GlyphNames} from "@psx/formats/mgs-font";
-import {type Place, type ScanCtx, type ScanResult, scanSource} from "./scanner";
+import {discId, type Job, knownJobs, type ManifestStore, sweepId} from "./manifest";
+import {
+  FINDERS,
+  parseJobs,
+  type Place,
+  type ScanCtx,
+  type ScanResult,
+  scanSource,
+  sweep,
+} from "./scanner";
 import {chdTracks, type FoundTrack} from "./cdda";
 import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
@@ -77,11 +86,30 @@ export async function discSerial(b: Blob): Promise<Record<string, string> | null
   return readBoot(disc.src, files);
 }
 
+/** A disc's jobs from its manifest, else from a sweep, which then writes the manifest. */
+async function discJobs(
+  src: Source,
+  ctx: ScanCtx,
+  serial?: string,
+  store?: ManifestStore,
+): Promise<Job[]> {
+  const files = ctx.files?.() ?? [];
+  if (!store || files.length === 0) return sweep(src, ctx.onProgress);
+  const id = discId(serial, src.size, files);
+  const by = sweepId(FINDERS);
+  const known = await knownJobs(store, id, by, src);
+  if (known) return known;
+  const jobs = await sweep(src, ctx.onProgress);
+  await store.put(id, {sweep: by, jobs});
+  return jobs;
+}
+
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
 async function scanDisc(
   f: File,
   onProgress: (x: number) => void,
   glyphs?: GlyphNames,
+  manifests?: ManifestStore,
 ): Promise<FileScan | null> {
   const disc = await openDisc(f);
   if (!disc) return null;
@@ -148,7 +176,8 @@ async function scanDisc(
       return {data: await src.read(vbf.lba * 2048, bodySize), name: vbf.path};
     },
   };
-  const r = await scanSource(skipMedia(src, files), ctx);
+  const data = skipMedia(src, files);
+  const r = await parseJobs(data, await discJobs(data, ctx, boot?.serial, manifests), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
   const voice = disc.raw
     ? await findMgsVoice(
@@ -191,11 +220,12 @@ export async function scanFile(
   all: File[],
   onProgress: (x: number) => void,
   glyphs?: GlyphNames,
+  manifests?: ManifestStore,
 ): Promise<FileScan> {
   const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
   if (ascii(head, 0, 3) === "PSF")
     return (await scanPsf(f)) ?? {banks: [], seqs: [], vags: [], kind: "PSF (not PS1)"};
-  const disc = await scanDisc(f, onProgress, glyphs);
+  const disc = await scanDisc(f, onProgress, glyphs, manifests);
   if (disc) return disc;
   const vbs = all.filter((x) => ext(x.name) === "VB");
   const ctx: ScanCtx = {

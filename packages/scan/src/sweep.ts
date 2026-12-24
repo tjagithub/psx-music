@@ -27,7 +27,7 @@ export async function findHits(
       const k = kind.get(u32(d, i));
       if (k !== undefined) hits.push([pos + i, k]);
     }
-    onProgress?.(Math.min(1, (pos + CHUNK) / src.size) * 0.85);
+    onProgress?.(Math.min(1, (pos + CHUNK) / src.size));
   }
   return hits;
 }
