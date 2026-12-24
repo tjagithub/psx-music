@@ -44,7 +44,7 @@ const strip = (p: string): string => p.replace(/;\d+$/, "");
 /** First four bytes as text when printable, else as hex. */
 function magicOf(d: Uint8Array): string {
   const s = ascii(d, 0, 4);
-  if (s.length === 4 && /^[\x20-\x7e]{4}$/.test(s)) return JSON.stringify(s);
+  if (s.length === 4 && /^[\x20-\x7E]{4}$/.test(s)) return JSON.stringify(s);
   return Array.from(d.subarray(0, 4), (b) => b.toString(16).padStart(2, "0")).join(" ");
 }
 
@@ -54,7 +54,7 @@ async function dataTrack(
   cue: string[],
   pick: (re: RegExp) => string[],
 ): Promise<Image | undefined> {
-  const text = cue.length ? await Bun.file(cue[0]).text() : "";
+  const text = cue.length > 0 ? await Bun.file(cue[0]).text() : "";
   const first = text.match(/FILE\s+"([^"]+)"/i)?.[1];
   const audio = (text.match(/TRACK\s+\d+\s+AUDIO/gi) ?? []).length;
   if (first && (await Bun.file(join(arg, first)).exists()))
@@ -75,7 +75,7 @@ async function findImages(arg: string): Promise<Image[]> {
   const out: Image[] = [];
   const pick = (re: RegExp) => names.filter((n) => re.test(n)).map((n) => join(arg, n));
   const [chd, iso, cue] = [pick(/\.chd$/i), pick(/\.iso$/i), pick(/\.cue$/i)];
-  if (chd.length || iso.length)
+  if (chd.length > 0 || iso.length > 0)
     for (const p of [...chd, ...iso])
       out.push({path: p, name: p.replace(/^.*\//, ""), audioTracks: 0});
   else {

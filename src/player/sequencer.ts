@@ -280,7 +280,7 @@ export class Sequencer {
     this.ch[c].slur = false;
     const held = this.spu.voices.filter((v) => v.on && v.keyed && v.ch === c && v.slurred);
     for (const v of held) v.slurred = false;
-    if (!held.length || held.some((v) => !v.tone || note < v.tone.min || note > v.tone.max)) {
+    if (held.length === 0 || held.some((v) => !v.tone || note < v.tone.min || note > v.tone.max)) {
       for (const v of held) v.keyOff();
       return false;
     }

@@ -49,7 +49,7 @@ export class SampleView {
   /** Plays the shown sample once; the button reads Stop until it ends. */
   play(): void {
     const s = this.cur;
-    if (!s || !this.pcm.length) return;
+    if (!s || this.pcm.length === 0) return;
     this.onPlay(s.data, s.rate);
     this.setPlaying((this.pcm.length / s.rate) * 1000 + 100);
   }
@@ -114,7 +114,7 @@ export class SampleView {
     ctx.fillStyle = "#0d1117";
     ctx.fillRect(0, 0, W, H);
     const pcm = this.pcm;
-    if (!pcm.length) return;
+    if (pcm.length === 0) return;
     if (this.loopStart >= 0) {
       ctx.fillStyle = "rgba(105,219,124,0.10)";
       const x = (this.loopStart / pcm.length) * W;

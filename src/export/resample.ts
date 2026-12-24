@@ -9,7 +9,7 @@ const blackman = (u: number) =>
  * below the lower Nyquist.
  */
 export function resample(x: Float32Array, from: number, to: number): Float32Array {
-  if (from === to || !x.length) return x;
+  if (from === to || x.length === 0) return x;
   const ratio = to / from;
   const cutoff = Math.min(1, ratio) * 0.96;
   const width = Math.ceil(HALF / cutoff);

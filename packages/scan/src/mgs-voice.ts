@@ -67,13 +67,13 @@ async function callsFor(raw: RawReader, files: IsoFile[], f: IsoFile, clips: Cli
   const beside = files.filter((x) => x !== f && dirOf(x.path) === dirOf(f.path));
   // The game opens RADIO.DAT by name; other names fall back to a size-capped content test.
   const named = beside.filter((x) => /RADIO\.DAT$/i.test(x.path));
-  const near = named.length ? named : beside.filter((x) => x.size < 16 << 20);
+  const near = named.length > 0 ? named : beside.filter((x) => x.size < 16 << 20);
   for (const x of near) {
     // optilint-disable-next-line await-in-loop -- a few small files, read one at a time
     const d = (await user(raw, x.lba, Math.ceil(x.size / USER))).subarray(0, x.size);
     const calls = parseRadio(d);
     const refs = calls.flatMap((c) => c.clips);
-    if (!refs.length || refs.filter((r) => at.has(r)).length < refs.length * 0.9) continue;
+    if (refs.length === 0 || refs.filter((r) => at.has(r)).length < refs.length * 0.9) continue;
     const names = new Map(savedIn(d, 0, d.length).map((s) => [s.freq, s.name]));
     const keep = (l: number[]) => l.filter((r) => at.has(r));
     return {
@@ -146,7 +146,7 @@ function nameStragglers(perFreq: FreqCalls, saved: Map<number, string>): Map<num
   return names;
 }
 
-const title = (s: string): string => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+const title = (s: string): string => s.toLowerCase().replaceAll(/\b\w/g, (c) => c.toUpperCase());
 const cut = (s: string, n: number): string =>
   s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 
@@ -188,7 +188,7 @@ function addContact(
     list: x.clips.filter((c) => !introSet.has(c)),
   }));
   if (intro.length > 1) for (const c of intro) add(c, {set, call: "first call", name: name(c)});
-  else if (intro.length)
+  else if (intro.length > 0)
     add(intro[0], {set, call: "first call", name: callTitle("first call", intro[0])});
   // Calls of one clip (often a whole conversation in one recording) go last, under "misc".
   for (const {k, list} of numbered.filter((x) => x.list.length > 1))
@@ -299,8 +299,8 @@ export async function findMgsVoice(
         },
         part,
         subtitle: subtitleOf(c.head),
-        cues: c.head.cues.length ? c.head.cues : undefined,
-        cuesAlt: c.head.alt.length ? c.head.alt : undefined,
+        cues: c.head.cues.length > 0 ? c.head.cues : undefined,
+        cuesAlt: c.head.alt.length > 0 ? c.head.alt : undefined,
       });
     };
     // optilint-disable-next-line await-in-loop -- files are read one at a time

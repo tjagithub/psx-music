@@ -93,7 +93,7 @@ export function silent(d: Uint8Array): boolean {
   return true;
 }
 
-const PROGRAM = [0xd2, 0xd3, 0xd4];
+const PROGRAM = new Set([0xd2, 0xd3, 0xd4]);
 const TRANSPOSE = 0xdf;
 
 /**
@@ -114,7 +114,7 @@ export function parseSe(d: Uint8Array, into: Map<number, number[]>, drums = DRUM
     if (note === 0 || note === 0xff) {
       inst = -1;
       trans = 0;
-    } else if (PROGRAM.includes(note)) inst = arg;
+    } else if (PROGRAM.has(note)) inst = arg;
     else if (note === TRANSPOSE) trans = (arg << 24) >> 24;
     else if (note < 0x80 && vel) {
       if (note >= DRUM_NOTE) add(drums + note - DRUM_NOTE, 36 + trans);

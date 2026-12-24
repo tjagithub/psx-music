@@ -159,8 +159,11 @@ export class Engine {
       if (c.infinite && c.passes > before && c.passes >= this.loops && this.fadeAt < 0)
         this.fadeAt = this.time;
       const nx = c.event;
-      if (!nx) this.finishSequence();
-      else this.wait += nx.delta * this.spt();
+      if (nx) {
+        this.wait += nx.delta * this.spt();
+      } else {
+        this.finishSequence();
+      }
     }
   }
 

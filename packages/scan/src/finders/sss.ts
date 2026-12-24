@@ -186,7 +186,7 @@ export const sss: Finder = {
       // again: an identical song may only now have a tag to share
       tagCopies(out.seqs);
       const songs = out.seqs.filter((s) => s.family === "sss");
-      if (songs.length) await setReverb(src, gamePrograms(ctx.files?.() ?? []), songs);
+      if (songs.length > 0) await setReverb(src, gamePrograms(ctx.files?.() ?? []), songs);
     },
   }),
 };

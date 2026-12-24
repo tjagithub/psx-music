@@ -140,7 +140,7 @@ describe("MIDI export", () => {
     const m = readSmf(seqToMidi(seq, {loops: 1, fadeSec: 2}));
     const vols = m.tracks[1].filter((e) => e[1] === 0xb2 && e[2] === 7).map((e) => e[3] as number);
     expect(vols.length).toBeGreaterThan(1);
-    expect(vols[vols.length - 1]).toBeLessThan(vols[0]);
+    expect(vols.at(-1)).toBeLessThan(vols[0]);
   });
 });
 

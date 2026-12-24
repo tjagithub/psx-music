@@ -22,7 +22,7 @@ for (const f of files) {
 for (const b of lib.banks) {
   const progs = b.programs.filter(Boolean).length;
   console.log(
-    `  bank #${b.id} ${b.label} [${b.format}${b.tag !== undefined ? " tag " + b.tag : ""}] (${b.name}) progs=${progs} vags=${b.vagSizes.length} vb=${b.vbFrom} fit=${b.fit.toFixed(2)}`,
+    `  bank #${b.id} ${b.label} [${b.format}${b.tag === undefined ? "" : " tag " + b.tag}] (${b.name}) progs=${progs} vags=${b.vagSizes.length} vb=${b.vbFrom} fit=${b.fit.toFixed(2)}`,
   );
 }
 lib.songs.forEach((s, i) => {

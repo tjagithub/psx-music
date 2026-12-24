@@ -76,8 +76,8 @@ export function termParts(text: string): TextPart[] {
   const parts: TextPart[] = [];
   for (const [i, piece] of text.split(/\{([^{}]*)\}/).entries()) {
     const [base, ...rest] = piece.split("、");
-    const clean = (s: string) => s.replace(/[{}]/g, "");
-    if (i % 2 && rest.length) parts.push({base: clean(base), reading: clean(rest.join("、"))});
+    const clean = (s: string) => s.replaceAll(/[{}]/g, "");
+    if (i % 2 && rest.length > 0) parts.push({base: clean(base), reading: clean(rest.join("、"))});
     else if (clean(piece)) parts.push(clean(piece));
   }
   return parts;
@@ -88,7 +88,7 @@ export const plainText = (text: string): string =>
   termParts(text)
     .map((p) => (typeof p === "string" ? p : p.base + "（" + p.reading + "）"))
     .join("")
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim();
 
 /** 80 23 is "#": with a capital it is a command (#N breaks the line, #T{x} is a reading). */
@@ -110,7 +110,7 @@ export function subtitleText(d: Uint8Array, from: number, to: number, kanji?: Ka
       i++;
     } else s += d[i] < 0x20 ? " " : String.fromCharCode(d[i]);
   }
-  return s.replace(/\s+/g, " ").trim();
+  return s.replaceAll(/\s+/g, " ").trim();
 }
 
 /** Lines of a type 3 chunk at p: entries of [next][start][duration][0] then the text; next 0 ends. */

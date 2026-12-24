@@ -3,8 +3,8 @@ import {ZipWriter} from "./zip";
 
 export const fileSafe = (s: string) =>
   s
-    .replace(/[\\/:*?"<>|]+/g, "_")
-    .replace(/\s*·\s*/g, " - ")
+    .replaceAll(/[\\/:*?"<>|]+/g, "_")
+    .replaceAll(/\s*·\s*/g, " - ")
     .trim();
 
 /** Songs worth a track: they have a bank and are not a sound-effect set. */

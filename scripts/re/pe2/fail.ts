@@ -14,12 +14,12 @@ for (let i = 0; i + 14 < d.length; i += 2048) {
 }
 const hx = (a: number, b: number) =>
   [...d.subarray(a, b)].map((x) => x.toString(16).padStart(2, "0")).join(" ");
-let shown = 0,
-  ok = 0;
+let ok = 0,
+  shown = 0;
 for (const [a, b, m] of tracks) {
   let p = a,
-    rs = 0,
-    good = false;
+    good = false,
+    rs = 0;
   const log: string[] = [];
   const vl = () => {
     let v = 0,

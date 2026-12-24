@@ -39,9 +39,10 @@ export function foldBanks(banks: BankEntry[]): Map<number, BankEntry[]> {
   const hosts: BankEntry[] = [];
   for (const b of [...banks].sort((x, y) => soundKeys(y).size - soundKeys(x).size)) {
     const keys = [...soundKeys(b)];
-    const host = keys.length
-      ? hosts.find((h) => h.origin === b.origin && keys.every((k) => soundKeys(h).has(k)))
-      : undefined;
+    const host =
+      keys.length > 0
+        ? hosts.find((h) => h.origin === b.origin && keys.every((k) => soundKeys(h).has(k)))
+        : undefined;
     if (host) out.get(host.id)?.push(b);
     else {
       hosts.push(b);

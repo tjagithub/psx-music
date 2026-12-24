@@ -33,7 +33,7 @@ interface Game extends Named {
 
 const names = (l?: Named[]): string[] | undefined => {
   const n = (l ?? []).flatMap((x) => (x.name ? [x.name] : []));
-  return n.length ? n : undefined;
+  return n.length > 0 ? n : undefined;
 };
 
 /** One table entry from the service's title-id, releases and game answers (null when not found). */
@@ -52,7 +52,7 @@ export function toSerialInfo(
     franchise: names(game?.franchises)?.[0],
     developers: names(game?.developers),
     publishers: names(game?.publishers),
-    regions: regions.length ? regions : undefined,
+    regions: regions.length > 0 ? regions : undefined,
     edition: items[0]?.edition,
     fetched,
   };

@@ -78,7 +78,7 @@ describe("XA-ADPCM", () => {
     const pcm = await readXa(t[1]);
     const s = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2);
     expect(s.length).toBe(200 * 2016 * 2);
-    expect([s[0], s[1], s[s.length - 1]]).toEqual([3 << 12, 3 << 12, 3 << 12]);
+    expect([s[0], s[1], s.at(-1)]).toEqual([3 << 12, 3 << 12, 3 << 12]);
   });
 
   test("skips Form 1 filler flagged as audio and splits a channel where it jumps ahead", async () => {
@@ -147,6 +147,6 @@ describe("XA-ADPCM", () => {
     ]);
     const pcm = await readXa(t[1]);
     const s = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2);
-    expect([s.length, s[0], s[s.length - 1]]).toEqual([200 * 2016 * 2, 2 << 12, 2 << 12]);
+    expect([s.length, s[0], s.at(-1)]).toEqual([200 * 2016 * 2, 2 << 12, 2 << 12]);
   });
 });

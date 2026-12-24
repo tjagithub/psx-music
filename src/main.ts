@@ -114,7 +114,7 @@ function step(dir: number): void {
     );
   // Prev and next follow the sidebar, so they skip what it hides; effects step through effects.
   const list = libView.visibleSongs(!!song && isEffect(song));
-  if (!list.length) return;
+  if (list.length === 0) return;
   // An effect shared by stages is listed once per stage: carry on from the row last stepped to.
   const i = song ? (list[stepAt] === song ? stepAt : list.indexOf(song)) : -1;
   stepAt = (i + dir + list.length) % list.length;
@@ -269,7 +269,7 @@ board.onAuto = () => song && pickBank(song.autoId, false);
 inst.onBank = (b) => player.send({t: "audition", bank: b?.bank ?? null});
 inst.usageFor = (b) => {
   const songs = lib.songs.filter((s) => s.bankId === b.id);
-  return songs.length
+  return songs.length > 0
     ? playedKeys(songs.map((s) => ({notes: s.timeline.notes, instruments: s.seq.instruments})))
     : (b.keys ?? new Map());
 };
@@ -387,7 +387,7 @@ const main = h(
   sun.el,
 );
 const drop = h("div", {class: "drop"}, "Drop to scan");
-document.getElementById("app")?.append(header, libView.el, main, drop);
+document.querySelector("#app")?.append(header, libView.el, main, drop);
 void loadSerials().then((ok) => ok && libView.render());
 setTab("viz");
 libView.render();
@@ -399,7 +399,7 @@ function fileScanned(m: Extract<ScanReply, {t: "file"}>): void {
   welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
   libView.render();
   board.setSong(song, lib.banks, lib.songs);
-  if (!song && !deck.track && lib.songs.length) void loadSong(lib.songs[0], false);
+  if (!song && !deck.track && lib.songs.length > 0) void loadSong(lib.songs[0], false);
 }
 function scanSummary(): string {
   const n = lib.songs.length;
@@ -410,7 +410,7 @@ function scanSummary(): string {
     (cd ? ", " + cd + " CD tracks" : "")
     + (xa ? ", " + xa + " XA streams" : "")
     + (vox ? ", " + vox + " voice clips" : "");
-  return n || lib.banks.length || cdNote
+  return n || lib.banks.length > 0 || cdNote
     ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote
     : "No SEQ/VAB data found";
 }
@@ -430,10 +430,10 @@ worker.onmessage = (e: MessageEvent<ScanReply>) => {
  */
 const glyphTable = fetch("./mgs-glyphs.local.json")
   .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : undefined))
-  .catch(() => undefined);
+  .catch(() => {});
 
 async function scan(files: File[]): Promise<void> {
-  if (!files.length) return;
+  if (files.length === 0) return;
   pending++;
   setStatus("Scanning " + files.length + " file(s)…");
   worker.postMessage({t: "scan", files, glyphs: await glyphTable});

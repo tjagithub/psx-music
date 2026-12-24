@@ -45,10 +45,10 @@ for (const n of process.argv.slice(3)) {
   e.handle({t: "play"});
   const L = new Float32Array(4096),
     R = new Float32Array(4096);
-  let peak = 0,
-    sum = 0,
-    cnt = 0,
-    maxVoices = 0;
+  let cnt = 0,
+    maxVoices = 0,
+    peak = 0,
+    sum = 0;
   for (let k = 0; k < (44100 * 40) / 4096; k++) {
     e.render(L, R, 0, 4096);
     for (let i = 0; i < 4096; i++) {

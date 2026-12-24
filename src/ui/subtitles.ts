@@ -30,7 +30,7 @@ class Lane {
       ),
     );
     this.el.replaceChildren(...this.rows);
-    this.el.hidden = !cues.length;
+    this.el.hidden = cues.length === 0;
   }
 
   light(cues: Cue[], time: number): void {

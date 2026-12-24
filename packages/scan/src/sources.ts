@@ -126,11 +126,12 @@ export function rawChd(chd: Chd): RawReader {
     for (let s = 0; s < count; s++) {
       const raw = hunks[Math.floor((f0 + s) / per) - h0];
       const r = ((f0 + s) % per) * FRAME;
-      if (!cooked) out.set(raw.subarray(r, r + RAW), s * RAW);
-      else {
+      if (cooked) {
         out.fill(0xff, s * RAW + 1, s * RAW + 11);
         out[s * RAW + 15] = t.type === "MODE1" ? 1 : 2;
         out.set(raw.subarray(r, r + RAW - 16), s * RAW + 16);
+      } else {
+        out.set(raw.subarray(r, r + RAW), s * RAW);
       }
     }
     return out;

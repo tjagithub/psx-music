@@ -60,11 +60,12 @@ async function tracksOf(
 ): Promise<FoundTrack[]> {
   const xa = (r.tracks ?? []).filter((t) => t.xa || t.vox);
   const cdda = (r.tracks ?? []).filter((t) => !t.xa && !t.vox);
-  const red = cd.length
-    ? cd
-    : cdda.length || r.format !== "bin"
-      ? cdda
-      : await guessTracks(f, f.name);
+  const red =
+    cd.length > 0
+      ? cd
+      : cdda.length > 0 || r.format !== "bin"
+        ? cdda
+        : await guessTracks(f, f.name);
   return [...red, ...xa];
 }
 

@@ -217,7 +217,9 @@ function readPatches(d: Uint8Array, pOff: number, n: number, mOff: number, nt: n
     const first = u16(d, pOff + i * 4 + 2);
     const tones = [];
     for (let k = first; k < first + count && k < nt; k++) tones.push(wmdTone(d, mOff + k * 16, i));
-    programs.push(tones.length ? {index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones} : null);
+    programs.push(
+      tones.length > 0 ? {index: i, mvol: 127, prior: 0, mode: 0, mpan: 64, tones} : null,
+    );
   }
   return programs;
 }

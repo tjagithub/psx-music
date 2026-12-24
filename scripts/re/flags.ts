@@ -34,7 +34,7 @@ for (let i = 12; i < d.length - 4; i += 4) {
       } else break;
       while (d[p++] & 0x80);
     }
-    if (bad.size) noCc7.push("@" + o.toString(16) + ":" + [...bad].join(","));
+    if (bad.size > 0) noCc7.push("@" + o.toString(16) + ":" + [...bad].join(","));
   }
   if (tag === 0x64685353 && u32(i + 4) !== 0xffffffff) {
     const o = i - 12,

@@ -388,7 +388,7 @@ export class PianoRoll {
     ctx.fillRect(GUTTER, 0, W - GUTTER, RULER);
     ctx.fillStyle = "#273040";
     ctx.fillRect(GUTTER, RULER - 1, W - GUTTER, 1);
-    if (!this.grid.length) {
+    if (this.grid.length === 0) {
       ctx.fillStyle = "#1b2230";
       for (let s = Math.ceil(t0); s < t1; s++)
         ctx.fillRect(GUTTER + (s - t0) * pps, RULER, 1, rollH);

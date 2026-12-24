@@ -81,5 +81,5 @@ for (let p = 0; p + 12 < d.length; p++) {
   p = end - 1;
 }
 for (const [code, e] of [...seen].sort((a, b) => b[1].n - a[1].n))
-  if (!only.length || only.includes(code.split(".")[0]))
+  if (only.length === 0 || only.includes(code.split(".")[0]))
     console.log(code.padEnd(6), String(e.n).padStart(6), e.ctx.join("  |  "));

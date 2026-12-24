@@ -215,7 +215,7 @@ function placeTracks(
 /** A file whose songs name their stages lists them stage by stage. */
 function byStages(f: FileNode): void {
   const songs = f.leaves.flatMap((l) => (l.kind === "song" && l.e.uses ? [l.e] : []));
-  if (songs.length)
+  if (songs.length > 0)
     f.leaves = [
       ...stageOrder(songs).map((e): Leaf => ({kind: "song", e})),
       ...f.leaves.filter((l) => l.kind !== "song" || !l.e.uses),

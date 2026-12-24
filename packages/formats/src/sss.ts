@@ -132,7 +132,7 @@ export function parseSShd(d: Uint8Array, o: number): DriverBank | null {
   const programs = shdPrograms(d, tbl, max, o + hdr, body, addrs);
   if (!programs) return null;
   const starts = [...addrs.keys()].sort((a, b) => a - b);
-  if (!starts.length) return null;
+  if (starts.length === 0) return null;
   starts.forEach((a, i) => addrs.set(a, i + 1));
   for (const p of programs) for (const t of p?.tones ?? []) t.vag = addrs.get(t.vag) ?? 0;
   const lfo = lfoWaves(d, o, hdr);

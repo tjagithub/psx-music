@@ -112,7 +112,7 @@ export class AadOut {
   /** The channel's settings reach the notes that sound already. */
   refresh(us: number, s: AadSlot, c: number): void {
     const n = this.channel(s, c, false);
-    if (n < 0 || !this.chans[n].held.size) return;
+    if (n < 0 || this.chans[n].held.size === 0) return;
     this.sync(us, n, s, c);
     this.emit(us, REFRESH, n);
   }
@@ -120,7 +120,7 @@ export class AadOut {
   /** The pitch wheel always reaches the notes that sound. */
   bend(us: number, s: AadSlot, c: number): void {
     const n = this.channel(s, c, false);
-    if (n < 0 || !this.chans[n].held.size) return;
+    if (n < 0 || this.chans[n].held.size === 0) return;
     const {sent} = this.chans[n];
     this.send(us, n, [sent[0], sent[1], sent[2], sent[3], s.wheel[c] - 8192]);
   }
@@ -128,7 +128,7 @@ export class AadOut {
   release(us: number, s: AadSlot, mask: number): void {
     for (let c = 0; c < 16; c++) {
       const n = (mask >> c) & 1 ? this.channel(s, c, false) : -1;
-      if (n < 0 || !this.chans[n].held.size) continue;
+      if (n < 0 || this.chans[n].held.size === 0) continue;
       this.emit(us, CC, n, 123);
       this.chans[n].held.clear();
     }

@@ -84,7 +84,7 @@ export function parseCue(text: string): CueTrack[] {
     const f = /^FILE\s+(?:"([^"]+)"|(\S+))/i.exec(w);
     const t = /^TRACK\s+(\d+)\s+(\S+)/i.exec(w);
     const ix = /^INDEX\s+(\d+)\s+(\d+:\d+:\d+)/i.exec(w);
-    const cur = out[out.length - 1];
+    const cur = out.at(-1);
     if (f) file = f[1] ?? f[2];
     else if (t) out.push({file, number: Number(t[1]), type: t[2].toUpperCase(), index1: -1});
     else if (ix && cur?.file === file) {

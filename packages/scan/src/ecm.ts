@@ -29,7 +29,7 @@ export async function indexEcm(b: Blob): Promise<EcmIndex> {
     if (p >= base && (p + 8 <= base + buf.length || base + buf.length >= b.size)) return;
     base = p;
     buf = new Uint8Array(await b.slice(p, p + WINDOW).arrayBuffer());
-    if (!buf.length) throw new Error("ECM: truncated file");
+    if (buf.length === 0) throw new Error("ECM: truncated file");
   };
   let p = 4;
   let out = 0;
@@ -89,7 +89,7 @@ export async function readEcm(
 ): Promise<Uint8Array> {
   const end = Math.min(ix.size, off + len);
   const res = new Uint8Array(Math.max(0, end - off));
-  if (!res.length) return res;
+  if (res.length === 0) return res;
   let lo = 0;
   let hi = ix.out.length - 1;
   while (lo < hi) {

@@ -38,7 +38,7 @@ export function kanjiReader(font: MgsFont, local?: Uint8Array): KanjiReader {
       return find(font.shared, (lead - 0x90) * 255 + n + SHARED_BASE);
     if (lead === 0xb0 || lead === 0xd0) return find(font.shared, n + SHARED_BASE);
     if (lead === 0x9c) return find(local, n - 1);
-    return undefined;
+    return;
   };
 }
 

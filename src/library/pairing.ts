@@ -143,7 +143,7 @@ function layoutPicks(
     const inFile = banks
       .map((_, j) => j)
       .filter((j) => sameFile(banks[j], s0) && fits(s0, banks[j]));
-    if (!inFile.length) continue;
+    if (inFile.length === 0) continue;
     inFile.sort((a, b) => banks[a].offset - banks[b].offset);
     const near = (i: number, dirn: number) => neighbour(inFile, banks, songs[i], dirn);
     const best = bestSide(idx, near, banks, use);

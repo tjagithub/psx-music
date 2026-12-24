@@ -21,7 +21,7 @@ const st = Array.from({length: n}, (_, i) => ({
   name: d
     .subarray(4 + i * 12, 8 + i * 12)
     .toString("latin1")
-    .replace(/\0/g, ""),
+    .replaceAll("\0", ""),
   a: d.readUInt32LE(12 + i * 12) * 2048,
   b: 0,
 }));
@@ -61,7 +61,7 @@ for (const s of l.slices) {
     s.at + "-" + s.end,
     set.slice(0, 14).padEnd(14),
     [...hit].join(","),
-    (s.tracks[0].subtitle ?? "").replace(/\n/g, "/").slice(0, 36),
+    (s.tracks[0].subtitle ?? "").replaceAll("\n", "/").slice(0, 36),
   );
 }
 console.log("TITLES");

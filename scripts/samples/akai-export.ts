@@ -6,7 +6,7 @@ const HEADER = 150;
 const [p, outDir] = process.argv.slice(2);
 const disc = await openDisc(new File([Bun.file(p)], p.split("/").pop()!));
 if (!disc) throw new Error("not a disc image: " + p);
-const safe = (s: string) => s.replace(/[^A-Za-z0-9 #+.-]/g, "_").trim() || "_";
+const safe = (s: string) => s.replaceAll(/[^A-Za-z0-9 #+.-]/g, "_").trim() || "_";
 
 function wav(pcm: Uint8Array, rate: number): Uint8Array {
   const out = new Uint8Array(44 + pcm.length);
@@ -32,8 +32,8 @@ function wav(pcm: Uint8Array, rate: number): Uint8Array {
 }
 
 let n = 0,
-  skipped = 0,
-  seconds = 0;
+  seconds = 0,
+  skipped = 0;
 for (const pt of await partitions(disc.src)) {
   const samples = (await files(disc.src, pt)).filter((f) => f.type === 0x73 && f.size > HEADER);
   for (const f of samples) {

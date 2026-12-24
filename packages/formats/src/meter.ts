@@ -35,7 +35,7 @@ function headerMeter(seq: Sequence): Meter | null {
 /** How late a song's notes are against its bar events: up to half a sixteenth. */
 export function barLead(seq: Sequence): number {
   const {on} = onsets(seq);
-  const lead = on.length ? leadIn(on, seq.resolution) : 0;
+  const lead = on.length > 0 ? leadIn(on, seq.resolution) : 0;
   return lead <= seq.resolution / 8 ? lead : 0;
 }
 
@@ -140,13 +140,13 @@ function accents(notes: Onset[], shift: number, u: number, m: number) {
 }
 
 /** Beats per bar the bass cycle may give that are neither 3 nor 4 based. */
-const UNEVEN = [5, 7, 11, 13];
+const UNEVEN = new Set([5, 7, 11, 13]);
 
 /** Beats per bar that a bass cycle of n beats settles, or null when it doesn't. */
 function cycleBar(n: number): number | null {
   if (n && n % 12 && n % 4 === 0) return 4;
   if (n && n % 12 && n % 3 === 0) return 3;
-  if (UNEVEN.includes(n)) return n;
+  if (UNEVEN.has(n)) return n;
   return n === 10 || n === 14 ? n / 2 : null;
 }
 

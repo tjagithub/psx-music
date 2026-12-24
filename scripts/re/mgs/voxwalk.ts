@@ -7,12 +7,12 @@ const raw = new Uint8Array(await b.slice(lba0 * RAW, (lba0 + n) * RAW).arrayBuff
 const d = new Uint8Array(n * 2048);
 for (let s = 0; s < n; s++) d.set(raw.subarray(s * RAW + 24, s * RAW + 24 + 2048), s * 2048);
 const hex = (a: Uint8Array) => [...a].map((x) => x.toString(16).padStart(2, "0")).join(" ");
-let p = 0,
-  clips = 0,
+let clips = 0,
   lines = 0,
+  p = 0,
   runT = -1,
-  runN = 0,
-  runB = 0;
+  runB = 0,
+  runN = 0;
 const flush = () => {
   if (runN && lines < 400) {
     console.log("   type", runT.toString(16), "x" + runN, "bytes", runB);

@@ -171,8 +171,11 @@ export class Kcet {
   private modulation(c: Chan, n: number, v: number): void {
     const m = c.mod;
     if (n === 3) m.swap = v >= 64;
-    else if ((n === 2) !== m.swap) m.rate = v;
-    else m.depth = v * 2;
+    else if ((n === 2) === m.swap) {
+      m.depth = v * 2;
+    } else {
+      m.rate = v;
+    }
     if (n !== 1) return;
     m.on = v > 0;
     if (!m.rate || !m.depth) c.modAt = 0;

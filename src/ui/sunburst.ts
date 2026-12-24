@@ -207,7 +207,7 @@ export class Sunburst {
         {class: "dim"},
         [setOf(s), callOf(s)].filter(Boolean).join(" › ") + " · " + mmss(t.duration),
       ),
-      ...(also.length ? [h("div", {class: "dim"}, "also in: " + also.join("; "))] : []),
+      ...(also.length > 0 ? [h("div", {class: "dim"}, "also in: " + also.join("; "))] : []),
       ...(t.subtitle
         ? t.subtitle
             .split("\n")

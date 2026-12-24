@@ -37,7 +37,7 @@ export function encode(v: unknown, chunks: Uint8Array[]): Json {
     if (Array.isArray(x)) return x.map(walk);
     if (x instanceof Uint8Array) return {$: "b", v: chunk(x)};
     if (x instanceof Map) return {$: "m", v: [...x].map(([k, val]) => [walk(k), walk(val)])};
-    if (typeof x !== "object") throw new Error("spum cannot store a " + typeof x);
+    if (typeof x !== "object") throw new TypeError("spum cannot store a " + typeof x);
     return record(x, walk, chunk);
   };
   return walk(v);

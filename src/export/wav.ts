@@ -56,7 +56,7 @@ export function encodeWavBytes(
   const head = float ? 58 : 44;
   const data = n * ch * bytes;
   const tags = info ? infoChunk(info) : new Uint8Array(0);
-  const pad = tags.length ? data & 1 : 0;
+  const pad = tags.length > 0 ? data & 1 : 0;
   const buf = new ArrayBuffer(head + data + pad + tags.length);
   const v = new DataView(buf);
   const str = (o: number, s: string) => {

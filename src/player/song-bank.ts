@@ -69,7 +69,7 @@ function addKeys(
     const rs = instruments?.[n.prog];
     const r = rs?.find((x) => n.note >= x.min && n.note <= x.max);
     if (rs && !r) continue;
-    const key = r?.key !== undefined ? r.key + n.note - r.min : n.note;
+    const key = r?.key === undefined ? n.note : r.key + n.note - r.min;
     const prog = r ? r.prog : n.prog;
     const l = out.get(prog);
     if (l) l.push(key);

@@ -56,7 +56,7 @@ export class AlbumExport {
       return setStatus("An album export is already running");
     }
     const songs = albumSongs(this.d.view.visibleSongs(), (s) => !!lib.bank(s.bankId));
-    if (!songs.length)
+    if (songs.length === 0)
       return setStatus("No songs with a sound bank in the list: load a disc or clear the filter");
     const album = albumName(songs, this.d.view.query);
     const f = this.d.format();
@@ -114,11 +114,12 @@ export class AlbumExport {
       + hours
       + ")"
       + (r.failed ? ", " + r.failed + " failed" : "");
-    const where = !r.done.length
-      ? ", nothing saved"
-      : parts && parts.length > 1
-        ? " in " + parts.length + " zips: use Save on each part"
-        : " saved to " + sink.where;
+    const where =
+      r.done.length === 0
+        ? ", nothing saved"
+        : parts && parts.length > 1
+          ? " in " + parts.length + " zips: use Save on each part"
+          : " saved to " + sink.where;
     this.jobs.finish(what + where);
     setStatus("Album " + what + where);
   }

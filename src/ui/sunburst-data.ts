@@ -35,7 +35,7 @@ export function buildLayout(all: TrackEntry[], cur: TrackEntry): Layout | undefi
   const slices = [...by.values()]
     .map((s) => ({...s, at: s.at - lba, end: s.end - lba}))
     .sort((a, b) => a.at - b.at);
-  const sectors = v.file?.sectors ?? slices[slices.length - 1].end;
+  const sectors = v.file?.sectors ?? slices.at(-1)!.end;
   const sets = [...new Set(slices.map((s) => setOf(s)))];
   return {path: v.path, lba, sectors, slices, sets};
 }

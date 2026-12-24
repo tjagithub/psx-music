@@ -7,7 +7,7 @@ import {renderSong} from "../../src/export/render";
 import {Library} from "../../src/library/library";
 
 const [out, ...images] = process.argv.slice(2);
-if (!out?.endsWith(".spum") || !images.length)
+if (!out?.endsWith(".spum") || images.length === 0)
   throw new Error("usage: bun scripts/tools/spum.ts OUT.spum IMAGE...");
 
 const sources: SpumSource[] = [];

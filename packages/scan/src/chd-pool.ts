@@ -65,7 +65,7 @@ export function hunkPool(spawn: () => Worker, n: number): HunkPool {
   };
   return {
     decode(codec, src, size) {
-      if (!queue.length) queueMicrotask(flush);
+      if (queue.length === 0) queueMicrotask(flush);
       const job: HunkJob = {id: ++next, codec, src};
       queue.push({job, size});
       return new Promise((res, rej) => waiting.set(job.id, [res, rej]));

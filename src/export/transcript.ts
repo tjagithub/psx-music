@@ -68,7 +68,7 @@ interface Note {
 
 /** The marker line an event adds, after its position; tempo is the one in force before it. */
 function markText(e: SeqEvent, tempo: number, sec: number): string | undefined {
-  if (e.kind === TEMPO) return e.a !== tempo ? "  tempo " + bpm(e.a) + " bpm" : undefined;
+  if (e.kind === TEMPO) return e.a === tempo ? undefined : "  tempo " + bpm(e.a) + " bpm";
   if (e.kind === LOOP_START) return "  loop start";
   if (e.kind === LOOP_END) return "  loop end";
   return e.kind === END ? "  end (" + sec.toFixed(1) + " s)" : undefined;

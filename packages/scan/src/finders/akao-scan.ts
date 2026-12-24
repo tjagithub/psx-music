@@ -169,7 +169,7 @@ export function align(songs: {top: number}[], sets: {top: number}[]): number[] {
     for (let k = K - 1; k >= 0; k--)
       dp[s][k] = Math.max(dp[s + 1][k], dp[s][k + 1], score(s, k) + dp[s + 1][k + 1]);
   const pick = Array.from({length: S}, () => -1);
-  for (let s = 0, k = 0; s < S && k < K;) {
+  for (let k = 0, s = 0; s < S && k < K;) {
     if (score(s, k) > 0 && score(s, k) + dp[s + 1][k + 1] === dp[s][k]) pick[s++] = k++;
     else if (dp[s + 1][k] === dp[s][k]) s++;
     else k++;
@@ -182,7 +182,7 @@ export function align(songs: {top: number}[], sets: {top: number}[]): number[] {
     const ks = [...sets.keys()]
       .filter((k) => fit(k) >= 0)
       .sort((a, b) => Number(used.has(a)) - Number(used.has(b)) || fit(a) - fit(b));
-    if (!ks.length) continue;
+    if (ks.length === 0) continue;
     pick[s] = ks[0];
     used.add(ks[0]);
   }
@@ -204,7 +204,7 @@ export function musicSongs(
 ): {shared: number; sets: number[]; songs: RoomSong[]} | undefined {
   const p = pending.get(out);
   const music = p ? musicSets(p) : [];
-  const shared = p && music.length ? sharedSet(p, music[0]) : undefined;
+  const shared = p && music.length > 0 ? sharedSet(p, music[0]) : undefined;
   if (!p || !shared) return undefined;
   const sector = (h: SetHit): number => h.place.inner / 2048;
   const songs = p.songs

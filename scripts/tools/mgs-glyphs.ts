@@ -8,7 +8,7 @@ import {findFont} from "@psx/scan/mgs-fontres";
 import {openDisc} from "@psx/scan/sources";
 
 const images = process.argv.slice(2);
-if (!images.length) throw new Error("usage: mgs-glyphs.ts IMAGE...");
+if (images.length === 0) throw new Error("usage: mgs-glyphs.ts IMAGE...");
 const table = (await Bun.file(
   new URL("../../data/konami/kcej/metal-gear-solid/glyphs/mgs-glyphs.json", import.meta.url),
 ).json()) as {

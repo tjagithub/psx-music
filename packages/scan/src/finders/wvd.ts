@@ -144,7 +144,7 @@ async function finish(src: Source, ctx: ScanCtx, out: ScanResult): Promise<void>
     // optilint-disable-next-line await-in-loop -- stops at the first program that has the table
     const exe = await src.read(f.offset, f.size);
     const pairs = songBanks(exe, files);
-    if (!pairs.size) continue;
+    if (pairs.size === 0) continue;
     tagPairs(pairs, out);
     const reverb = areaReverb(exe);
     if (reverb) setReverb(reverb, out);

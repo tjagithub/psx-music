@@ -18,7 +18,7 @@ import {stageGroups} from "./stage-groups";
 import {stageRows} from "./stage-rows";
 
 const copiesNote = (c: string[]): string =>
-  c.length
+  c.length > 0
     ? "Identical copies merged here ("
       + c.length
       + "): "
@@ -199,7 +199,7 @@ export class LibraryView {
     const tip = discTip(d);
     const sec = (k: string, title: string, files: FileNode[]) => {
       const all = files.flatMap((f) => f.leaves);
-      return all.length
+      return all.length > 0
         ? [
             this.fold(
               key + k,
@@ -219,7 +219,7 @@ export class LibraryView {
         .filter((s) => s.error)
         .map((s) => h("div", {class: "lib-err"}, s.name + ": " + s.error)),
       ...(leafCount(d) ? [] : [h("div", {class: "lib-none"}, "No music found")]),
-      ...(trackLeaves.length
+      ...(trackLeaves.length > 0
         ? [
             this.fold(
               key + "/tracks",
@@ -236,7 +236,7 @@ export class LibraryView {
       ...sec("/effects", "Sound effects", d.effects),
       ...sec("/voice", "Voice", d.voice),
       ...sec("/cutscenes", "Cutscenes", d.cutscenes),
-      ...(d.cd.length
+      ...(d.cd.length > 0
         ? [
             this.fold(
               key + "/cd",
@@ -297,7 +297,7 @@ export class LibraryView {
    */
   private rows(key: string, list: Leaf[]): HTMLElement[] {
     const songs = list.flatMap((l) => (l.kind === "song" && l.e.uses ? [l.e] : []));
-    if (songs.length) return this.stages(songs);
+    if (songs.length > 0) return this.stages(songs);
     const part = (l: Leaf) => (l.kind === "song" || l.kind === "track" ? l.e.part : undefined);
     const out: HTMLElement[] = [];
     for (let i = 0; i < list.length;) {
@@ -337,7 +337,7 @@ export class LibraryView {
     const named = groups.filter(
       (g) => this.filter && g.stages.some((s) => s.toLowerCase().includes(this.filter)),
     );
-    return stageRows(named.length ? named : groups, this.playing, ({song, slot}) =>
+    return stageRows(named.length > 0 ? named : groups, this.playing, ({song, slot}) =>
       this.songRow(song, {short: (isEffect(song) ? "SFX " : "Song ") + slot}),
     );
   }

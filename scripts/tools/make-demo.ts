@@ -22,8 +22,7 @@ const bass = [48, 48, 53, 53, 48, 48, 55, 55];
 melody.forEach((n, i) => {
   ev.push(0x00, 0x90, n, 96);
   if (i % 2 === 0) ev.push(0x00, 0x91, bass[(i / 2) % 8], 100);
-  ev.push(0x00, 0x99, 60, 110);
-  ev.push(0x81, 0x70, 0x80, n, 0); // 240 ticks
+  ev.push(0x00, 0x99, 60, 110, 0x81, 0x70, 0x80, n, 0); // 240 ticks
   if (i % 2 === 1) ev.push(0x00, 0x81, bass[((i - 1) / 2) % 8], 0);
 });
 ev.push(0x00, 0xb0, 99, 30, 0x00, 0xff, 0x2f);

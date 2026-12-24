@@ -38,7 +38,7 @@ console.log(`${slots} sample entries, ${distinct} distinct`);
 console.log("\nContained in another bank (same programs, settings and samples):");
 for (const a of banks) {
   const hosts = banks.filter((b) => b !== a && contains(b, a));
-  if (hosts.length) console.log(`  ${a.name} in ${hosts.map((b) => b.name).join(", ")}`);
+  if (hosts.length > 0) console.log(`  ${a.name} in ${hosts.map((b) => b.name).join(", ")}`);
 }
 
 const same: string[] = [];

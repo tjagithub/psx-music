@@ -16,7 +16,7 @@ while (p < d.length) {
   const t = d[p],
     size = d[p + 1] | (d[p + 2] << 8) | (d[p + 3] << 16);
   if (t === 0xf0 || size < 4) break;
-  if (t === 2 && !hdr.length) hdr = [...d.subarray(p, p + size)];
+  if (t === 2 && hdr.length === 0) hdr = [...d.subarray(p, p + size)];
   if (t === 1) parts.push(d.subarray(p + 4, p + size));
   p += size;
 }
@@ -44,8 +44,8 @@ const mono = dec(parts);
 const L = dec(parts.map((u) => u.subarray(0, u.length >> 1))),
   R = dec(parts.map((u) => u.subarray(u.length >> 1)));
 const corr = (a: Int16Array, c: Int16Array) => {
-  let ab = 0,
-    aa = 0,
+  let aa = 0,
+    ab = 0,
     cc = 0;
   for (let i = 0; i < Math.min(a.length, c.length); i++) {
     ab += a[i] * c[i];
@@ -55,8 +55,8 @@ const corr = (a: Int16Array, c: Int16Array) => {
   return ab / Math.sqrt(aa * cc || 1);
 };
 const rough = (a: Int16Array) => {
-  let df = 0,
-    ab = 0;
+  let ab = 0,
+    df = 0;
   for (let i = 1; i < a.length; i++) {
     df += Math.abs(a[i] - a[i - 1]);
     ab += Math.abs(a[i]);

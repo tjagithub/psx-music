@@ -11,9 +11,9 @@ for (let s = 0; s + N < x.length; s += N) {
   let best = 0,
     lag = 0;
   for (let L = Math.round(rate / 400); L <= Math.round(rate / 60); L++) {
-    let c = 0,
-      a = 0,
-      b = 0;
+    let a = 0,
+      b = 0,
+      c = 0;
     for (let i = 0; i + L < N; i++) {
       c += x[s + i] * x[s + i + L];
       a += x[s + i] ** 2;

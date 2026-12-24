@@ -126,7 +126,7 @@ function layout(
     const read = readBlock(d, toneBase + b * 512, n, vs, i);
     score += read.score;
     const {tones} = read;
-    if (tones.length)
+    if (tones.length > 0)
       programs[i] = {index: i, mvol: p.mvol, prior: p.prior, mode: p.mode, mpan: p.mpan, tones};
   }
   return {programs, score};

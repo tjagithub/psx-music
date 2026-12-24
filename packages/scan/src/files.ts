@@ -39,7 +39,7 @@ function skipMedia(src: Source, files: IsoFile[]): Source {
   const holes = files
     .filter((f) => MEDIA.test(f.path) && f.size >= 1 << 20)
     .map((f) => [f.lba * 2048, f.lba * 2048 + Math.ceil(f.size / 2048) * 2048]);
-  if (!holes.length) return src;
+  if (holes.length === 0) return src;
   return {
     size: src.size,
     async read(o, n) {

@@ -17,7 +17,7 @@ async function lcdFiles(src: Source, ctx: ScanCtx, where: ReturnType<ScanCtx["pl
   const onDisc = (ctx.files?.() ?? ctx.siblings?.(where) ?? []).filter(
     (f) => LCD.test(f.path) && (top(f.path) || dir(f.path)) === home && f.size <= 1 << 21,
   );
-  return onDisc.length
+  return onDisc.length > 0
     ? onDisc.map((f) => ({path: f.path, read: () => src.read(f.offset, f.size)}))
     : ((await ctx.loose?.(LCD)) ?? []).map((f) => ({path: f.path, read: async () => f.data}));
 }
@@ -42,7 +42,7 @@ async function scanWmd(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   const m = parseWmd(await src.read(off, Math.min(where.fileSize ?? 1 << 20, 1 << 20)), 0);
   if (!m) return;
   const {data, from} = await lcdSamples(await lcdFiles(src, ctx, where), m.sampleSizes);
-  if (!data.size) return;
+  if (data.size === 0) return;
   const vagOffsets = [0];
   const vagSizes = [0];
   let acc = 0;
@@ -57,7 +57,7 @@ async function scanWmd(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   // Tones whose sample is not on the disc cannot sound; dropping them keeps pairing coverage honest.
   const programs = m.programs.map((p) => {
     const tones = p?.tones.filter((t) => data.has(t.vag - 1)) ?? [];
-    return p && tones.length ? {...p, tones} : null;
+    return p && tones.length > 0 ? {...p, tones} : null;
   });
   const extra = {format: "WESS", family: "wess"};
   out.banks.push({

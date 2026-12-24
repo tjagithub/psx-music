@@ -13,7 +13,7 @@ import {flatten} from "./tracks";
 function splitRegions(d: Uint8Array, o: number, end: number): SongRegion[] {
   const out: SongRegion[] = [];
   for (let e = o; e + 8 <= end && d[e] < 0x80; e += 8) {
-    const prev = out[out.length - 1];
+    const prev = out.at(-1);
     const r: SongRegion = {
       prog: d[e],
       min: d[e + 1],
@@ -25,9 +25,9 @@ function splitRegions(d: Uint8Array, o: number, end: number): SongRegion[] {
     if (prev && r.min - prev.max > 1) r.min = prev.max + 1;
     if (!prev || r.max > prev.max) out.push(r);
   }
-  if (out.length) {
+  if (out.length > 0) {
     out[0].min = 0;
-    out[out.length - 1].max = 127;
+    out.at(-1)!.max = 127;
   }
   return out;
 }

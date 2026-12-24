@@ -21,7 +21,7 @@ export interface RoomSong {
 // The starts rise; an empty slot starts where the next one does.
 /** Slot → index in `sets` (sectors), from the game program. */
 export function setSlots(exe: Uint8Array, shared: number, sets: number[]): Map<number, number> {
-  for (let o = 0; sets.length && o + 6 <= exe.length; o += 4) {
+  for (let o = 0; sets.length > 0 && o + 6 <= exe.length; o += 4) {
     if (u32(exe, o) !== shared || u16(exe, o + 4) !== 0) continue;
     const starts: number[] = [];
     for (let p = o + 4; p + 2 <= exe.length; p += 2) {
@@ -63,9 +63,9 @@ export async function roomSets(
   for (const f of gamePrograms(files)) {
     // optilint-disable-next-line await-in-loop -- stops at the first program that has the table
     slots = setSlots(await src.read(f.offset, f.size), shared, sets);
-    if (slots.size) break;
+    if (slots.size > 0) break;
   }
-  if (!slots.size) return out;
+  if (slots.size === 0) return out;
   for (const s of songs) {
     if (out.has(s.id)) continue;
     // optilint-disable-next-line await-in-loop -- one copy of each song is enough

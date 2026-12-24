@@ -87,7 +87,7 @@ function stageBank(
   if (!samples) return null;
   const {ctx, path, out} = place;
   const {offset} = own[0] ?? common;
-  const where = {...ctx.place(offset), entry: own.length ? stage.name : "init"};
+  const where = {...ctx.place(offset), entry: own.length > 0 ? stage.name : "init"};
   const bank: FoundBank = {
     ...found(where, MGS, ctx.origin, offset),
     ...samples,
@@ -181,7 +181,7 @@ async function scanStages(src: Source, dir: DiscFile, ctx: ScanCtx, out: ScanRes
   const taken = new Map<string, SongUse[]>();
   const place = {ctx, path: dir.path, out, drums};
   for (const stage of stages) {
-    if (!stage.waves.length && !stage.songs.length) continue;
+    if (stage.waves.length === 0 && stage.songs.length === 0) continue;
     const listed = stageBank(stage, common, seen, place);
     if (!listed) continue;
     for (const [i, notes] of stage.played)

@@ -6,7 +6,7 @@ for (let i = raw.indexOf("28b52ffd", 0, "hex"); i >= 0; i = raw.indexOf("28b52ff
   try {
     frames.push(Buffer.from(Bun.zstdDecompressSync(raw.subarray(i))));
   } catch {}
-const st = frames.find((f) => f.indexOf("\x03\0\0\0SPU", 0, "latin1") >= 0)!;
+const st = frames.find((f) => f.indexOf("\u0003\0\0\0SPU", 0, "latin1") >= 0)!;
 console.log(
   "frames",
   frames.map((f) => f.length),
@@ -22,6 +22,6 @@ for (const p of pats)
         st
           .subarray(Math.max(0, i - 16), i + 48)
           .toString("latin1")
-          .replace(/[^\x20-\x7e]/g, "."),
+          .replaceAll(/[^\x20-\x7E]/g, "."),
       ),
     );

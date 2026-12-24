@@ -3,7 +3,7 @@ export async function droppedFiles(dt: DataTransfer): Promise<File[]> {
   const entries = [...dt.items]
     .map((i) => i.webkitGetAsEntry?.())
     .filter((e): e is FileSystemEntry => !!e);
-  if (!entries.length) return [...dt.files];
+  if (entries.length === 0) return [...dt.files];
   const out: File[] = [];
   const walk = async (e: FileSystemEntry, depth: number): Promise<void> => {
     if (e.isFile) {
@@ -14,7 +14,7 @@ export async function droppedFiles(dt: DataTransfer): Promise<File[]> {
         const batch = await new Promise<FileSystemEntry[]>((res, rej) =>
           reader.readEntries(res, rej),
         );
-        if (!batch.length) break;
+        if (batch.length === 0) break;
         for (const c of batch) await walk(c, depth + 1);
       }
     }

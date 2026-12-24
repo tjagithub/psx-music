@@ -10,11 +10,11 @@ const lib = new Library();
 lib.add(f.name, r.kind, r, undefined, r.tags);
 const sec = +(process.argv[3] ?? 8);
 let bad = 0,
-  songs = 0,
-  slurs = 0,
   lfos = 0,
-  stuck = 0,
-  maxVib = 0;
+  maxVib = 0,
+  slurs = 0,
+  songs = 0,
+  stuck = 0;
 for (const s of lib.songs) {
   const b = s.bankId === undefined ? undefined : lib.bank(s.bankId);
   if (!b || !s.seq.driverHz) continue;

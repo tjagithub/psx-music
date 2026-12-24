@@ -7,7 +7,7 @@ const INT = 0x0a;
 const SHARED = 3;
 /** The set of clips no stage plays, or that too many stages play. */
 export const MISC = "Misc";
-const TITLE = /- ([\x20-\x7e]{3,30}?) -\0/g;
+const TITLE = /- ([\x20-\x7E]{3,30}?) -\0/g;
 
 export interface StageCalls {
   /** Stages in STAGE.DIR order. */
@@ -37,7 +37,7 @@ async function entries(read: Read, dir: IsoFile): Promise<{name: string; a: numb
   const v = new DataView(all.buffer, all.byteOffset);
   const out: {name: string; a: number; b: number}[] = [];
   for (let o = 4; o + 12 <= size; o += 12) {
-    const name = String.fromCharCode(...all.subarray(o, o + 4)).replace(/\0/g, "");
+    const name = String.fromCharCode(...all.subarray(o, o + 4)).replaceAll("\0", "");
     out.push({name, a: v.getUint32(o + 8, true), b: total});
   }
   out.forEach((e, i) => (e.b = out[i + 1]?.a ?? total));
@@ -93,7 +93,7 @@ export function stageSet(
   const hit = s.at.get(at) ?? s.loose.get(at) ?? [];
   const names = [...hit].sort((a, b) => s.order.indexOf(a) - s.order.indexOf(b));
   const titles = [...new Set(names.map((n) => s.title.get(n) ?? n))];
-  if (!titles.length || titles.length > SHARED)
+  if (titles.length === 0 || titles.length > SHARED)
     return {set: MISC, bare: "set", rank: s.order.length};
   return {
     set: titles[0],

@@ -96,8 +96,7 @@ export class JobsView implements AlbumUi {
     });
     this.saves = [];
     this.partNames = parts?.map((p) => p.name) ?? [];
-    if (!parts) this.list.replaceChildren(...this.rows.map((r) => r.el));
-    else
+    if (parts) {
       this.list.replaceChildren(
         ...parts.map((p) => {
           const save = h(
@@ -127,6 +126,9 @@ export class JobsView implements AlbumUi {
           );
         }),
       );
+    } else {
+      this.list.replaceChildren(...this.rows.map((r) => r.el));
+    }
     this.sub.dataset.workers = String(workers);
     this.el.hidden = false;
     // After the click that started the export, which would otherwise close it as an outside click.

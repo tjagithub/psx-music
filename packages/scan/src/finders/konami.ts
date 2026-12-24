@@ -68,7 +68,7 @@ async function scanKdt(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
 /** Most Silent Hill songs set every channel volume to 0 for the game to set; they play at 110. */
 function gameVolume(seq: Sequence): Sequence {
   const vol = seq.events.filter((e) => e.kind === CC && e.a === 7);
-  if (!vol.length || vol.some((e) => e.b > 0)) return seq;
+  if (vol.length === 0 || vol.some((e) => e.b > 0)) return seq;
   return {
     ...seq,
     events: seq.events.map((e) => (e.kind === CC && e.a === 7 ? {...e, b: 110} : e)),

@@ -8,7 +8,7 @@ const OUT = new URL("../../public/serials.local.json", import.meta.url).pathname
 const args = Bun.argv.slice(2);
 const refresh = args.includes("--refresh");
 const dirs = args.filter((a) => !a.startsWith("--"));
-if (!dirs.length) throw new Error("usage: bun scripts/tools/serials.ts DIR... [--refresh]");
+if (dirs.length === 0) throw new Error("usage: bun scripts/tools/serials.ts DIR... [--refresh]");
 
 const out = Bun.file(OUT);
 const table: Record<string, SerialInfo> = (await out.exists()) ? await out.json() : {};

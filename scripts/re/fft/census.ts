@@ -88,12 +88,12 @@ for (const f of files.filter((x) => /\.SMD$/i.test(x.path))) {
       let p = o + u16(d, o + 0x22 + t * 2);
       const end = o + size;
       let prog = -1,
-        percOn = false,
         early = 0,
         percNotes = 0,
+        percOn = false,
         progs = new Set<number>(),
-        fe = 0,
-        ae = 0;
+        ae = 0,
+        fe = 0;
       for (let n = 0; p < end && n < 20000; n++) {
         const op = d[p++];
         if (op < 0x80) {

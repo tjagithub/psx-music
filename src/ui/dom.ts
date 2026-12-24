@@ -92,7 +92,7 @@ export function fit(c: HTMLCanvasElement): CanvasRenderingContext2D {
 export function download(blob: Blob, name: string): void {
   const a = h("a", {
     href: URL.createObjectURL(blob),
-    download: name.replace(/[\\/:*?"<>|@#]+/g, "_"),
+    download: name.replaceAll(/[\\/:*?"<>|@#]+/g, "_"),
   });
   document.body.append(a);
   a.click();

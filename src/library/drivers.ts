@@ -57,13 +57,13 @@ export function driverGaps(family: string, seq: Sequence): Effect[] {
     if (e.status === "played") return [];
     if (!e.events) return [e];
     const used = e.events.filter((l) => sent[l]);
-    return used.length ? [{...e, note: e.note + " This song: " + times(used, sent) + "."}] : [];
+    return used.length > 0 ? [{...e, note: e.note + " This song: " + times(used, sent) + "."}] : [];
   });
   const claimed = new Set(effects.flatMap((e) => e.events ?? []));
   const rest = Object.keys(sent)
     .filter((l) => !claimed.has(l))
     .sort((a, b) => sent[b] - sent[a]);
-  if (!rest.length) return gaps;
+  if (rest.length === 0) return gaps;
   const note = "Sent by this song and not played: " + times(rest, sent) + ".";
   return [
     ...gaps,

@@ -28,10 +28,11 @@ export function mergeDuplicates<T extends {name: string; copies: string[]}>(
   for (const it of items) {
     const k = key(it);
     const keep = first.get(k);
-    if (!keep) first.set(k, it);
-    else {
+    if (keep) {
       keep.copies.push(it.name);
       removed.set(it, keep);
+    } else {
+      first.set(k, it);
     }
   }
   return {kept: items.filter((it) => !removed.has(it)), removed};

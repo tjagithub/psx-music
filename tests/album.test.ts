@@ -72,7 +72,7 @@ describe("album export", () => {
     expect(v.getUint32(4, true)).toBe(d.length - 8);
     const at = 44 + 9 + 1;
     expect(new TextDecoder().decode(d.subarray(at, at + 4))).toBe("LIST");
-    expect(new TextDecoder().decode(d.subarray(at + 8, at + 20))).toBe("INFOINAM\x08\0\0\0");
+    expect(new TextDecoder().decode(d.subarray(at + 8, at + 20))).toBe("INFOINAM\u0008\0\0\0");
     expect(new TextDecoder().decode(d.subarray(at + 20, at + 27))).toBe("Destiny");
     expect(v.getUint32(at + 4, true)).toBe(d.length - at - 8);
   });

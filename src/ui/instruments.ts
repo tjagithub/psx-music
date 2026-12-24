@@ -235,7 +235,8 @@ export class Instruments {
   private tuning(prog: number, t: Tone): Tuning {
     const root = t.center - t.shift / 128;
     const keys = this.keysOf(prog, t);
-    const oct = keys.length ? Math.max(-4, Math.min(2, Math.round((median(keys) - root) / 12))) : 0;
+    const oct =
+      keys.length > 0 ? Math.max(-4, Math.min(2, Math.round((median(keys) - root) / 12))) : 0;
     return {root, oct, rate: Math.round(44100 * 2 ** oct), keys};
   }
 
@@ -346,9 +347,8 @@ interface Tuning {
 }
 
 function tuningNote({root, oct, rate, keys}: Tuning): string {
-  const played = keys.length
-    ? " · the game plays it around " + noteName(Math.round(median(keys)))
-    : "";
+  const played =
+    keys.length > 0 ? " · the game plays it around " + noteName(Math.round(median(keys))) : "";
   if (!oct) return "Root " + keyName(root) + " at 44100 Hz" + played;
   return (
     "Root "
@@ -385,7 +385,7 @@ function keyName(k: number): string {
 
 /** The middle 90% of played keys as a range, or blank when no song plays them. */
 function playedRange(keys: number[]): string {
-  if (!keys.length) return "";
+  if (keys.length === 0) return "";
   const s = keys.slice().sort((x, y) => x - y);
   const lo = s[Math.floor(s.length * 0.05)];
   const hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];

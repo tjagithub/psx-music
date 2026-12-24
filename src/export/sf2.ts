@@ -14,18 +14,18 @@ export interface Sf2Options {
 }
 
 // SoundFont 2.01 generator numbers.
-const PAN = 17,
-  ATTACK_ENV = 34,
+const ATTACK_ENV = 34,
   DECAY_ENV = 36,
-  SUSTAIN_ENV = 37,
-  RELEASE_ENV = 38,
   INSTRUMENT = 41,
-  KEY_RANGE = 43;
+  KEY_RANGE = 43,
+  PAN = 17,
+  RELEASE_ENV = 38,
+  SUSTAIN_ENV = 37;
 const ATTENUATION = 48,
   FINE_TUNE = 52,
+  ROOT_KEY = 58,
   SAMPLE_ID = 53,
-  SAMPLE_MODES = 54,
-  ROOT_KEY = 58;
+  SAMPLE_MODES = 54;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const timecents = (sec: number) =>
@@ -226,16 +226,16 @@ export function bankToSf2(bank: Bank, o: Sf2Options = {}): Uint8Array {
   const inst = new W(),
     ibag = new W(),
     igen = new W();
-  let instCount = 0,
-    ibagCount = 0,
-    igenCount = 0;
+  let ibagCount = 0,
+    igenCount = 0,
+    instCount = 0;
   const gen = (w: W, op: number, amount: number) => w.u16(op).u16(amount & 0xffff);
   const programs: {index: number; inst: number}[] = [];
   const envCache: EnvCache = new Map();
   bank.programs.forEach((p: Program | null, index) => {
     if (!p || index > 127) return;
     const zones = zonesOf(p, sampleFor);
-    if (!zones.length) return;
+    if (zones.length === 0) return;
     inst.name("Program " + index).u16(ibagCount);
     for (const zone of zones) {
       ibag.u16(igenCount).u16(0);

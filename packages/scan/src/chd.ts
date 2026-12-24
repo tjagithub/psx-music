@@ -110,7 +110,7 @@ export class Chd {
       throw new Error("This CHD needs a parent CHD, which is not supported");
     const names = [16, 20, 24, 28].map((o) => tag(be32(h, o)));
     const bad = names.filter((n) => n && !CODECS[n]);
-    if (bad.length)
+    if (bad.length > 0)
       throw new Error(
         "CHD codec "
           + bad.join(", ")
@@ -123,7 +123,10 @@ export class Chd {
     if (hunkBytes % FRAME) throw new Error("not a CD CHD (hunk size " + hunkBytes + ")");
     const hunks = Math.ceil(logical / hunkBytes);
     let map: HunkMap;
-    if (!names[0]) {
+    if (names[0]) {
+      const head = await read(mapOff, 16);
+      map = decodeMap(head, await read(mapOff + 16, be32(head, 0)), hunks, hunkBytes, unitBytes);
+    } else {
       const raw = await read(mapOff, hunks * 4);
       map = {
         type: new Uint8Array(hunks).fill(Hunk.None),
@@ -132,12 +135,10 @@ export class Chd {
         crc: new Uint16Array(hunks),
       };
       for (let i = 0; i < hunks; i++) map.offset[i] = be32(raw, i * 4) * hunkBytes;
-    } else {
-      const head = await read(mapOff, 16);
-      map = decodeMap(head, await read(mapOff + 16, be32(head, 0)), hunks, hunkBytes, unitBytes);
     }
     const tracks = await readTracks(read, be64(h, 48));
-    if (!tracks.length) throw new Error("CHD has no CD track list: only CD images are supported");
+    if (tracks.length === 0)
+      throw new Error("CHD has no CD track list: only CD images are supported");
     return new Chd(b, hunkBytes, map, names, tracks);
   }
 
@@ -165,7 +166,7 @@ export class Chd {
         out[i - a] = this.hunk(i);
       else miss.push(i);
     }
-    if (!miss.length) return out;
+    if (miss.length === 0) return out;
     const lo = Math.min(...miss.map((i) => offset[i]));
     const hi = Math.max(...miss.map((i) => offset[i] + length[i]));
     const buf = this.b

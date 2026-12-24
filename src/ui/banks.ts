@@ -61,7 +61,7 @@ export class Banks {
     const sections = padSections(s, this.banks, this.filter.value);
     const ids = sections.flatMap((x) => x.groups.flatMap((g) => g.pads.map((p) => p.bank.id)));
     const key = ids.join();
-    if (key !== this.built || !ids.length) {
+    if (key !== this.built || ids.length === 0) {
       this.built = key;
       this.pads.clear();
       this.holds.clear();
@@ -127,18 +127,19 @@ export class Banks {
     this.auto.classList.toggle("on", !s.manual);
     this.auto.title = auto ? "Use the automatic pick: " + auto.label : "No bank matched this song";
     this.none.classList.toggle("on", s.manual && s.bankId < 0);
-    this.note.textContent = this.pads.size
-      ? full + " of " + this.pads.size + " banks play every note of this song"
-      : this.filter.value
-        ? "No bank matches the filter"
-        : "No bank of this song's format was found";
+    this.note.textContent =
+      this.pads.size > 0
+        ? full + " of " + this.pads.size + " banks play every note of this song"
+        : this.filter.value
+          ? "No bank matches the filter"
+          : "No bank of this song's format was found";
   }
 }
 
 /** The songs a bank belongs to, or how many programs it has when no song picks it. */
 function padNote(b: BankEntry, songs: string[]): string {
   const warn = b.fit < 0.5 ? "⚠ " : "";
-  if (!songs.length) return warn + b.programs.filter(Boolean).length + "p";
+  if (songs.length === 0) return warn + b.programs.filter(Boolean).length + "p";
   return warn + songs[0] + (songs.length > 1 ? " +" + (songs.length - 1) : "");
 }
 
@@ -156,12 +157,12 @@ function padTip(
       + " programs, "
       + b.vagSizes.filter(Boolean).length
       + " samples",
-    songs.length
+    songs.length > 0
       ? "Automatic pick for "
         + songs.slice(0, 8).join(", ")
         + (songs.length > 8 ? " and " + (songs.length - 8) + " more" : "")
       : "No song picks it automatically",
-    holds.length ? "Stands in for " + holds.map((x) => x.label).join(", ") : "",
+    holds.length > 0 ? "Stands in for " + holds.map((x) => x.label).join(", ") : "",
     share === 1 ? "Plays every note of the song" : "Plays " + pct + "% of the song's notes",
     b.fit < 0.5 ? "⚠ Its sample data was not found: it will sound wrong" : "",
   ]

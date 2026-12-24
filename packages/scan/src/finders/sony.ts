@@ -13,7 +13,7 @@ type Scan = (src: Source, off: number, ctx: ScanCtx, out: ScanResult) => Promise
 async function scanSeq(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   let d = await src.read(off, 1 << 16);
   let seqs = parseSeq(d, 0, true);
-  if (!seqs.length || seqs[seqs.length - 1].events.at(-1)?.kind !== END) {
+  if (seqs.length === 0 || seqs.at(-1)!.events.at(-1)?.kind !== END) {
     if (d.length === 1 << 16) d = await src.read(off, 1 << 20);
     const again = parseSeq(d, 0, false);
     if (again.length >= seqs.length) seqs = again;
