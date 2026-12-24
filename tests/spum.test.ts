@@ -1,6 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import {readSpum, type SpumSource, writeSpum} from "../src/export/spum";
 import {unzip} from "../src/export/zip";
+import {isPack, openPack} from "../src/scan/pack";
 
 const bank = (name: string, vb: number[]) => ({
   name,
@@ -38,6 +39,21 @@ describe("spum", () => {
     const data = new Uint8Array(await (await writeSpum([source])).arrayBuffer());
     const chunks = [...unzip(data).keys()].filter((n) => n.startsWith("chunks/"));
     expect(chunks).toHaveLength(3);
+  });
+
+  test("opens as one scan result per disc", async () => {
+    const two = {...source, name: "disc 2", warning: "damaged"};
+    const f = new File([await writeSpum([source, two])], "Pack.SPUM");
+    expect(isPack(f.name)).toBe(true);
+    const found = await openPack(f);
+    expect(found.map((e) => [e.file, e.warning, e.more])).toEqual([
+      ["disc", undefined, true],
+      ["disc 2", "damaged", false],
+    ]);
+    // The worker transfers each body, which fails if two share a buffer.
+    const bodies = found.flatMap((e) => e.banks.map((b) => b.vb.buffer));
+    expect(new Set(bodies).size).toBe(4);
+    expect(found[1].banks[0].vb).toEqual(source.banks[0].vb);
   });
 
   test("rejects other files", async () => {

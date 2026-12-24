@@ -57,7 +57,7 @@ export class ScanClient {
     const warnings: string[] = [];
     let read = 0;
     const event = (e: ScanEvent) => {
-      if (e.t === "file") read++;
+      if (e.t === "file" && !e.more) read++;
       if (e.t === "file" && e.error) errors.push(e.file + ": " + e.error);
       if (e.t === "file" && e.warning) warnings.push(e.file + ": " + e.warning);
       row.progress((read + (e.t === "progress" ? e.frac : 0)) / n);

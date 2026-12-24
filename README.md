@@ -8,6 +8,7 @@ A browser app that finds, plays and visualizes PlayStation (PS1) sequenced music
 - **CD audio**: Red Book tracks are listed under _CD audio_ and play with a stereo waveform view. For `.bin` images, drop the `.cue` with them (single-file and one-file-per-track sheets both work); the audio streams straight from the image. CHD audio tracks are decoded by the worker threads. _Export_ saves a track as WAV.
 - **XA audio**: XA-ADPCM streams (`.XA`, `.STR` movies and any file holding Form 2 audio sectors) are listed under _XA audio_, one entry per channel and stream (movies packed into one file, as in Metal Gear Solid's `ZMOVIE.STR`, get one each), and decoded bit-exactly (checked against ffmpeg) at their own 37.8 or 18.9 kHz.
 - **PSF / MiniPSF** rips: the program is decompressed and scanned for embedded SEQ/VAB data.
+- **`.spum` packs**: the songs and banks of one or more discs in one file, each shared sample stored once. Make one with `bun scripts/tools/spum.ts OUT.spum IMAGE...` and open it like a disc. CD audio, XA and voice clips are left out. Rebuild packs after a parser fix, so keep the images.
 - **Loose files**: `.seq`, `.sep`, `.vab`, `.vh` + `.vb`, `.vag`, or any raw dump. You can drop whole folders.
 
 The app scans for these formats:

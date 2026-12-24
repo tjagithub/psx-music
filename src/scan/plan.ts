@@ -33,6 +33,8 @@ export interface FileFound {
   tags?: Record<string, string>;
   error?: string;
   warning?: string;
+  /** Set when another source from the same file follows, as in a pack. */
+  more?: boolean;
 }
 export type ScanEvent = {t: "progress"; file: string; frac: number} | FileFound;
 

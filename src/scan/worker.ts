@@ -11,7 +11,15 @@ import {scanFile} from "@psx/scan/files";
 import {workerCap} from "@psx/scan/job-queue";
 import {type JobContext, serveJobs} from "@psx/scan/job-worker";
 import {type GlyphNames, namesFromJson} from "@psx/formats/mgs-font";
-import {nothing, type ScanEvent, type ScanItem, type ScanJob, type ScanRequest} from "./plan";
+import {isPack, openPack} from "./pack";
+import {
+  type FileFound,
+  nothing,
+  type ScanEvent,
+  type ScanItem,
+  type ScanJob,
+  type ScanRequest,
+} from "./plan";
 
 // This worker is one of the cap.
 const decoders = workerCap(navigator.hardwareConcurrency || 4) - 1;
@@ -37,6 +45,12 @@ async function tracksOf(
   return [...red, ...xa];
 }
 
+/** The sample bodies, which are handed over instead of copied. */
+const bodies = (r: Pick<FileFound, "banks" | "vags">): Transferable[] => [
+  ...r.banks.map((b) => b.vb.buffer as ArrayBuffer),
+  ...r.vags.map((v) => v.data.buffer as ArrayBuffer),
+];
+
 async function scanItem(
   {file, cd}: ScanItem,
   files: File[],
@@ -46,6 +60,12 @@ async function scanItem(
   const f = files[file];
   const send = (e: ScanEvent, transfer?: Transferable[]) => emit(e, transfer);
   try {
+    if (isPack(f.name)) {
+      const found = await openPack(f);
+      signal.throwIfAborted();
+      for (const e of found) send(e, bodies(e));
+      return;
+    }
     const r = await scanFile(
       f,
       files,
@@ -56,10 +76,7 @@ async function scanItem(
     );
     const {kind, banks, seqs, vags, tags, warning} = r;
     const tracks = await tracksOf(r, f, cd);
-    send({t: "file", file: f.name, kind, banks, seqs, vags, tracks, tags, warning}, [
-      ...banks.map((b) => b.vb.buffer as ArrayBuffer),
-      ...vags.map((v) => v.data.buffer as ArrayBuffer),
-    ]);
+    send({t: "file", file: f.name, kind, banks, seqs, vags, tracks, tags, warning}, bodies(r));
   } catch (err) {
     signal.throwIfAborted();
     send({t: "file", file: f.name, kind: "error", ...nothing(), tracks: cd, error: String(err)});

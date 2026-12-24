@@ -15,7 +15,7 @@ export function crc32(d: Uint8Array): number {
 export function unzip(d: Uint8Array): Map<string, Uint8Array> {
   const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const end = d.length - 22;
-  if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw new Error("not a zip");
+  if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw new Error("not a zip, or cut short");
   const out = new Map<string, Uint8Array>();
   let at = v.getUint32(end + 16, true);
   for (let i = v.getUint16(end + 10, true); i > 0; i--) {
