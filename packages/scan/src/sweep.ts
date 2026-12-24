@@ -18,9 +18,16 @@ export async function findHits(
   const first = new Uint8Array(256);
   for (const s of sigs) first[s.charCodeAt(0)] = 1;
   const hits: [number, number][] = [];
+  const read = (pos: number): Promise<Uint8Array> => {
+    const d = src.read(pos, CHUNK + 3);
+    d.catch(() => {}); // the sweep may stop before it awaits this one
+    return d;
+  };
+  let next = read(0);
   for (let pos = 0; pos < src.size && hits.length < MAX_HITS; pos += CHUNK) {
-    // optilint-disable-next-line await-in-loop -- chunks are read in order to bound memory
-    const d = await src.read(pos, CHUNK + 3);
+    // optilint-disable-next-line await-in-loop -- in order to bound memory: one chunk ahead
+    const d = await next;
+    if (pos + CHUNK < src.size) next = read(pos + CHUNK);
     const lim = Math.min(CHUNK, d.length - 3);
     for (let i = 0; i < lim; i++) {
       if (!first[d[i]]) continue;
