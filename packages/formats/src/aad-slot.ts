@@ -55,6 +55,13 @@ export class AadSlot {
     if (t.delta > NEVER) return Infinity;
     return this.at + (t.last + t.delta - this.tick) * this.usPerTick;
   }
+
+  /** When the first of the tracks is due. */
+  nextDue(): number {
+    let tick = Infinity;
+    for (const t of this.tracks) if (t.delta <= NEVER) tick = Math.min(tick, t.last + t.delta);
+    return tick === Infinity ? tick : this.at + (tick - this.tick) * this.usPerTick;
+  }
 }
 
 /** What the sequence commands can do to the sequencer. */

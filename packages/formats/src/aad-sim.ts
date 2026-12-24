@@ -175,10 +175,11 @@ export class AadSim implements AadDriver {
   /** Runs the slot's tracks up to now and returns how many commands that took. */
   private runSlot(s: AadSlot, limit: number): number {
     let n = 0;
+    if (!s.running || s.nextDue() > this.now + 0.5) return n;
     for (let before = -1; before !== n && s.running;) {
       before = n;
       for (const t of s.tracks) {
-        while (n < limit && s.running && s.tracks.includes(t) && s.due(t) <= this.now + 0.5) {
+        while (s.due(t) <= this.now + 0.5 && n < limit && s.running && s.tracks.includes(t)) {
           this.execute(s, t);
           n++;
         }
@@ -198,7 +199,7 @@ export class AadSim implements AadDriver {
   run(maxUs = 640e6): {end: number; loop: Loop | null} {
     while (this.step()) {
       const live = this.slots.filter((s) => s.running);
-      const next = Math.min(...live.flatMap((s) => s.tracks.map((t) => s.due(t))));
+      const next = Math.min(...live.map((s) => s.nextDue()));
       if (next === Infinity || !live.some((s) => s.index)) return {end: this.now, loop: null};
       if (next > maxUs) break;
       this.now = Math.max(this.now, next);
