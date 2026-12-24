@@ -85,4 +85,4 @@ The LFOs update on every 11th sequencer update (0x800e1728), so 52.5 times per s
 
 - CC16 (pan by key) and the reverb delay and feedback NRPNs (98=17 to 19) are not played. No song on the two discs uses them.
 - The Silent Hill findings come from its songs and the trade demo's driver. The Europe disc's own driver code has not been read.
-- Nothing here has been compared with the game by ear.
+- By ear, Silent Hill's Room reverb (Song 4) and Vandal Hearts 2's vibrato (Song 14) sound right. Slides, mono mode and CC15 have not been checked on their own.

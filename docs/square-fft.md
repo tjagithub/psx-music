@@ -64,4 +64,4 @@ Two DuckStation save states of `MUSIC_58` (about 0:14 and 0:44), taken from a te
 - 0x9c (3 arguments, 5 times in one song) is skipped. It calls 0x80012664, perhaps a sound effect.
 - Seven instruments have loop offset 0 in the table but a loop flag at byte 48. The player follows the flag.
 - The song volume that the game asks for is unknown. In two save states of `MUSIC_58` every voice was at 0.969 of ours (-0.27 dB).
-- Only `MUSIC_58` has been compared with the game by ear; it sounds the same.
+- By ear, `MUSIC_58` sounds the same as the game, and `MUSIC_67` and `MUSIC_07` sound right.
