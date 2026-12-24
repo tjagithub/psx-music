@@ -7,13 +7,22 @@ import {lzmaDecode, lzmaReady} from "@psx/disc/lzma";
 export const FRAME = 2448;
 export const SECTOR = 2352;
 
+/** Inflates `len` bytes and stops there: a crafted block could go on to fill the memory. */
 async function inflateRaw(src: Uint8Array, len: number): Promise<Uint8Array> {
-  const s = new Blob([src as BlobPart])
+  const r = new Blob([src as BlobPart])
     .stream()
-    .pipeThrough(new DecompressionStream("deflate-raw"));
-  const d = new Uint8Array(await new Response(s).arrayBuffer());
-  if (d.length < len) throw new Error("CHD: short deflate hunk");
-  return d.subarray(0, len);
+    .pipeThrough(new DecompressionStream("deflate-raw"))
+    .getReader();
+  const out = new Uint8Array(len);
+  for (let at = 0; at < len;) {
+    // optilint-disable-next-line await-in-loop -- the parts of one stream arrive in order
+    const {done, value} = await r.read();
+    if (done) throw new Error("CHD: short deflate hunk");
+    out.set(value.subarray(0, len - at), at);
+    at += value.length;
+  }
+  await r.cancel();
+  return out;
 }
 
 type Codec = (src: Uint8Array, out: Uint8Array) => Promise<void> | void;

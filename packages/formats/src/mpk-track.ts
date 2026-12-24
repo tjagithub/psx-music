@@ -10,6 +10,12 @@ export interface MpkSongInfo {
   depth: number;
 }
 
+/** How many data bytes follow a channel status; this driver's note-off has one. */
+function dataBytes(s: number): number {
+  if (s >= 0xf0) return 0;
+  return [0x80, 0xc0, 0xd0].includes(s & 0xf0) ? 1 : 2;
+}
+
 // One MTrk. Note-off has no velocity byte; f5 hh ll calls the s16 offset from the event's end,
 // f6 returns (driver 0x800537dc).
 export class MidiTrack implements Track {
@@ -42,14 +48,14 @@ export class MidiTrack implements Track {
     let b: number;
     do {
       b = this.d[this.p++];
-      v = (v << 7) | (b & 0x7f);
+      v = ((v << 7) | (b & 0x7f)) >>> 0;
     } while (b & 0x80 && this.p < this.end);
     return v;
   }
 
   step(out: TrackOut): void {
     const d = this.d;
-    if (this.p >= this.end) {
+    if (this.p < 0 || this.p >= this.end) {
       this.done = true;
       return;
     }
@@ -61,7 +67,8 @@ export class MidiTrack implements Track {
       this.run = s;
       this.ch = s & 0x0f;
     }
-    this.channel(out, s, d[this.p], d[this.p + 1]);
+    if (this.p + dataBytes(s) > this.end) this.done = true;
+    else this.channel(out, s, d[this.p], d[this.p + 1]);
   }
 
   /** A channel message with data bytes a and b; other statuses go to system(). */

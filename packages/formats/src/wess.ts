@@ -90,7 +90,7 @@ class WessTrack implements Track {
     let b: number;
     do {
       b = this.d[this.p++];
-      v = (v << 7) | (b & 0x7f);
+      v = ((v << 7) | (b & 0x7f)) >>> 0;
     } while (b & 0x80 && this.p < this.t.end);
     this.tick += v;
   }

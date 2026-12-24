@@ -1,5 +1,7 @@
 import {describe, expect, test} from "bun:test";
+import {deflateRawSync} from "node:zlib";
 import {Chd, useHunkPool} from "@psx/scan/chd";
+import {decodeHunk} from "@psx/scan/chd-codecs";
 import {flacDecodeStereo} from "@psx/disc/flac";
 import {hunkPool} from "@psx/scan/chd-pool";
 import {scanFile} from "@psx/scan/files";
@@ -97,6 +99,14 @@ describe("CHD images", () => {
   test("a FLAC stream that ends inside its header is refused, not read forever", () => {
     const head = Uint8Array.of(0xff, 0xf8, 0x10, 0, 0, 0, 1);
     expect(() => flacDecodeStereo(head, new Uint8Array(4))).toThrow();
+  });
+
+  test("a block that inflates to far more than its size is cut there", async () => {
+    const src = new Uint8Array(deflateRawSync(new Uint8Array(1 << 26).fill(7)));
+    const {data: got, damaged} = await decodeHunk("zlib", src, 100);
+    expect(damaged).toBe(false);
+    expect(got).toEqual(new Uint8Array(100).fill(7));
+    expect((await decodeHunk("zlib", src.subarray(0, 9), 1 << 20)).damaged).toBe(true);
   });
 
   test("a header with sizes no CD can have is refused", async () => {

@@ -26,6 +26,12 @@ function pitch(set: [number, number][], n: number): number[] {
 }
 
 describe("KCET driver", () => {
+  test("a wait too long for 31 bits, as in a damaged song, does not go back in time", () => {
+    const d = Uint8Array.of(0, 60, 100, 0x8f, 0xff, 0xff, 0xff, 0x7f, 60, 0);
+    const s = flatten(() => [new KdtTrack(d, 0, d.length, 0, {depth: 0})], 480, 500000, d.length);
+    expect(s.events.map((e) => e.delta)).toEqual([0, 2 ** 32 - 1, 0]);
+  });
+
   test("vibrato waits twice the delay, then swings by twice the depth", () => {
     // phase steps of 64: top, middle, bottom, middle
     const set: [number, number][] = [

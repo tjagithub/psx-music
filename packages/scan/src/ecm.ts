@@ -99,30 +99,29 @@ export async function readEcm(
   }
   let last = lo;
   while (last + 1 < ix.out.length && ix.out[last + 1] < end) last++;
-  const f0 = ix.file[lo];
-  const f1 = ix.file[last] + ix.count[last] * STORED[ix.type[last]];
+  /** The units of record r that the read touches. */
+  const span = (r: number): [number, number] => {
+    const unit = OUT[ix.type[r]];
+    const from = Math.max(0, Math.floor((off - ix.out[r]) / unit));
+    return [from, Math.min(ix.count[r], Math.ceil((end - ix.out[r]) / unit))];
+  };
+  // One record can be a whole track, so only the units in reach are read.
+  const f0 = ix.file[lo] + span(lo)[0] * STORED[ix.type[lo]];
+  const f1 = ix.file[last] + span(last)[1] * STORED[ix.type[last]];
   const st = new Uint8Array(await b.slice(f0, f1).arrayBuffer());
   for (let r = lo; r <= last; r++) {
     const t = ix.type[r];
-    const unit = OUT[t];
-    const first = Math.max(0, Math.floor((off - ix.out[r]) / unit));
-    const stop = Math.min(ix.count[r], Math.ceil((end - ix.out[r]) / unit));
+    const [first, stop] = span(r);
+    const from = ix.file[r] - f0;
     if (t === LITERAL) {
-      const a = Math.max(off, ix.out[r]);
-      const z = Math.min(end, ix.out[r] + ix.count[r]);
-      res.set(
-        st.subarray(ix.file[r] - f0 + a - ix.out[r], ix.file[r] - f0 + z - ix.out[r]),
-        a - off,
-      );
+      res.set(st.subarray(from + first, from + stop), ix.out[r] + first - off);
       continue;
     }
-    const one = new Uint8Array(unit);
+    const one = new Uint8Array(OUT[t]);
     for (let s = first; s < stop; s++) {
-      expand(t, st, ix.file[r] - f0 + s * STORED[t], one, 0);
-      const at = ix.out[r] + s * unit;
-      const a = Math.max(off, at);
-      const z = Math.min(end, at + unit);
-      res.set(one.subarray(a - at, z - at), a - off);
+      expand(t, st, from + s * STORED[t], one, 0);
+      const at = ix.out[r] + s * OUT[t] - off;
+      res.set(one.subarray(Math.max(0, -at), end - off - at), Math.max(0, at));
     }
   }
   return res;

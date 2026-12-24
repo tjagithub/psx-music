@@ -123,6 +123,17 @@ describe("MIDI export", () => {
     ]);
   });
 
+  test("values that are not MIDI data bytes are held to the range", () => {
+    const events = [ev(0, NOTE_ON, 0, 60, 100), ev(0, NOTE_ON, 0, -3, 200), ev(9, END, 0)];
+    const {tracks} = readSmf(
+      seqToMidi({resolution: 48, tempo: 500_000, beats: 4, events, byteLength: 0}),
+    );
+    expect(tracks[1].filter((m) => m[1] === 0x90)).toEqual([
+      [0, 0x90, 60, 100],
+      [0, 0x90, 0, 127],
+    ]);
+  });
+
   test("the program sets the pitch-bend range from its tone", () => {
     const m = readSmf(seqToMidi(seq, {bank: bank()}));
     const cc = m.tracks[1].filter((e) => e[1] === 0xb2).map((e) => [e[2], e[3]]);

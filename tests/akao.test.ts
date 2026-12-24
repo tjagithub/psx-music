@@ -76,6 +76,11 @@ describe("AKAO", () => {
     expect([...song.arts].sort()).toEqual([32, 33, 34]);
   });
 
+  test("a jump to before the data ends the track", () => {
+    const {seq} = parseAkaoSeq(seqBytes([0x03, 0xfc, 0x06, 0x00, 0x80]), 0)!;
+    expect(seq.events.filter((e) => e.kind === NOTE_ON)).toHaveLength(1);
+  });
+
   test("sample set: root key, explicit loop address, and song instruments built on it", () => {
     const set = parseAkaoSet(setBytes(), 0);
     if (!set) throw new Error("not parsed");

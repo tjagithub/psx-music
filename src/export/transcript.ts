@@ -30,7 +30,7 @@ export function gridOf(title: string, {beat, perBar, offset, sections}: Meter): 
 }
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const noteName = (n: number) => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+const noteName = (n: number) => NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
 const bpm = (usPerQuarter: number) => (60e6 / usPerQuarter).toFixed(1);
 
 const place = (bar: number, r: number, beat: number): string =>
@@ -44,16 +44,10 @@ function position(t: number, {first, bars, beat, sections}: Grid): string {
   }
   let bar = 1;
   let start = first;
-  if (t < first) {
-    const back = Math.ceil((first - t) / bars[0]);
-    bar -= back;
-    start -= back * bars[0];
-  }
-  for (let len = bars[0]; t >= start + len; len = bars[Math.min(bar - 1, bars.length - 1)]) {
-    start += len;
-    bar++;
-  }
-  return place(bar, t - start, beat);
+  for (; bar < bars.length && t >= start + bars[bar - 1]; bar++) start += bars[bar - 1];
+  // Whole bars of this length: more of the last one, or bars before the first (then negative).
+  const more = Math.floor((t - start) / bars[bar - 1]);
+  return place(bar + more, t - start - more * bars[bar - 1], beat);
 }
 
 interface Note {
@@ -93,7 +87,9 @@ function read(seq: Sequence, grid: Grid): {notes: Note[]; marks: string[]} {
     else if (e.kind === NOTE_ON) {
       const n = {t: tick, sec, ch: e.ch, key: e.a, vel: e.b, prog: prog[e.ch]};
       notes.push(n);
-      open.set(key, [...(open.get(key) ?? []), n]);
+      const held = open.get(key);
+      if (held) held.push(n);
+      else open.set(key, [n]);
     } else if (e.kind === NOTE_OFF) {
       const n = open.get(key)?.shift();
       if (n) n.len = tick - n.t;

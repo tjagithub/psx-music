@@ -1,6 +1,9 @@
 import {describe, expect, test} from "bun:test";
 import {scanFile} from "@psx/scan/files";
 import type {Manifest, ManifestStore} from "@psx/scan/manifest";
+import type {Finder} from "@psx/scan/finder";
+import {parseJobs} from "@psx/scan/scanner";
+import {memorySource} from "@psx/scan/sources";
 import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "./fixtures";
 
 const vab = makeVab({0: [{vag: 1}]}, [encodeAdpcm(sine(28 * 200, 56), true)]);
@@ -59,5 +62,52 @@ describe("disc manifest", () => {
     Object.assign(m, {sweep: "old", jobs: []});
     expect(await scan(store)).toEqual(swept);
     expect(store.puts).toBe(2);
+  });
+});
+
+describe("finishing a scan", () => {
+  const finder = (name: string, finish: () => Promise<void>): Finder => ({
+    name,
+    sigs: [],
+    start: () => ({hit: async () => {}, finish}),
+  });
+  const run = (signal: AbortSignal | undefined, ...finders: Finder[]) =>
+    parseJobs(
+      memorySource(new Uint8Array(4)),
+      [],
+      {origin: "", place: () => ({name: "", file: "", inner: 0}), signal},
+      finders,
+    );
+
+  test("one finder that fails does not stop the others, and the scan says so", async () => {
+    let ran = false;
+    const bad = finder("bad", async () => {
+      throw new TypeError("damaged");
+    });
+    const r = await run(
+      undefined,
+      bad,
+      finder("good", async () => void (ran = true)),
+    );
+    expect(ran).toBe(true);
+    expect(r.warning).toContain("(bad)");
+  });
+
+  test("a .WVD file with no readable bank is passed over", async () => {
+    const r = await scan(
+      undefined,
+      disc(makeDisc({"SND0010.WVD": new Uint8Array(4096), "BGM.VAB": vab})),
+    );
+    expect(r.banks).toHaveLength(1);
+    expect(r.warning).toBeUndefined();
+  });
+
+  test("a cancel while finishing ends the scan", async () => {
+    const stop = new AbortController();
+    const last = finder("last", async () => {
+      stop.abort();
+      stop.signal.throwIfAborted();
+    });
+    await expect(run(stop.signal, last)).rejects.toThrow();
   });
 });

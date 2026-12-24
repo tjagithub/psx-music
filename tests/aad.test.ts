@@ -125,6 +125,14 @@ describe("Crystal Dynamics AAD (Soul Reaver)", () => {
     expect(parseAad(new Uint8Array(bank()).fill(0, 8, 12))).toBeNull();
   });
 
+  test("a damaged program has no tones from outside the tone table", () => {
+    const d = new Uint8Array(bank());
+    d.fill(0xff, 40, 42);
+    expect(parseAad(d)!.programs[0]!.tones).toHaveLength(1);
+    d[42] = 9;
+    expect(parseAad(d)!.programs[0]!.tones).toEqual([]);
+  });
+
   test("one song for each game state that sounds different", () => {
     const songs = aadSongs(b);
     expect(songs.map((s) => s.name)).toEqual(["Normal", "Combat"]);

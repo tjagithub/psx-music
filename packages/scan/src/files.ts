@@ -31,8 +31,6 @@ const at = (name: string, inner: number): string => (inner ? name + "@" + hex(in
 export interface FileScan extends ScanResult {
   kind: string;
   note?: string;
-  /** Damage found while reading: the scan went on without the damaged parts. */
-  warning?: string;
   /** PSF tags (title, game, artist…) when the file is a rip. */
   tags?: Record<string, string>;
   /** Red Book audio tracks of a disc. */
@@ -204,7 +202,8 @@ async function scanDisc(
     ...r,
     tracks,
     tags: boot ?? undefined,
-    warning: disc.chd && damageNote(disc.chd, fileAt),
+    warning:
+      [disc.chd && damageNote(disc.chd, fileAt), r.warning].filter(Boolean).join("; ") || undefined,
     format: disc.format,
     kind: disc.format.toUpperCase() + " disc image, " + files.length + " files",
   };

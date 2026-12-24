@@ -159,6 +159,16 @@ describe("Square hMPK + MIDI (Parasite Eve 2)", () => {
     expect(s?.events.filter((e) => e.ch === 1 || e.ch === 2).length).toBe(0);
   });
 
+  test("a track that is cut inside a message ends there", () => {
+    const whole = [0, 0x90, 60, 100, 0x83, 0x60, 0x80, 60];
+    const track = [...whole, 0, 0x90, 62];
+    const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 1, 0x01, 0xe0];
+    const d = new Uint8Array([...head, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, track.length, ...track]);
+    const s = parseMpkMidi(d, 0)!;
+    expect(s.events.filter((e) => e.kind === NOTE_ON)).toHaveLength(1);
+    expect(s.events.every((e) => Number.isFinite(e.a + e.b))).toBe(true);
+  });
+
   test("scan pairs each song with its block; a partial bank borrows its twin", async () => {
     const disc = new Uint8Array([...block(7), ...block(9, sample.subarray(0, 8))]);
     const r = await scanFile(new File([disc], "STAGE0.CDF"), [], () => {});

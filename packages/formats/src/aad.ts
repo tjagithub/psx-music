@@ -27,11 +27,14 @@ export interface AadBank {
   labels: number[];
 }
 
-function readPrograms(d: Uint8Array, at: number, count: number, toneAt: number): Program[] {
+/** The programs between `at` and the table of `toneCount` tones that follows them. */
+function readPrograms(d: Uint8Array, at: number, toneAt: number, toneCount: number): Program[] {
+  const count = (toneAt - at) / 8;
   return Array.from({length: count}, (_, i) => {
     const p = at + i * 8;
     const first = u16(d, p + 2);
-    const tones = Array.from({length: u16(d, p)}, (__, k) => {
+    const size = Math.max(0, Math.min(u16(d, p), toneCount - first));
+    const tones = Array.from({length: size}, (__, k) => {
       const t = toneAt + (first + k) * 16;
       return makeTone({
         prior: d[t],
@@ -79,7 +82,7 @@ export function parseAad(d: Uint8Array): AadBank | null {
   if (list.includes(null)) return null;
   return {
     d,
-    programs: readPrograms(d, head, progs, toneAt),
+    programs: readPrograms(d, head, toneAt, tones),
     vagOffsets: [0, ...Array.from({length: waves}, (_, i) => u32(d, waveAt + i * 4))],
     seqs: list as AadSeq[],
     labels: Array.from({length: labels}, (_, i) => u32(d, labelAt + i * 4)),

@@ -132,7 +132,7 @@ export class KdtTrack implements Track {
       let v = 0;
       do {
         b = d[this.p++];
-        v = (v << 7) | (b & 0x7f);
+        v = ((v << 7) | (b & 0x7f)) >>> 0;
       } while (b & 0x80 && this.p < this.end);
       this.tick += v;
     }

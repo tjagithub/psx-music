@@ -46,6 +46,9 @@ const tempoMeta = (us: number): number[] =>
 const toGm = (v: number, linear: boolean): number =>
   linear ? Math.round(127 * Math.sqrt(Math.max(0, Math.min(127, v)) / 127)) : v;
 
+/** A channel message's bytes after the first: over 127 would read as the next message. */
+const dataByte = (v: number, i: number): number => (i ? Math.max(0, Math.min(127, v)) : v);
+
 /** One pass over a song: what each event writes and the channel state it leaves behind. */
 class Conversion {
   readonly tracks = new Map<number, Ev[]>();
@@ -77,7 +80,7 @@ class Conversion {
   private put(key: number, tick: number, bytes: number[]): void {
     let t = this.tracks.get(key);
     if (!t) this.tracks.set(key, (t = []));
-    t.push({tick, n: this.n++, bytes});
+    t.push({tick, n: this.n++, bytes: key < 0 ? bytes : bytes.map(dataByte)});
   }
 
   get done(): boolean {

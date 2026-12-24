@@ -42,6 +42,15 @@ test("follows bars of different lengths, the last one repeating", () => {
   ).toEqual(["2:2:000", "2:3:000"]);
 });
 
+test("bars before the first are negative, and keys below 0 have names", () => {
+  const events = [ev(0, NOTE_ON, -3, 9), ev(4800, NOTE_ON, 60, 9), ev(0, END)];
+  const grid = {title: "Tune", first: 3000, bars: [960, 1920], beat: 480};
+  expect(rows(transcript({...seq, events}, grid)).map((r) => [r[0], r[2]])).toEqual([
+    ["-3:2:360", "A-2"],
+    ["2:2:360", "C4"],
+  ]);
+});
+
 test("numbers bars from the start of the song, keeping the downbeat's place", () => {
   const grid = gridOf("Tune", {beat: 480, perBar: 4, offset: 4320, note: 4, guessed: true});
   expect([grid.first, grid.bars]).toEqual([480, [1920]]);

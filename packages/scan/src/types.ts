@@ -53,6 +53,8 @@ export interface ScanResult {
   banks: FoundBank[];
   seqs: FoundSeq[];
   vags: FoundVag[];
+  /** Damage or an error that the scan went on past, without the music it hit. */
+  warning?: string;
 }
 
 export interface Place {

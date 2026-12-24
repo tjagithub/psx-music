@@ -99,7 +99,7 @@ async function readBodies(src: Source, files: DiscFile[], out: ScanResult): Prom
         );
         // A file that is one sample (the logo's voice) has no song, so list the sample itself.
         const [only] = banks;
-        if (banks.length > 1 || only.vagSizes.filter(Boolean).length !== 1) return;
+        if (banks.length !== 1 || only.vagSizes.filter(Boolean).length !== 1) return;
         const i = only.vagSizes.findIndex(Boolean);
         const at = only.vagOffsets[i];
         out.vags.push({

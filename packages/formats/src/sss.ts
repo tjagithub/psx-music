@@ -181,7 +181,7 @@ function channelSetup(d: Uint8Array, o: number, push: Push): void {
 /** The delta after an event, and where the next event starts. */
 function sssWait(d: Uint8Array, p: number, end: number): [number, number] {
   let v = 0;
-  do v = (v << 7) | (d[p] & 0x7f);
+  do v = ((v << 7) | (d[p] & 0x7f)) >>> 0;
   while (d[p++] & 0x80 && p < end);
   return [v, p];
 }

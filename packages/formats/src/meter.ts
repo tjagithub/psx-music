@@ -101,7 +101,10 @@ function onsets(seq: Sequence) {
     if (e.kind === TEMPO && tick < seq.resolution) tempo = e.a;
     if (e.kind !== NOTE_ON || !e.b) continue;
     on.push({t: tick, w: (e.b / 127) * (e.a < 50 ? 4 : 1), low: e.a < 50});
-    if (e.a < 50) low.set(e.ch, [...(low.get(e.ch) ?? []), tick]);
+    if (e.a >= 50) continue;
+    const part = low.get(e.ch);
+    if (part) part.push(tick);
+    else low.set(e.ch, [tick]);
   }
   return {on, low, tempo};
 }

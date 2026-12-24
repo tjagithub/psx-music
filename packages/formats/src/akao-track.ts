@@ -120,7 +120,8 @@ export class AkaoTrack implements Track {
 
   step(out: TrackOut): void {
     const d = this.d;
-    if (this.p >= this.end) {
+    // A damaged jump can also lead to before the data.
+    if (this.p < 0 || this.p >= this.end) {
       this.stop(out);
       return;
     }

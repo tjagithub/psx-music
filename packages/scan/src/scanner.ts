@@ -58,8 +58,19 @@ export async function parseJobs(
     }
     if (i % 32 === 0) ctx.onProgress?.(SWEPT + ((1 - SWEPT) * i) / jobs.length);
   }
-  // optilint-disable-next-line await-in-loop -- finishing runs in order
-  for (const r of runs.values()) await r.finish?.();
+  const failed: string[] = [];
+  for (const [name, r] of runs) {
+    ctx.signal?.throwIfAborted();
+    try {
+      // optilint-disable-next-line await-in-loop -- finishing runs in order
+      await r.finish?.();
+    } catch {
+      failed.push(name);
+    }
+  }
+  // A cancel in the last step ends up in the catch above.
+  ctx.signal?.throwIfAborted();
+  if (failed.length > 0) out.warning = "some music could not be read (" + failed.join(", ") + ")";
   return out;
 }
 

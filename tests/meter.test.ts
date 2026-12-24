@@ -77,6 +77,12 @@ describe("meter", () => {
     expect(meterOf(cycle([1, 3], 30, 1))).toMatchObject({perBar: 4, offset: 480});
   });
 
+  test("stays quick on a very long bass part", () => {
+    const from = performance.now();
+    expect(meterOf(cycle([1], 200_000))).toMatchObject({beat: 480});
+    expect(performance.now() - from).toBeLessThan(5000);
+  });
+
   test("halves the beat for a slow timebase", () => {
     expect(meterOf({...song(4, 16), tempo: 1_100_000}).beat).toBe(240);
   });
