@@ -29,9 +29,9 @@ const CODECS: Record<string, Codec> = {
   lzma: (s, o) => lzmaDecode(s, o),
   cdzl: (s, o) => cdCodec(s, o, async (b, n) => inflateRaw(b, n)),
   cdlz: (s, o) =>
-    cdCodec(s, o, (b, n) => {
+    cdCodec(s, o, async (b, n) => {
       const d = new Uint8Array(n);
-      lzmaDecode(b, d);
+      await lzmaDecode(b, d);
       return d;
     }),
   cdfl: (s, o) => {
@@ -46,7 +46,7 @@ const CODECS: Record<string, Codec> = {
 async function cdCodec(
   src: Uint8Array,
   out: Uint8Array,
-  base: (b: Uint8Array, n: number) => Promise<Uint8Array> | Uint8Array,
+  base: (b: Uint8Array, n: number) => Promise<Uint8Array>,
 ): Promise<void> {
   const frames = out.length / FRAME;
   const eccBytes = (frames + 7) >> 3;
