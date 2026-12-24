@@ -56,13 +56,15 @@ lengths (opcode: bytes) were confirmed by every track of the three games parsing
 | 0x0c | 1    | volume                                                                   |
 | 0x0d | 1    | pan                                                                      |
 | 0x0e | 1    | sustain pedal                                                            |
+| 0x0f | 1    | reverb on/off: CC91 127 if nonzero, else 0                               |
+| 0x10 | 1    | chorus level (CC93)                                                      |
 | 0x11 | 2    | note on: key, velocity                                                   |
 | 0x12 | 1    | note off: key                                                            |
 | 0x20 | 2    | jump to label (u16): every Doom music track loops to a 0x23 at its start |
 | 0x22 | 0    | track end                                                                |
 | 0x23 | 0    | no-op (loop target)                                                      |
 
-Lengths of the opcodes no game uses (0x08, 0x0a, 0x0b, 0x0f–0x10, 0x13–0x1f, 0x21) are guesses.
+Lengths of the opcodes no game uses (0x08, 0x0a, 0x0b, 0x13–0x1f, 0x21) are guesses.
 
 ## .LCD sample files
 

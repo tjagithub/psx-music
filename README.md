@@ -19,6 +19,9 @@ The app scans for these formats:
 - **Final Fantasy VII** and **Parasite Eve** (Square AKAO, versions 1 and 2): FF7's songs are LZS-packed in its field, world and minigame files and play on the `SOUND/INSTR.ALL` bank; Parasite Eve's are in `PE.IMG`. Vibrato, tremolo, auto-pan, pitch slides and legato follow the drivers. See [docs/square-akao.md](docs/square-akao.md).
 - **Vandal Hearts 2** (Konami): `SDSQ` blocks of KDT1 sequences in `SD_BULK.BIN`, which play on the VABs in its `SD0n` containers. A block can hold several songs or sound effects. See [docs/konami-vh2.md](docs/konami-vh2.md).
 - **Legacy of Kain: Soul Reaver** (Crystal Dynamics): sound banks in `BIGFILE.DAT`, whose music changes with the state of the game. Each bank lists one song for each state that sounds different (normal, suspense, combat, swimming and so on). See [docs/crystal-aad.md](docs/crystal-aad.md).
+- **Metal Gear Solid** (Konami): voice and cutscene clips (`VOX.DAT`, `DEMO.DAT`) with subtitles, codec calls named from `RADIO.DAT`, and songs in `STAGE.DIR`. See [docs/konami-mgs.md](docs/konami-mgs.md).
+- **Williams WESS** (Doom, Tekken demos): `.WMD` sequences with their `.LCD` samples. See [docs/williams-wess.md](docs/williams-wess.md).
+- **Tombi!** (Whoopee Camp): `.WVD` banks, paired and given reverb from tables in `MAIN0.EXE`.
 - **Silent Hill** (Konami): bare KDT1 songs in the `SILENT` archive, each sector-aligned and followed by its VAB. The sector padding after a song holds a stale copy of its start, which is skipped. Most songs set every channel volume to 0 because the game fades its layers in and out itself. Those songs play with all channels at 110, the level the other songs use.
 
 Songs and banks are named by the file they sit in and their order there ("DATA01.DAT · Song 12", "Bank 14"), with the raw offset in the tooltip. PSF rips use their title and game tags. Each song is paired with a bank using, in this order: the game's own bank number (FFT, Parasite Eve) or archive entry (`SShd`/`SSsq`), the archive layout (most archives keep a bank directly before or after its songs), file names, and how well the bank covers the song's programs and notes. Identical songs (same events, same bank contents) and identical banks are merged into one entry, whose tooltip lists where the copies were. The library shows each song's bank. The Banks tab (or the Bank button in the transport bar) shows every bank the song can use as a pad, grouped by file: each pad names the songs that pick it, bright pads play every note of the playing song, a dot marks the automatic pick, and Auto goes back to it.
@@ -69,14 +72,13 @@ bun scripts/tools/probe.ts FILE... [--render N]   # lists what a scan finds and 
 bun scripts/tools/serials.ts DIR... [--refresh]  # names your discs by serial (api.serialstation.com) into public/serials.local.json
 ```
 
-The code is laid out as Bun workspaces. Each package only imports the ones listed above it, and `bun run lint:deps` enforces that:
+The code is laid out as Bun workspaces. Each layer only imports the ones listed above it, and `bun run lint:deps` enforces that:
 
 - `packages/disc` (`@psx/disc`) — byte helpers, ISO9660, CHD (LZMA, FLAC, CD ECC), PSF, LZS, Oddworld LVL, CD-ROM XA
-- `packages/formats` (`@psx/formats`) — SEQ/SEP, VAB, VAG and driver formats (FFT, AKAO, KDT1, hMPK, SShd); `tracks.ts` merges per-track driver streams into one sequence; `timeline.ts` and `meter.ts` time a sequence
+- `packages/formats` (`@psx/formats`) — SEQ/SEP, VAB, VAG and driver formats (FFT, AKAO, KDT1, hMPK, SShd, AAD, MGS, WESS); `tracks.ts` merges per-track driver streams into one sequence; `timeline.ts` and `meter.ts` time a sequence
 - `packages/spu` (`@psx/spu`) — ADPCM, envelope, voice, reverb, mixer
-- `src/library` — naming and song ↔ bank pairing
-- `src/player` — sequencer, transport engine (pure TS, runs in the AudioWorklet and in tests)
-- `packages/scan` (`@psx/scan`) — finds music in disc images, PSF rips and loose files. One sweep reads the disc for signatures and hands each hit to the finder for its format family (`src/finders/`: sony, fft, sss, mpk, konami, akao); `src/scan` holds the Web Worker glue
+- `packages/scan` (`@psx/scan`) — finds music in disc images, PSF rips and loose files. One sweep reads the disc for signatures and hands each hit to the finder for its format family (`packages/scan/src/finders/`: sony, fft, sss, mpk, konami, akao, aad, mgs, wess, wvd)
+- `src/library`, `src/player`, `src/export`, `src/audio`, `src/scan` — the app: naming and song ↔ bank pairing, sequencer and transport engine (pure TS, runs in the AudioWorklet and in tests), exports, audio output, and the Web Worker glue for scanning
 - `src/ui` — canvas visualizers and panels
 
 ## Credits

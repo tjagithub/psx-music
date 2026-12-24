@@ -88,3 +88,5 @@ Loops use NRPN: CC99 = 20 with CC6 = loop count, then CC99 = 30 for the loop end
 - Tone flag 0x01.
 - Portamento (voice fields 0x44, 0x60–0x64), and CC65/CC96.
 - Two banks have no songs. A few banks cover only 0.95–0.999 of their sample data.
+
+Code: `packages/formats/src/sss.ts`, `packages/scan/src/finders/sss.ts`. The layout is also written as `docs/formats/sshd.ours.json`; compare it with the psx-spx copy by `bun scripts/tools/compare-spec.ts docs/formats/sshd.ours.json docs/formats/sshd.psx-spx.json`.

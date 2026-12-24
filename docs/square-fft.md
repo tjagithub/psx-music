@@ -55,9 +55,13 @@ An instrument change (0xac) reloads the whole envelope.
 
 Volume and velocity multiply linearly. Tremolo adds to the volume before that. At centre each side gets 0.71; a side reaches 1 when hard over, and the other falls to 0 on a straight line.
 
+## Checked against the running game
+
+Two DuckStation save states of `MUSIC_58` (about 0:14 and 0:44), taken from a test disc with that song in place of others, agree with the player on all 18 voices: pitch within 1, envelope registers, envelope phase, level within 1% of full scale, and pan. The reverb is mode 4 at depth 0x5000 on every song voice. Its work area is as loud as ours to within 1 dB, but the two waveforms do not line up exactly; the cause is not known.
+
 ## Open
 
 - 0x9c (3 arguments, 5 times in one song) is skipped. It calls 0x80012664, perhaps a sound effect.
 - Seven instruments have loop offset 0 in the table but a loop flag at byte 48. The player follows the flag.
-- The song volume that the game asks for is unknown.
-- Nobody has compared the result with the game by ear.
+- The song volume that the game asks for is unknown. In two save states of `MUSIC_58` every voice was at 0.969 of ours (-0.27 dB).
+- Only `MUSIC_58` has been compared with the game by ear; it sounds the same.

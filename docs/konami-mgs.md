@@ -20,6 +20,7 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 | 02   | 20      | Audio header: total audio bytes (u32 BE), 0x3FFF (u16 BE, volume?), SPU pitch (u16 BE), channels (u8), 1 (u8)    |
 | 04   | 8       | Unknown (u32 1), before the subtitles                                                                            |
 | 03   | varies  | Subtitles (below)                                                                                                |
+| 06   | varies  | Second subtitle track, same layout as 03 (English on Integral); read when it comes before the audio              |
 | 05   | 416–580 | `DEMO.DAT` only: one per animation frame, numbered; about 5.5 per audio chunk                                    |
 | 01   | 8196    | 8192 bytes of SPU-ADPCM (the last chunk of a clip is shorter). Stereo clips put 4096 bytes left, then 4096 right |
 | F0   | 4       | End of the clip                                                                                                  |
@@ -32,7 +33,7 @@ A chunk is [type u8][size u24 LE]; the size includes the 4-byte header. A clip s
 ### Subtitles (chunk 03)
 
 After the chunk header: u32 window start, u32 window end (0x7FFFFFFF in the last chunk), u16 0x10, then a u16 offset (from after the header) to the subtitle entries. Lip-sync data fills the space before them.
-A long clip has a second subtitle chunk after its audio begins (6 clips in disc 1's `VOX.DAT`, 9 in `DEMO.DAT`). The scan does not read it yet.
+A long clip has a further subtitle chunk after its audio begins (6 clips in disc 1's `VOX.DAT`, 9 in `DEMO.DAT`). The scan stops at the first audio chunk, so it does not read that one.
 Each entry is [next u32][start u32][duration u32][0 u32] and NUL-terminated text, padded to 4 bytes. Next is the entry's size, or 0 on the last.
 In the text, CR (0x0D) and 0x80 0x7C break a line. Bytes from 0x80 lead two-byte characters: 81/C1 nn hiragana (U+3040 + nn), 82/C2 nn katakana (U+30A0 + nn), C0 nn ASCII, B0/D0 nn are slot 168 + nn of the shared page (marks and brackets: D0 02 "、", 03 "。", 06 "ー", 0C "」", 17 "…"; B0 09 "（", 0B "「", 0D "『" open what D0 0A, 0C, 0E close). 90 01 is a blank glyph, a space. 80 nn is ASCII nn (digits, "#N" and "#T{…}" markup).
 Kanji are 12x12 glyphs of 36 bytes (2 bits a pixel, 4 pixels a byte, high bits first). 90 nn to 95 nn index the shared page, the first `font.res` in `STAGE.DIR` (header `00 00 01 88 00 00 09 02`, glyphs from offset 0x902; slot = (lead - 0x90) * 255 + nn + 168). 9C nn index the glyphs after the subtitle chunk's header (offset u32 at +16; slot nn - 1). Names come from the hash table in `data/konami/kcej/metal-gear-solid/glyphs` (CC0): `bun scripts/tools/mgs-glyphs.ts IMAGE...` hashes each glyph the discs use and writes `public/mgs-glyphs.local.json`; without that file they show as 〓. The original Japanese disc's `font.res` header says glyph offset 0x8FF, not 0x902. Five in-game clips on disc 1 have Japanese lines, e.g. くらえ!! 1028 of disc 1's 1107 voice clips and 70 of its 79 cutscenes have lines; the rest have none.
@@ -57,7 +58,7 @@ Failing that, it takes the name of the frequency it shares the most clips with, 
 
 `docs/formats/mgs_vox.ksy` and `mgs_radio.ksy` describe these layouts. `scripts/re/mgs/ksy-check.ts` compares them with the parser.
 
-## In the player (`packages/scan/src/mgs-voice.ts`)
+## In the player (`packages/scan/src/mgs-voice.ts`, `mgs-stages.ts`, `mgs-scenes.ts`)
 
 Every clip is listed, however short. `RADIO.DAT` is found by name, as the game does (the executable lists `VOX.DAT`, `RADIO.DAT`, `STAGE.DIR` and `DEMO.DAT`); a folder without it falls back to a content test on files under 16 MB. A `VOX.DAT` clip takes the first of these that claims it:
 
@@ -66,8 +67,9 @@ Every clip is listed, however short. `RADIO.DAT` is found by name, as the game d
 3. Frequency (named from the saved contacts), then call ("3 — <first line>").
 4. Stage, then Misc.
 
-Stage grouping: `STAGE.DIR` is a 4-byte header size, then 12-byte entries (name, 0, start sector) from offset 4, each stage a script that holds its area title (`- Tank hangar -`) and plays a clip as GCL ints `0a <start u32 BE> 0a <end u32 BE>` in `VOX.DAT` sectors. A clip takes its first stage's title (several stages: the titles become its call, over 3: Misc). Clips no stage plays are "Misc". The Japanese disc's titles are not ASCII, so its sets show stage ids.Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each.
-Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
+Stage grouping: `STAGE.DIR` is a 4-byte header size, then 12-byte entries (name, 0, start sector) from offset 4, each stage a script that holds its area title (`- Tank hangar -`) and plays a clip as GCL ints `0a <start u32 BE> 0a <end u32 BE>` in `VOX.DAT` sectors. A clip takes its first stage's title (several stages: the titles become its call, over 3: Misc). Clips no stage plays are "Misc". The Japanese disc's titles are not ASCII, so its sets show stage ids.
+
+Calls of one clip go under "misc"; often that clip is a whole conversation (140.85 · 1, the opening). A clip in several calls shows in each. Calls branch (one has 138 voice commands); the list follows script order and does not show which branch plays. Caller names are not stored with the calls.
 
 ## Music data: `MGS/STAGE.DIR`
 
@@ -100,15 +102,6 @@ Songs use reverb "studio C" at depth 0x4000. Bar lines assume 48 steps per quart
 
 The player lists one bank per set a stage loads (common plus its 128 and 192 banks), numbered as in the game, and each distinct song once, under the first stage that has it.
 
-## Not done
-
-- Skipped song command: portamento (E6, 49 uses in songs).
-- Vibrato with a hold and a depth rise (E2) slides from the note start, not after the hold. The random LFO restarts its table every note; the driver keeps its place.
-- A song pan without its hold flag should give way to the next instrument's pan; it does not.
-- SF2 and MIDI export drop instruments above 127.
-- Effects ignore the per-call volume and pan the game picks, and the `se_rev_on` flag for kind 1 reverb. Unchecked by ear.
-- The NTSC releases were not checked.
-
 ## Text-only calls: frequencies 140.07 and 140.66 (Integral)
 
 - 128 calls in `RADIO.DAT` have subtitle commands (type 1) and no voice command (type 2): the staff commentary, in Japanese only. The text is in `packages/formats/src/mgs-radiotext.ts`.
@@ -119,3 +112,12 @@ The player lists one bank per set a stage loads (common plus its 128 and 192 ban
 - No character stays unknown (〓) on SLPM-86111, Integral or the EU disc. The glyph table was checked by eye on contact sheets: all 572 glyphs that a CJK font matches worst were right (烏 in 大烏 and 鳥 in 高飛の鳥 read in context). 14 kanji hashed in a community decoder and the 90xx codes it names agree.
 - The EU disc has no shared font page: 90, B0 and D0 marks come from the mark list in `mgs.ts` (the elevator hint reads "press the ○ Button"). A few Japanese debug lines in its RADIO.DAT decode through their own glyph blocks.
 - Text commands: `80 23 80 4E` (#N) is a line break, `80 23 80 54 80 7B` (#T{) opens a term in braces: {蜂起、ホウキ} is a word and its furigana, {ほこり} a plain term. Cue text keeps the braces; `termParts` splits them, the sidebar renders `<ruby>`, and names and tooltips use `plainText` (蜂起（ホウキ）).
+
+## Not done
+
+- Skipped song command: portamento (E6, 49 uses in songs).
+- Vibrato with a hold and a depth rise (E2) slides from the note start, not after the hold. The random LFO restarts its table every note; the driver keeps its place.
+- A song pan without its hold flag should give way to the next instrument's pan; it does not.
+- SF2 and MIDI export drop instruments above 127.
+- Effects ignore the per-call volume and pan the game picks, and the `se_rev_on` flag for kind 1 reverb. Unchecked by ear.
+- The NTSC releases were not checked.
