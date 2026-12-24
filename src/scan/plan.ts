@@ -4,6 +4,8 @@ import type {FoundBank, FoundSeq, FoundVag} from "@psx/scan/scanner";
 /** Files this large are disc images, and each is a job of its own. */
 const DISC = 16 << 20;
 const SKIP = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png|vb)$/i;
+/** Hidden files (.DS_Store, and the ._ twins macOS writes on other drives) and Windows' own. */
+const SYSTEM = /^(\.|thumbs\.db$|desktop\.ini$)/i;
 
 export interface ScanItem {
   /** Index into the job's files. */
@@ -60,7 +62,7 @@ export async function planScan(
   const jobs: ScanJob[] = [];
   let small: ScanItem[] | null = null;
   for (const [i, f] of files.entries()) {
-    if (SKIP.test(f.name) || audioOnly.has(f)) continue;
+    if (SKIP.test(f.name) || SYSTEM.test(f.name) || audioOnly.has(f)) continue;
     const item = {file: i, cd: byOrigin.get(f) ?? []};
     if (small && f.size < DISC) {
       small.push(item);
