@@ -17,8 +17,8 @@ import {loadSerials} from "./library/serials";
 import {playedKeys} from "./player/song-bank";
 import {rackPlan} from "./player/rack-plan";
 import type {Options, Snapshot} from "./player/types";
-import type {ScanReply} from "./scan/worker";
-import ScanWorker from "./scan/worker.ts?worker";
+import {ScanClient} from "./scan/client";
+import type {FileFound, ScanEvent} from "./scan/plan";
 import {Banks} from "./ui/banks";
 import {Channels} from "./ui/channels";
 import {download, fmtTime, h} from "./ui/dom";
@@ -286,11 +286,11 @@ inst.sample.onExport = (pcm, rate, title) =>
   download(encodeWav(pcmToFloat(pcm), null, rate), title + ".wav");
 
 // Layout
-const worker = new ScanWorker();
+const scans = new ScanClient();
 const showRoll = (on: boolean) => {
   roll.el.hidden = channels.el.hidden = voices.el.hidden = !on;
 };
-const deck = new CdDeck(worker, {
+const deck = new CdDeck(scans, {
   takeOver(t) {
     player.send({t: "stop"});
     song = null;
@@ -360,6 +360,12 @@ for (const [id, label] of [
 }
 const fileIn = h("input", {type: "file", multiple: true, hidden: true});
 const dirIn = h("input", {type: "file", multiple: true, hidden: true, webkitdirectory: true});
+const scanning = new Set<AbortController>();
+const cancelScan = h(
+  "button",
+  {class: "btn", hidden: true, onclick: () => scanning.forEach((c) => c.abort())},
+  "Cancel scan",
+);
 const header = h(
   "header",
   {},
@@ -369,6 +375,7 @@ const header = h(
   fileIn,
   dirIn,
   status,
+  cancelScan,
   album.zipBtn,
   album.jobs.el,
 );
@@ -393,8 +400,7 @@ setTab("viz");
 libView.render();
 
 // Scanning
-let pending = 0;
-function fileScanned(m: Extract<ScanReply, {t: "file"}>): void {
+function fileScanned(m: FileFound): void {
   lib.add(m.file, m.kind, m, m.error, m.tags);
   welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
   libView.render();
@@ -414,16 +420,16 @@ function scanSummary(): string {
     ? n + " songs, " + lib.banks.length + " banks, " + lib.vags.length + " samples" + cdNote
     : "No SEQ/VAB data found";
 }
-worker.onmessage = (e: MessageEvent<ScanReply>) => {
-  const m = e.data;
-  if (deck.handle(m)) return;
-  if (m.t === "progress") setStatus("Scanning " + m.file + " — " + Math.round(m.frac * 100) + "%");
-  else if (m.t === "file") fileScanned(m);
-  else if (m.t === "done" && --pending <= 0) {
-    pending = 0;
-    setStatus(scanSummary());
-  }
-};
+function scanEvent(e: ScanEvent): void {
+  if (e.t === "file") fileScanned(e);
+  else setStatus("Scanning " + e.file + " — " + Math.round(e.frac * 100) + "%");
+}
+function scanEnded(cancelled: boolean): void {
+  if (scanning.size > 0) return;
+  cancelScan.hidden = true;
+  const kept = lib.sources.length > 0 ? " — " + scanSummary() : "";
+  setStatus(cancelled ? "Scan cancelled" + kept : scanSummary());
+}
 /**
  * The glyph names table if built (scripts/tools/mgs-glyphs.ts). A worker would resolve its URL
  * against itself.
@@ -434,9 +440,18 @@ const glyphTable = fetch("./mgs-glyphs.local.json")
 
 async function scan(files: File[]): Promise<void> {
   if (files.length === 0) return;
-  pending++;
+  const c = new AbortController();
+  scanning.add(c);
+  cancelScan.hidden = false;
   setStatus("Scanning " + files.length + " file(s)…");
-  worker.postMessage({t: "scan", files, glyphs: await glyphTable});
+  try {
+    await scans.scan(files, await glyphTable, scanEvent, c.signal);
+  } catch (err) {
+    if (!c.signal.aborted) throw err;
+  } finally {
+    scanning.delete(c);
+    scanEnded(c.signal.aborted);
+  }
 }
 fileIn.onchange = () => scan([...(fileIn.files ?? [])]);
 dirIn.onchange = () => scan([...(dirIn.files ?? [])]);

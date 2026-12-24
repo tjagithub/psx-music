@@ -17,7 +17,7 @@ import {chdTracks, type FoundTrack} from "./cdda";
 import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
 import {findMgsVoice} from "./mgs-voice";
-import {blobSource, memorySource, openDisc, type Source} from "./sources";
+import {blobSource, cancellable, memorySource, openDisc, type Source} from "./sources";
 
 const base = (p: string): string =>
   p
@@ -110,9 +110,11 @@ async function scanDisc(
   onProgress: (x: number) => void,
   glyphs?: GlyphNames,
   manifests?: ManifestStore,
+  signal?: AbortSignal,
 ): Promise<FileScan | null> {
-  const disc = await openDisc(f);
-  if (!disc) return null;
+  const opened = await openDisc(f);
+  if (!opened) return null;
+  const disc = cancellable(opened, signal);
   const {src} = disc;
   const files = (await listIso((o, n) => src.read(o, n)).catch(() => [] as IsoFile[])).sort(
     (a, b) => a.lba - b.lba,
@@ -142,6 +144,7 @@ async function scanDisc(
   const ctx: ScanCtx = {
     origin: f.name,
     onProgress,
+    signal,
     place(off) {
       const fl = fileAt(off);
       if (!fl) return {name: f.name + "@" + hex(off), file: "", inner: off};
@@ -221,16 +224,18 @@ export async function scanFile(
   onProgress: (x: number) => void,
   glyphs?: GlyphNames,
   manifests?: ManifestStore,
+  signal?: AbortSignal,
 ): Promise<FileScan> {
   const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
   if (ascii(head, 0, 3) === "PSF")
     return (await scanPsf(f)) ?? {banks: [], seqs: [], vags: [], kind: "PSF (not PS1)"};
-  const disc = await scanDisc(f, onProgress, glyphs, manifests);
+  const disc = await scanDisc(f, onProgress, glyphs, manifests, signal);
   if (disc) return disc;
   const vbs = all.filter((x) => ext(x.name) === "VB");
   const ctx: ScanCtx = {
     origin: f.name,
     onProgress,
+    signal,
     place: (o) => ({
       name: at(f.name, o),
       file: f.name,

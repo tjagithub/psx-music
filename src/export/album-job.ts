@@ -20,8 +20,9 @@ export function albumPlaylist(
 }
 import type {RenderJob, RenderReply} from "./render-worker";
 import RenderWorker from "./render-worker.ts?worker";
+import {workerCap} from "@psx/scan/job-queue";
 
-export const CORES = Math.max(1, navigator.hardwareConcurrency || 4);
+export const RENDERERS = workerCap(navigator.hardwareConcurrency || 4);
 export type TrackState = "queued" | "rendering" | "saving" | "done" | "failed" | "cancelled";
 
 export interface AlbumItem extends Omit<RenderJob, "bank"> {
@@ -89,7 +90,7 @@ export async function runAlbum(
   album: string,
   sink: AlbumSink,
   ui: AlbumUi,
-  workers = CORES,
+  workers = RENDERERS,
   tally: AlbumTally = {sec: [], dropped: new Set()},
 ) {
   const slots = Array.from({length: Math.min(workers, items.length)}, () => new Slot());

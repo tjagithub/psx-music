@@ -1,4 +1,4 @@
-import {cueTracks, type FoundTrack, readPcm} from "@psx/scan/cdda";
+import {type FoundTrack, readPcm} from "@psx/scan/cdda";
 import {guessTracks} from "@psx/scan/cd-guess";
 import {readXa} from "@psx/scan/xa-scan";
 import {readVox} from "@psx/scan/mgs-voice";
@@ -8,51 +8,17 @@ import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
 import ChdWorker from "./chd-worker.ts?worker";
 import {scanFile} from "@psx/scan/files";
-import {namesFromJson} from "@psx/formats/mgs-font";
-import type {FoundBank, FoundSeq, FoundVag} from "@psx/scan/scanner";
+import {workerCap} from "@psx/scan/job-queue";
+import {type JobContext, serveJobs} from "@psx/scan/job-worker";
+import {type GlyphNames, namesFromJson} from "@psx/formats/mgs-font";
+import {nothing, type ScanEvent, type ScanItem, type ScanJob, type ScanRequest} from "./plan";
 
-export type ScanRequest =
-  | {t: "scan"; files: File[]; glyphs?: Record<string, string>}
-  | {t: "pcm"; id: number; track: FoundTrack};
-export type ScanReply =
-  | {t: "progress"; file: string; index: number; count: number; frac: number}
-  | {
-      t: "file";
-      file: string;
-      kind: string;
-      banks: FoundBank[];
-      seqs: FoundSeq[];
-      vags: FoundVag[];
-      tracks?: FoundTrack[];
-      tags?: Record<string, string>;
-      error?: string;
-    }
-  | {t: "done"}
-  | {t: "pcm"; id: number; pcm?: Uint8Array; error?: string};
+// This worker is one of the cap.
+const decoders = workerCap(navigator.hardwareConcurrency || 4) - 1;
+if (typeof Worker !== "undefined" && decoders > 0)
+  useHunkPool(hunkPool(() => new ChdWorker(), decoders));
 
-if (typeof Worker !== "undefined")
-  useHunkPool(hunkPool(() => new ChdWorker(), Math.min(8, navigator.hardwareConcurrency || 4)));
-
-const post = (m: ScanReply, transfer: Transferable[] = []) =>
-  (self as unknown as Worker).postMessage(m, transfer);
 const manifests = browserManifests();
-const empty = {banks: [], seqs: [], vags: []};
-
-/** Audio tracks from the cue sheets, keyed by the image holding each disc's first track. */
-async function readCues(
-  files: File[],
-): Promise<{byOrigin: Map<File | null, FoundTrack[]>; audioOnly: Set<File>}> {
-  const byOrigin = new Map<File | null, FoundTrack[]>();
-  const audioOnly = new Set<File>();
-  for (const cue of files.filter((f) => /\.cue$/i.test(f.name) && f.size < 1 << 20)) {
-    // optilint-disable-next-line await-in-loop -- cue sheets are tiny
-    const r = cueTracks(await cue.text(), cue, files);
-    for (const f of r.audioOnly) if (f !== r.origin) audioOnly.add(f);
-    const key = r.origin && !r.audioOnly.includes(r.origin) ? r.origin : null;
-    byOrigin.set(key, [...(byOrigin.get(key) ?? []), ...r.tracks]);
-  }
-  return {byOrigin, audioOnly};
-}
 
 /** A file's tracks: the cue sheet's or the scan's CD audio, else guessed, then its streams. */
 async function tracksOf(
@@ -71,68 +37,54 @@ async function tracksOf(
   return [...red, ...xa];
 }
 
-async function scan(files: File[], table?: Record<string, string>): Promise<void> {
-  const skip = /\.(cue|txt|nfo|sbi|ccd|sub|m3u|jpg|png)$/i;
-  const {byOrigin, audioOnly} = await readCues(files);
-  const glyphs = table && namesFromJson(table);
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    if (skip.test(f.name) || /\.vb$/i.test(f.name) || audioOnly.has(f)) continue;
-    const cd = byOrigin.get(f) ?? [];
-    try {
-      // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
-      const r = await scanFile(
-        f,
-        files,
-        (frac) => post({t: "progress", file: f.name, index: i, count: files.length, frac}),
-        glyphs,
-        manifests,
-      );
-      const transfer = [
-        ...r.banks.map((b) => b.vb.buffer),
-        ...r.vags.map((v) => v.data.buffer),
-      ] as ArrayBuffer[];
-      const tracks = await tracksOf(r, f, cd);
-      post(
-        {
-          t: "file",
-          file: f.name,
-          kind: r.kind,
-          banks: r.banks,
-          seqs: r.seqs,
-          vags: r.vags,
-          tracks,
-          tags: r.tags,
-        },
-        transfer,
-      );
-    } catch (err) {
-      post({t: "file", file: f.name, kind: "error", ...empty, tracks: cd, error: String(err)});
-    }
+async function scanItem(
+  {file, cd}: ScanItem,
+  files: File[],
+  glyphs: GlyphNames | undefined,
+  {signal, emit}: JobContext,
+): Promise<void> {
+  const f = files[file];
+  const send = (e: ScanEvent, transfer?: Transferable[]) => emit(e, transfer);
+  try {
+    const r = await scanFile(
+      f,
+      files,
+      (frac) => send({t: "progress", file: f.name, frac}),
+      glyphs,
+      manifests,
+      signal,
+    );
+    const {kind, banks, seqs, vags, tags} = r;
+    const tracks = await tracksOf(r, f, cd);
+    send({t: "file", file: f.name, kind, banks, seqs, vags, tracks, tags}, [
+      ...banks.map((b) => b.vb.buffer as ArrayBuffer),
+      ...vags.map((v) => v.data.buffer as ArrayBuffer),
+    ]);
+  } catch (err) {
+    signal.throwIfAborted();
+    send({t: "file", file: f.name, kind: "error", ...nothing(), tracks: cd, error: String(err)});
   }
-  const loose = byOrigin.get(null);
-  if (loose?.length)
-    post({
-      t: "file",
-      file: loose[0].origin,
-      kind: "CD audio (cue sheet)",
-      ...empty,
-      tracks: loose,
-    });
-  post({t: "done"});
 }
 
-self.onmessage = async (e: MessageEvent<ScanRequest>) => {
-  const m = e.data;
-  if (m.t === "scan") return scan(m.files, m.glyphs);
-  try {
-    const pcm = m.track.vox
-      ? await readVox(m.track).then((v) => decodeMgs(v.channels, v.parts))
-      : m.track.xa
-        ? await readXa(m.track)
-        : await readPcm(m.track);
-    post({t: "pcm", id: m.id, pcm}, [pcm.buffer as ArrayBuffer]);
-  } catch (err) {
-    post({t: "pcm", id: m.id, error: String(err)});
+async function scan(job: ScanJob, ctx: JobContext): Promise<void> {
+  const glyphs = job.glyphs && namesFromJson(job.glyphs);
+  for (const item of job.items) {
+    ctx.signal.throwIfAborted();
+    // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
+    await scanItem(item, job.files, glyphs, ctx);
   }
+}
+
+const pcmOf = (t: FoundTrack): Promise<Uint8Array> => {
+  if (t.vox) return readVox(t).then((v) => decodeMgs(v.channels, v.parts));
+  return t.xa ? readXa(t) : readPcm(t);
 };
+
+serveJobs<ScanRequest>(self as unknown as Worker, async (req, ctx) => {
+  if (req.t === "scan") {
+    await scan(req, ctx);
+    return {};
+  }
+  const data = await pcmOf(req.track);
+  return {data, transfer: [data.buffer as ArrayBuffer]};
+});

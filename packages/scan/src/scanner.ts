@@ -48,6 +48,8 @@ export async function parseJobs(
   const runs = new Map(finders.map((f) => [f.name, f.start(src, ctx, out)]));
   for (let i = 0; i < jobs.length; i++) {
     const {finder, offset, sig} = jobs[i];
+    // Out of the try: a finder's failed read must not hide a cancel.
+    ctx.signal?.throwIfAborted();
     try {
       // optilint-disable-next-line await-in-loop -- results are appended in disc order
       await runs.get(finder)?.hit(offset, sig);

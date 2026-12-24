@@ -138,6 +138,28 @@ export function rawChd(chd: Chd): RawReader {
   };
 }
 
+/** The same disc, whose reads fail once the signal is aborted. */
+export function cancellable(d: Disc, signal?: AbortSignal): Disc {
+  if (!signal) return d;
+  const {src, raw} = d;
+  return {
+    ...d,
+    src: {
+      size: src.size,
+      async read(o, n) {
+        signal.throwIfAborted();
+        return src.read(o, n);
+      },
+    },
+    raw:
+      raw
+      && (async (lba, count) => {
+        signal.throwIfAborted();
+        return raw(lba, count);
+      }),
+  };
+}
+
 export async function openDisc(b: Blob): Promise<Disc | null> {
   const head = new Uint8Array(await b.slice(0, RAW * 17).arrayBuffer());
   if (ascii(head, 0, 8) === "MComprHD") {

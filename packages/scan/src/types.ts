@@ -77,4 +77,5 @@ export interface ScanCtx {
   /** Other dropped files whose names match, when the source is a loose file. */
   loose?(name: RegExp): Promise<{path: string; data: Uint8Array}[]>;
   onProgress?(frac: number): void;
+  signal?: AbortSignal;
 }

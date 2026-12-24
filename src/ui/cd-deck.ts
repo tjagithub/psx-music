@@ -1,7 +1,7 @@
 import {CdPlayer, wavBlob} from "../audio/cd";
 import type {TrackEntry} from "../library/library";
 import {SECTOR} from "@psx/scan/cdda";
-import type {ScanReply} from "../scan/worker";
+import type {ScanClient} from "../scan/client";
 import {Waveform} from "./waveform";
 
 export interface DeckHost {
@@ -21,24 +21,12 @@ export class CdDeck {
   readonly wave = new Waveform();
   track: TrackEntry | null = null;
   private loads = 0;
-  private waits = new Map<number, {ok: (d: Uint8Array) => void; fail: (e: Error) => void}>();
-  private nextId = 0;
 
   constructor(
-    private worker: Worker,
+    private scans: ScanClient,
     private host: DeckHost,
   ) {
     this.wave.onSeek = (sec) => this.audio.seek(sec);
-  }
-
-  /** Takes PCM replies from the scan worker; false for other messages. */
-  handle(m: ScanReply): boolean {
-    if (m.t !== "pcm") return false;
-    const w = this.waits.get(m.id);
-    this.waits.delete(m.id);
-    if (m.pcm) w?.ok(m.pcm);
-    else w?.fail(new Error(m.error ?? "no audio"));
-    return true;
   }
 
   /**
@@ -54,14 +42,9 @@ export class CdDeck {
         .slice(t.at, t.at + t.sectors * SECTOR)
         .arrayBuffer()
         .then((b) => new Uint8Array(b));
-    const id = ++this.nextId;
     const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, estimated} = t;
-    this.worker.postMessage({
-      t: "pcm",
-      id,
-      track: {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, estimated},
-    });
-    return new Promise((ok, fail) => this.waits.set(id, {ok, fail}));
+    const plain = {origin, name, number, sectors, blob, at, chd, rate, duration};
+    return this.scans.pcm({...plain, xa, vox, estimated});
   }
 
   async wav(t: TrackEntry): Promise<Blob> {

@@ -9,7 +9,13 @@ import {
   type ZipPart,
   ZipParts,
 } from "../export/album";
-import {type AlbumItem, type AlbumTally, albumPlaylist, CORES, runAlbum} from "../export/album-job";
+import {
+  type AlbumItem,
+  type AlbumTally,
+  albumPlaylist,
+  RENDERERS,
+  runAlbum,
+} from "../export/album-job";
 import type {ExportFormat} from "../export/wav";
 import type {Library, SongEntry} from "../library/library";
 import type {Options} from "../player/types";
@@ -97,7 +103,7 @@ export class AlbumExport {
       );
       sink = zips();
     }
-    const workers = Math.min(CORES, items.length);
+    const workers = Math.min(RENDERERS, items.length);
     this.jobs.start(album + " · " + this.d.formatLabel(f), items, workers, parts);
     setStatus("Rendering album " + album + " on " + workers + " workers");
     const r = await runAlbum(items, album, sink, this.jobs, workers, tally);
