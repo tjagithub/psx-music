@@ -31,7 +31,7 @@ export function buildLayout(all: TrackEntry[], cur: TrackEntry): Layout | undefi
     if (s) s.tracks.push(t);
     else by.set(t.vox.from, {at: t.vox.from, end: t.vox.to, tracks: [t]});
   }
-  const lba = v.file?.lba ?? Math.min(...[...by.keys()]);
+  const lba = v.file?.lba ?? Math.min(...by.keys());
   const slices = [...by.values()]
     .map((s) => ({...s, at: s.at - lba, end: s.end - lba}))
     .sort((a, b) => a.at - b.at);
