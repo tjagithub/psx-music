@@ -16,6 +16,10 @@ export interface FinderRun {
 /** Support for one family of formats: the signatures it wants from the sweep and their parsers. */
 export interface Finder {
   name: string;
+  /** Raise when a fix changes what it finds: packs that hold its older results then warn. */
+  version: number;
+  /** Set when it changes what other finders found, so every scan counts as its work. */
+  edits?: boolean;
   sigs: string[];
   start(src: Source, ctx: ScanCtx, out: ScanResult): FinderRun;
 }

@@ -63,6 +63,8 @@ async function check(name: string): Promise<boolean> {
   const lines = await differences(s);
   console.log(`${s.name}: ${lines.length || "no"} differences, ${seconds(t)}`);
   list(lines);
+  if (lines.length > 0)
+    console.log("  if these are right, raise the finder's version and accept them");
   return lines.length === 0;
 }
 

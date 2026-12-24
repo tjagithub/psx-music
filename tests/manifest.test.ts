@@ -68,6 +68,7 @@ describe("disc manifest", () => {
 describe("finishing a scan", () => {
   const finder = (name: string, finish: () => Promise<void>): Finder => ({
     name,
+    version: 1,
     sigs: [],
     start: () => ({hit: async () => {}, finish}),
   });

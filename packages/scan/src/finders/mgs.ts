@@ -204,6 +204,7 @@ function keysOf(bank: FoundBank, own: Map<number, number[]>, all: Map<number, nu
 
 export const mgs: Finder = {
   name: "mgs",
+  version: 1,
   sigs: [],
   start: (src, ctx, out) => ({
     hit: async () => {},

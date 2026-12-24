@@ -177,6 +177,7 @@ const BY_SIG: Record<string, Scan> = {SShd: scanSsBank, SSsq: scanSsSeq};
 
 export const sss: Finder = {
   name: "sss",
+  version: 1,
   sigs: Object.keys(BY_SIG),
   start: (src, ctx, out) => ({
     hit: (off, sig) => BY_SIG[sig](src, off, ctx, out),

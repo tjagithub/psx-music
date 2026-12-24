@@ -79,6 +79,7 @@ const BY_SIG: Record<string, Scan> = {SDSQ: scanSdsq, KDT1: scanKdt};
 
 export const konami: Finder = {
   name: "konami",
+  version: 1,
   sigs: Object.keys(BY_SIG),
   start: (src, ctx, out) => ({
     hit: (off, sig) => BY_SIG[sig](src, off, ctx, out),

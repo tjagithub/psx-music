@@ -87,6 +87,7 @@ async function scanWmd(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
 
 export const wess: Finder = {
   name: "wess",
+  version: 1,
   sigs: ["SPSX"],
   start: (src, ctx, out) => ({hit: (off) => scanWmd(src, off, ctx, out)}),
 };

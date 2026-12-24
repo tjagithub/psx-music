@@ -53,6 +53,8 @@ export interface ScanResult {
   banks: FoundBank[];
   seqs: FoundSeq[];
   vags: FoundVag[];
+  /** The finders this came from, with the version of each. */
+  parsers?: Record<string, number>;
   /** Damage or an error that the scan went on past, without the music it hit. */
   warning?: string;
 }

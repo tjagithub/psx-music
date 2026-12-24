@@ -46,6 +46,7 @@ const BY_SIG: Record<string, Scan> = {smds: scanSmds, dwds: scanWds, "wds ": sca
 
 export const fft: Finder = {
   name: "fft",
+  version: 1,
   sigs: Object.keys(BY_SIG),
   start: (src, ctx, out) => ({
     hit: (off, sig) => BY_SIG[sig](src, off, ctx, out),

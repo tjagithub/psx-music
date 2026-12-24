@@ -85,6 +85,7 @@ async function scanBank(
 
 export const aad: Finder = {
   name: "aad",
+  version: 1,
   sigs: ["DNSa"],
   start: (src, ctx, out) => {
     const dirs = new Map<string, Promise<Map<number, number>>>();

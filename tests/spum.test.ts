@@ -1,4 +1,6 @@
 import {describe, expect, test} from "bun:test";
+import {fft} from "@psx/scan/finders/fft";
+import {wvd} from "@psx/scan/finders/wvd";
 import {readSpum, type SpumSource, writeSpum} from "../src/export/spum";
 import {unzip} from "../src/export/zip";
 import {isPack, openPack} from "../src/scan/pack";
@@ -27,6 +29,7 @@ const source: SpumSource = {
   banks: [bank("one", [1, 2, 3, 4, 5, 6, 7, 8, 9]), bank("two", [5, 6, 7, 8, 1, 2, 3, 4])],
   seqs: [],
   vags: [],
+  parsers: {},
 };
 
 describe("spum", () => {
@@ -54,6 +57,15 @@ describe("spum", () => {
     const bodies = found.flatMap((e) => e.banks.map((b) => b.vb.buffer));
     expect(new Set(bodies).size).toBe(4);
     expect(found[1].banks[0].vb).toEqual(source.banks[0].vb);
+  });
+
+  test("warns when a parser changed after the pack was made", async () => {
+    const warning = async (parsers?: Record<string, number>) =>
+      (await openPack(new File([await writeSpum([{...source, parsers}])], "a.spum")))[0].warning;
+    expect(await warning({fft: fft.version, wvd: wvd.version})).toBeUndefined();
+    expect(await warning({fft: fft.version - 1, wvd: wvd.version})).toContain("(fft)");
+    expect(await warning({gone: 1})).toContain("(gone)");
+    expect(await warning()).toContain("rebuild this pack");
   });
 
   test("rejects other files", async () => {

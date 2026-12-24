@@ -154,6 +154,8 @@ async function finish(src: Source, ctx: ScanCtx, out: ScanResult): Promise<void>
 
 export const wvd: Finder = {
   name: "wvd",
+  version: 1,
+  edits: true,
   sigs: [],
   start: (src, ctx, out) => ({hit: async () => {}, finish: () => finish(src, ctx, out)}),
 };
