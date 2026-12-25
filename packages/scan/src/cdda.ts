@@ -33,6 +33,10 @@ export interface FoundTrack {
   cues?: {at: number; dur: number; text: string}[];
   /** The clip's second subtitle track (English on Integral), same shape. */
   cuesAlt?: {at: number; dur: number; text: string}[];
+  /** Its lines in each language it has, when there is a choice; cues is then the English. */
+  langs?: Partial<Record<string, {at: number; dur: number; text: string}[]>>;
+  /** Its lines are in order but have no times. */
+  untimed?: boolean;
   /** Length guessed from the start of the file; the decode gives the real one. */
   estimated?: boolean;
 }
@@ -59,6 +63,17 @@ export interface VoxStream {
   channels: number;
   /** Where its file starts on the disc and how long it is, in sectors. */
   file?: {lba: number; sectors: number};
+  /** Metal Gear Solid 2 chunks, in a loose file of 2048-byte sectors. */
+  mgs2?: boolean;
+  /** Its audio is Metal Gear Solid 2's 8-bit DPCM, not SPU-ADPCM. */
+  dpcm?: boolean;
+}
+
+/** A clip's audio as stored; ADPCM stereo parts hold the left half, then the right. */
+export interface VoxAudio {
+  channels: number;
+  parts: Uint8Array[];
+  dpcm?: boolean;
 }
 
 /** Duration in seconds of Red Book sectors. */

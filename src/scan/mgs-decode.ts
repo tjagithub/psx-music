@@ -1,3 +1,5 @@
+import {decodeDpcm} from "@psx/formats/mgs2";
+import type {VoxAudio} from "@psx/scan/cdda";
 import {decodeBlock} from "@psx/spu/adpcm";
 
 /** Blocks of nothing but 0x77 nibbles end most clips: a marker, not sound (it decodes to a spike). */
@@ -43,3 +45,7 @@ export function decodeMgs(channels: number, parts: Uint8Array[]): Uint8Array {
   // optilint-disable-next-line typed-array-subarray -- a copy: callers read .buffer, which must hold only the clip
   return new Uint8Array(out.slice(0, Math.max(...at) * 2).buffer);
 }
+
+/** 16-bit LE stereo PCM of a clip as readVox gives it. */
+export const decodeVox = (v: VoxAudio): Uint8Array =>
+  v.dpcm ? new Uint8Array(decodeDpcm(v.channels, v.parts).buffer) : decodeMgs(v.channels, v.parts);

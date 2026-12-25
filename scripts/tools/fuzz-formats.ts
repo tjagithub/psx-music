@@ -13,7 +13,7 @@ import {bankToSf2} from "../../src/export/sf2";
 import {gridOf, transcript} from "../../src/export/transcript";
 import {Library, type SongEntry} from "../../src/library/library";
 import {songBank} from "../../src/player/song-bank";
-import {decodeMgs} from "../../src/scan/mgs-decode";
+import {decodeVox} from "../../src/scan/mgs-decode";
 import {fixedStore, loadSlice, type Patch, type Slice, SLICES, sliceFile} from "./disc-slice";
 
 const HANG = 20000;
@@ -115,8 +115,7 @@ async function tryTracks(found: FileScan, below: Dice, report: Report): Promise<
   if (t?.xa) await attempt("xa", report, () => readXa(t));
   if (t?.vox)
     await attempt("vox", report, async () => {
-      const v = await readVox(t);
-      return decodeMgs(v.channels, v.parts);
+      return decodeVox(await readVox(t));
     });
 }
 

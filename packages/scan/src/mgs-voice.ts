@@ -8,10 +8,11 @@ import {
   plainText,
   savedIn,
 } from "@psx/formats/mgs";
-import {type FoundTrack, openChd} from "./cdda";
+import {type FoundTrack, openChd, type VoxAudio} from "./cdda";
 import {findFont} from "./mgs-fontres";
 import {type Scene, sceneOf, scenesFor} from "./mgs-scenes";
 import {MISC, stageCalls, type StageCalls, stageSet} from "./mgs-stages";
+import {readMgs2} from "./mgs2-voice";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
 const RAW = 2352;
@@ -331,9 +332,10 @@ async function group({raw, files, f, clips, found, name, add, serial}: Group): P
 }
 
 /** A clip's SPU-ADPCM audio chunks: stereo chunks hold the left half, then the right. */
-export async function readVox(t: FoundTrack): Promise<{channels: number; parts: Uint8Array[]}> {
+export async function readVox(t: FoundTrack): Promise<VoxAudio> {
   const v = t.vox;
   if (!v) throw new Error("not an MGS clip");
+  if (v.mgs2) return readMgs2(t);
   const raw = t.chd ? rawChd(await openChd(t.blob)) : rawBin(t.blob);
   const d = await user(raw, v.from, v.to - v.from);
   const parts: Uint8Array[] = [];

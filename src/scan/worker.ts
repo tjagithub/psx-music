@@ -3,7 +3,7 @@ import {guessTracks} from "@psx/scan/cd-guess";
 import {readXa} from "@psx/scan/xa-scan";
 import {readVox} from "@psx/scan/mgs-voice";
 import {browserManifests} from "./manifest-store";
-import {decodeMgs} from "./mgs-decode";
+import {decodeVox} from "./mgs-decode";
 import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
 import ChdWorker from "./chd-worker.ts?worker";
@@ -93,7 +93,7 @@ async function scan(job: ScanJob, ctx: JobContext): Promise<void> {
 }
 
 const pcmOf = (t: FoundTrack): Promise<Uint8Array> => {
-  if (t.vox) return readVox(t).then((v) => decodeMgs(v.channels, v.parts));
+  if (t.vox) return readVox(t).then(decodeVox);
   return t.xa ? readXa(t) : readPcm(t);
 };
 
