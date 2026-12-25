@@ -1,8 +1,8 @@
 import {ascii} from "@psx/disc/bytes";
 import {decodeMap, Hunk, type HunkMap} from "@psx/disc/chd-map";
-import {checked, CODECS, type Decoded, decodeHunk, FRAME, SECTOR} from "./chd-codecs";
+import {checked, CODECS, type Decoded, decodeHunk, DVD_SECTOR, FRAME, SECTOR} from "./chd-codecs";
 
-// MAME CHD v5 CD images: hunks decode on demand (cdlz, cdzl, cdfl and their plain forms).
+// MAME CHD v5 images of CDs and DVDs: hunks decode on demand.
 const be32 = (d: Uint8Array, o: number): number =>
   ((d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3]) >>> 0;
 const be64 = (d: Uint8Array, o: number): number => be32(d, o) * 2 ** 32 + be32(d, o + 4);
@@ -20,12 +20,19 @@ export const useHunkPool = (p: HunkPool | null): void => {
 
 // Above the longest CD (99 minutes) and chdman's largest hunk: a damaged header can claim any size.
 const MAX_FRAMES = 500_000;
+/** Above a dual-layer DVD. */
+const MAX_DVD = 4_500_000;
 const MAX_HUNK = 1 << 20;
 
-function checkSizes(logical: number, hunkBytes: number): void {
-  if (hunkBytes === 0 || hunkBytes > MAX_HUNK || hunkBytes % FRAME)
-    throw new Error("not a CD CHD (hunk size " + hunkBytes + ")");
-  if (logical > MAX_FRAMES * FRAME) throw new Error("not a CD CHD (" + logical + " bytes)");
+/** Decoded hunks kept: a DVD's are small, so it keeps more of them. */
+const CACHE_BYTES = 2 << 20;
+
+function checkSizes(logical: number, hunkBytes: number, frame: number): void {
+  const dvd = frame === DVD_SECTOR;
+  const not = dvd ? "not a DVD CHD (" : "not a CD CHD (";
+  if (hunkBytes === 0 || hunkBytes > MAX_HUNK || hunkBytes % frame)
+    throw new Error(not + "hunk size " + hunkBytes + ")");
+  if (logical > (dvd ? MAX_DVD : MAX_FRAMES) * frame) throw new Error(not + logical + " bytes)");
 }
 
 export interface ChdTrack {
@@ -42,6 +49,8 @@ export class Chd {
   private constructor(
     private b: Blob,
     readonly hunkBytes: number,
+    /** Bytes a sector takes: a CD's has its subcode after it, a DVD's is only data. */
+    readonly frame: number,
     readonly map: HunkMap,
     private codecs: string[],
     readonly tracks: ChdTrack[],
@@ -61,15 +70,14 @@ export class Chd {
     const bad = names.filter((n) => n && !CODECS[n]);
     if (bad.length > 0)
       throw new Error(
-        "CHD codec "
-          + bad.join(", ")
-          + " is not supported: recreate it with chdman createcd defaults",
+        "CHD codec " + bad.join(", ") + " is not supported: convert it with chdman copy",
       );
     const logical = be64(h, 32);
     const mapOff = be64(h, 40);
     const hunkBytes = be32(h, 56);
     const unitBytes = be32(h, 60);
-    checkSizes(logical, hunkBytes);
+    const frame = unitBytes === DVD_SECTOR ? DVD_SECTOR : FRAME;
+    checkSizes(logical, hunkBytes, frame);
     const hunks = Math.ceil(logical / hunkBytes);
     let map: HunkMap;
     if (names[0]) {
@@ -85,10 +93,14 @@ export class Chd {
       };
       for (let i = 0; i < hunks; i++) map.offset[i] = be32(raw, i * 4) * hunkBytes;
     }
-    const tracks = await readTracks(read, be64(h, 48));
+    const tracks = await readTracks(read, be64(h, 48), Math.floor(logical / frame));
     if (tracks.length === 0)
-      throw new Error("CHD has no CD track list: only CD images are supported");
-    return new Chd(b, hunkBytes, map, names, tracks);
+      throw new Error("CHD has no CD track list or DVD mark: only disc images are supported");
+    return new Chd(b, hunkBytes, frame, map, names, tracks);
+  }
+
+  get dvd(): boolean {
+    return this.frame === DVD_SECTOR;
   }
 
   get hunks(): number {
@@ -138,7 +150,8 @@ export class Chd {
   private remember(i: number, p: Promise<Uint8Array>): Promise<Uint8Array> {
     this.cache.set(i, p);
     p.catch(() => this.cache.delete(i));
-    if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value as number);
+    if (this.cache.size > Math.max(64, CACHE_BYTES / this.hunkBytes))
+      this.cache.delete(this.cache.keys().next().value as number);
     return p;
   }
 
@@ -174,18 +187,19 @@ export class Chd {
     return d;
   }
 
-  /** The 2352 bytes of CHD frame f. */
+  /** The 2352 bytes of CHD frame f, or 2048 of a DVD. */
   async sector(f: number): Promise<Uint8Array> {
-    const per = this.hunkBytes / FRAME;
+    const per = this.hunkBytes / this.frame;
     const h = await this.hunk(Math.floor(f / per));
-    const o = (f % per) * FRAME;
-    return h.subarray(o, o + SECTOR);
+    const o = (f % per) * this.frame;
+    return h.subarray(o, o + Math.min(SECTOR, this.frame));
   }
 }
 
 async function readTracks(
   read: (o: number, n: number) => Promise<Uint8Array>,
   off: number,
+  sectors: number,
 ): Promise<ChdTrack[]> {
   const out: ChdTrack[] = [];
   let at = 0;
@@ -194,6 +208,7 @@ async function readTracks(
     const e = await read(off, 16);
     const kind = ascii(e, 0, 4);
     const len = ((e[5] << 16) | (e[6] << 8) | e[7]) >>> 0;
+    if (kind === "DVD ") return [{type: "DVD", frames: sectors, start: 0}];
     if (kind === "CHT2" || kind === "CHTR") {
       const text = ascii(await read(off + 16, len), 0, len);
       const get = (k: string) => text.match(new RegExp(k + ":(\\S+)"))?.[1] ?? "";

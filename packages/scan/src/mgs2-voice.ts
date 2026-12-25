@@ -15,15 +15,29 @@ import {
 } from "@psx/formats/mgs2";
 import {plainText, type SubCue} from "@psx/formats/mgs";
 import {type CodecClip, parseCodec} from "@psx/formats/mgs2-codec";
-import type {FoundTrack, VoxAudio} from "./cdda";
+import type {IsoFile} from "@psx/disc/iso9660";
+import {type FoundTrack, openChd, type VoxAudio} from "./cdda";
+import {blobSource, chdSource, partOf, type Source} from "./sources";
 
 const USER = 2048;
 /** Bytes searched for the first audio header; video comes before it in MOVIE.DAT. */
 const PROBE = 64 << 10;
 /** Bytes held at a time; larger than any chunk. */
 const WINDOW = 8 << 20;
-const bytes = async (b: Blob, from: number, to: number): Promise<Uint8Array> =>
-  new Uint8Array(await b.slice(from, to).arrayBuffer());
+
+/** A stream or script file, loose or on a disc. */
+interface Item {
+  path: string;
+  /** Its first sector on the disc; 0 for a loose file. */
+  lba: number;
+  src: Source;
+}
+
+/** The file that a scan reads: a disc image, or the stream file itself. */
+interface Image {
+  blob: File;
+  chd: boolean;
+}
 
 interface Clip {
   /** Sectors of the file, end exclusive. */
@@ -61,7 +75,7 @@ class Clips {
 }
 
 async function clipsOf(
-  f: Blob,
+  f: Source,
   onProgress: (x: number) => void,
   signal?: AbortSignal,
 ): Promise<Clip[]> {
@@ -69,7 +83,7 @@ async function clipsOf(
   for (let at = 0; at + HEADER <= f.size;) {
     signal?.throwIfAborted();
     // optilint-disable-next-line await-in-loop -- one window at a time keeps memory bounded
-    const d = await bytes(f, at, Math.min(f.size, at + WINDOW));
+    const d = await f.read(at, Math.min(WINDOW, f.size - at));
     const base = at;
     for (let c = chunkAt(d, 0); at - base + HEADER <= d.length; c = chunkAt(d, at - base)) {
       if (c && at - base + c.size > d.length) break;
@@ -130,26 +144,26 @@ function linesOf(c: Clip, said?: CodecClip): {subs: Clip["subs"]; untimed: boole
   return {subs: byLanguage(pick), untimed: false};
 }
 
-function trackOf(f: File, c: Clip, i: number, said?: CodecClip): FoundTrack {
+function trackOf(image: Image, f: Item, c: Clip, i: number, said?: CodecClip): FoundTrack {
   const {subs: langs, untimed} = linesOf(c, said);
   const cues = langs.English ?? [];
   return {
-    origin: f.name,
+    origin: image.blob.name,
     name: cues[0] ? plainText(cues[0].text) : "Clip " + (i + 1),
     number: i + 1,
     sectors: c.to - c.from,
-    blob: f,
+    blob: image.blob,
     at: 0,
-    chd: false,
+    chd: image.chd,
     rate: c.head.rate,
     duration: secondsOf(c.head),
-    folder: f.name,
+    folder: f.path,
     vox: {
-      path: f.name,
-      from: c.from,
-      to: c.to,
+      path: f.path,
+      from: f.lba + c.from,
+      to: f.lba + c.to,
       channels: c.head.channels,
-      file: {lba: 0, sectors: Math.ceil(f.size / USER)},
+      file: {lba: f.lba, sectors: Math.ceil(f.src.size / USER)},
       mgs2: true,
       dpcm: c.head.codec === DPCM || undefined,
     },
@@ -160,24 +174,29 @@ function trackOf(f: File, c: Clip, i: number, said?: CodecClip): FoundTrack {
   };
 }
 
-const isVox = (f: File): boolean => /^VOX\.DAT$/i.test(f.name);
-const isCodec = (f: File): boolean => /^CODEC\.DAT$/i.test(f.name);
+const isVox = (path: string): boolean => /(^|\/)VOX\.DAT$/i.test(path);
+const isCodec = (path: string): boolean => /(^|\/)CODEC\.DAT$/i.test(path);
 
-/** What the codec scripts of a loose CODEC.DAT say over each clip; null for other files. */
-async function codecOf(f?: File): Promise<Map<number, CodecClip> | null> {
-  if (!f || !isCodec(f)) return null;
-  const said = parseCodec(new Uint8Array(await f.arrayBuffer()));
+/** What the codec scripts of a CODEC.DAT say over each clip; null for other files. */
+async function codecOf(f?: Item): Promise<Map<number, CodecClip> | null> {
+  if (!f || !isCodec(f.path)) return null;
+  const said = parseCodec(await f.src.read(0, f.src.size));
   return said.size > 0 ? said : null;
 }
 
 /** Tracks in disc order, or by who is on the call when the codec scripts are there. */
-function tracksOf(f: File, clips: Clip[], said: Map<number, CodecClip> | null): FoundTrack[] {
-  const tracks = clips.map((c, i) => trackOf(f, c, i, said?.get(c.from)));
+function tracksOf(
+  image: Image,
+  f: Item,
+  clips: Clip[],
+  said: Map<number, CodecClip> | null,
+): FoundTrack[] {
+  const tracks = clips.map((c, i) => trackOf(image, f, c, i, said?.get(c.from)));
   if (!said || !clips.some((c) => said.has(c.from))) return tracks;
   const sets = new Map<string, FoundTrack[]>();
   const rest: FoundTrack[] = [];
   for (const t of tracks) {
-    const call = said.get(t.vox!.from);
+    const call = said.get(t.vox!.from - f.lba);
     const set = call ? contactsOf(call) : NO_CALL;
     t.part = {set, name: t.name, bare: call ? undefined : "set"};
     if (!call) rest.push(t);
@@ -195,6 +214,10 @@ export interface Mgs2Scan {
   warning?: string;
 }
 
+const KIND = "Metal Gear Solid 2 stream";
+const UNKNOWN_AUDIO = "audio format is not supported yet";
+const itemOf = (f: File): Item => ({path: f.name, lba: 0, src: blobSource(f)});
+
 /** Clips of a loose stream file, VOX.DAT's grouped by a CODEC.DAT among `all`; null for others. */
 export async function findMgs2Voice(
   f: File,
@@ -202,25 +225,67 @@ export async function findMgs2Voice(
   onProgress: (x: number) => void,
   signal?: AbortSignal,
 ): Promise<Mgs2Scan | null> {
-  if (await codecOf(f)) {
-    const alone = !all.some(isVox);
+  const item = itemOf(f);
+  if (await codecOf(item)) {
+    const alone = !all.some((x) => isVox(x.name));
     const warning = alone ? "open it together with VOX.DAT to group the voice clips" : undefined;
     return {kind: "Metal Gear Solid 2 codec scripts", tracks: [], warning};
   }
-  const head = firstHead(await bytes(f, 0, PROBE));
+  const head = firstHead(await item.src.read(0, PROBE));
   if (!head) return null;
-  const kind = "Metal Gear Solid 2 stream";
-  if (head.codec > DPCM)
-    return {kind, tracks: [], warning: "this file's audio format is not supported yet"};
+  if (head.codec > DPCM) return {kind: KIND, tracks: [], warning: "this file's " + UNKNOWN_AUDIO};
   // the scripts give sectors of VOX.DAT, which mean nothing in the other streams
-  const said = isVox(f) ? await codecOf(all.find(isCodec)) : null;
-  return {kind, tracks: tracksOf(f, await clipsOf(f, onProgress, signal), said)};
+  const script = isVox(f.name) && all.find((x) => isCodec(x.name));
+  const said = script ? await codecOf(itemOf(script)) : null;
+  const clips = await clipsOf(item.src, onProgress, signal);
+  return {kind: KIND, tracks: tracksOf({blob: f, chd: false}, item, clips, said)};
+}
+
+/** The stream files of a DVD, known by how they start. */
+export async function mgs2Streams(src: Source, files: IsoFile[]): Promise<IsoFile[]> {
+  const dats = files.filter((f) => /\.DAT$/i.test(f.path) && f.size >= USER);
+  const heads = await Promise.all(
+    dats.map((f) => src.read(f.lba * USER, Math.min(PROBE, f.size)).then(firstHead)),
+  );
+  return dats.filter((_, i) => heads[i]);
+}
+
+/** Clips of a DVD's stream files, VOX.DAT's grouped by the CODEC.DAT beside it. */
+export async function findMgs2OnDisc(
+  image: Image & {src: Source; files: IsoFile[]; streams: IsoFile[]},
+  onProgress: (x: number) => void,
+  signal?: AbortSignal,
+): Promise<FoundTrack[]> {
+  const item = (f: IsoFile): Item => ({
+    path: f.path,
+    lba: f.lba,
+    src: partOf(image.src, f.lba * USER, f.size),
+  });
+  const total = image.streams.reduce((n, f) => n + f.size, 0);
+  const out: FoundTrack[] = [];
+  let done = 0;
+  for (const f of image.streams) {
+    const beside = f.path.replace(/[^/]*$/, "CODEC.DAT").toUpperCase();
+    const script = isVox(f.path) && image.files.find((x) => x.path.toUpperCase() === beside);
+    // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
+    const said = script ? await codecOf(item(script)) : null;
+    // optilint-disable-next-line await-in-loop -- as above
+    const clips = await clipsOf(
+      item(f).src,
+      (x) => onProgress((done + x * f.size) / total),
+      signal,
+    );
+    for (const t of tracksOf(image, item(f), clips, said)) out.push({...t, number: out.length + 1});
+    done += f.size;
+  }
+  return out;
 }
 
 /** A clip's audio chunks after the audio header. */
 export async function readMgs2(t: FoundTrack): Promise<VoxAudio> {
   const {from, to, channels, dpcm} = t.vox!;
-  const d = await bytes(t.blob, from * USER, to * USER);
+  const src = t.chd ? chdSource(await openChd(t.blob)) : blobSource(t.blob);
+  const d = await src.read(from * USER, (to - from) * USER);
   const parts: Uint8Array[] = [];
   let header = true;
   for (let p = 0, c = chunkAt(d, 0); c && c.type !== END; p += c.size, c = chunkAt(d, p)) {

@@ -20,6 +20,12 @@ export function blobSource(b: Blob): Source {
   };
 }
 
+/** Part of a source, such as one file of a disc. */
+export const partOf = (s: Source, at: number, size: number): Source => ({
+  size,
+  read: (o, n) => s.read(at + o, Math.max(0, Math.min(n, size - o))),
+});
+
 const RAW = 2352;
 type RawBytes = (from: number, to: number) => Promise<Uint8Array>;
 const blobBytes =
@@ -60,6 +66,7 @@ function rawSource(total: number, bytes: RawBytes): Source {
 
 /** Cooked CHD track types: where the 2048 user bytes start in each frame. */
 const COOKED: Record<string, number> = {
+  DVD: 0,
   MODE1: 0,
   MODE2_FORM1: 0,
   MODE2: 8,
@@ -68,11 +75,11 @@ const COOKED: Record<string, number> = {
 };
 
 /** The first data track of a CHD, as 2048-byte sectors. */
-function chdSource(chd: Chd): Source {
+export function chdSource(chd: Chd): Source {
   const t = chd.dataTrack;
   const cooked = COOKED[t.type];
   const size = t.frames * 2048;
-  const per = chd.hunkBytes / FRAME;
+  const per = chd.hunkBytes / chd.frame;
   return {
     size,
     async read(o, n) {
@@ -87,7 +94,7 @@ function chdSource(chd: Chd): Source {
       for (let s = 0; s <= last - first; s++) {
         const f = f0 + s;
         const raw = hunks[Math.floor(f / per) - h0];
-        const r = (f % per) * FRAME;
+        const r = (f % per) * chd.frame;
         if (cooked === undefined) userData(raw, r, out, s * 2048);
         else out.set(raw.subarray(r + cooked, r + cooked + 2048), s * 2048);
       }
@@ -104,6 +111,7 @@ export interface Disc {
   src: Source;
   format: "bin" | "iso" | "chd" | "ecm";
   chd?: Chd;
+  /** Raw CD sectors; a DVD and an ISO have none. */
   raw?: RawReader;
 }
 
@@ -165,7 +173,7 @@ export async function openDisc(b: Blob): Promise<Disc | null> {
   const head = new Uint8Array(await b.slice(0, RAW * 17).arrayBuffer());
   if (ascii(head, 0, 8) === "MComprHD") {
     const chd = await Chd.open(b);
-    return {src: chdSource(chd), format: "chd", chd, raw: rawChd(chd)};
+    return {src: chdSource(chd), format: "chd", chd, raw: chd.dvd ? undefined : rawChd(chd)};
   }
   if (ascii(head, 0, 3) === "ECM" && head[3] === 0) {
     const ix = await indexEcm(b);

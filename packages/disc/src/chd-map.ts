@@ -1,4 +1,5 @@
 import {BitReader, crc16} from "./bits";
+import {codeReader} from "./chd-huff";
 
 // CHD v5 hunk map, as MAME's chd.cpp writes it (BSD-3-Clause format, reimplemented).
 export const Hunk = {
@@ -44,38 +45,9 @@ function readLengths(br: BitReader, numCodes: number, maxBits: number): Uint8Arr
   return lens;
 }
 
-/** First canonical code of each length. */
-function firstCodes(lens: Uint8Array): Uint32Array {
-  const start = new Uint32Array(33);
-  for (const l of lens) start[l]++;
-  let cur = 0;
-  for (let len = 32; len > 0; len--) {
-    const next = (cur + start[len]) >>> 1;
-    if (len !== 1 && next * 2 !== cur + start[len]) throw new Error("CHD map: bad Huffman lengths");
-    start[len] = cur;
-    cur = next;
-  }
-  return start;
-}
-
-/** MAME's Huffman: code lengths in an RLE tree, canonical codes with the longest first. */
-function huffman(br: BitReader, numCodes: number, maxBits: number): () => number {
-  const lens = readLengths(br, numCodes, maxBits);
-  const start = firstCodes(lens);
-  const lookup = new Uint16Array(1 << maxBits);
-  for (let c = 0; c < numCodes; c++) {
-    const l = lens[c];
-    if (!l) continue;
-    const shift = maxBits - l;
-    lookup.fill((c << 5) | l, start[l] << shift, (start[l] + 1) << shift);
-    start[l]++;
-  }
-  return () => {
-    const v = lookup[br.peek(maxBits)];
-    br.pos += v & 31;
-    return v >> 5;
-  };
-}
+/** MAME's Huffman, with the code lengths in an RLE tree. */
+const huffman = (br: BitReader, numCodes: number, maxBits: number): (() => number) =>
+  codeReader(br, readLengths(br, numCodes, maxBits), maxBits);
 
 const u48 = (d: Uint8Array, o: number): number =>
   (((d[o] << 8) | d[o + 1]) * 2 ** 32

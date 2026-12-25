@@ -50,6 +50,8 @@ Stereo, one byte for each side in turn, left first. A byte adds a step to its si
 
 Levels are 12-bit; the player multiplies them by 16. This was worked out from the data. In all 57 clips the sums stay inside -2048 to 2047 without clipping, and in 55 both sides end on exactly 0 (the other two on 3, 6 and 0, 2). That the left side comes first was confirmed by ear: in the first clip a helicopter passes from right to left, as in the game (2026-12-24).
 
+_The Document_ has no sound in its `DOCUMENT/DEMO.DAT`: none of the 135 clips has a type 1 chunk. Its sound is in `DOCUMENT/MOVIE.DAT`, `DOCUMENT/MOVIE2.DAT` and `MGS2/VOX.DAT`.
+
 ## `MGS2/CODEC.DAT`
 
 463 scripts, each starting on 16 bytes with the same u32, 3BFA45E1 (as a Unix time, 20 November 2001). Then:

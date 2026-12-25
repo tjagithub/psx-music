@@ -1,11 +1,14 @@
 import {rebuildSector} from "@psx/disc/cd-ecc";
 import {crc16} from "@psx/disc/bits";
+import {huffDecode} from "@psx/disc/chd-huff";
 import {flacDecodeStereo} from "@psx/disc/flac";
 import {lzmaDecode, lzmaReady} from "@psx/disc/lzma";
 
 /** A CHD's CD frame: the raw sector, then its subcode. */
 export const FRAME = 2448;
 export const SECTOR = 2352;
+/** A DVD's sector, which a CHD stores as it is. */
+export const DVD_SECTOR = 2048;
 
 /** Inflates `len` bytes and stops there: a crafted block could go on to fill the memory. */
 async function inflateRaw(src: Uint8Array, len: number): Promise<Uint8Array> {
@@ -29,6 +32,12 @@ type Codec = (src: Uint8Array, out: Uint8Array) => Promise<void> | void;
 export const CODECS: Record<string, Codec> = {
   zlib: async (s, o) => o.set(await inflateRaw(s, o.length)),
   lzma: (s, o) => lzmaDecode(s, o),
+  huff: huffDecode,
+  flac: (s, o) => {
+    // the first byte gives the byte order of the samples
+    if (s[0] !== 0x4c && s[0] !== 0x42) throw new Error("CHD: bad FLAC hunk");
+    flacDecodeStereo(s.subarray(1), o, s[0] === 0x4c);
+  },
   cdzl: (s, o) => cdCodec(s, o, async (b, n) => inflateRaw(b, n)),
   cdlz: (s, o) =>
     cdCodec(s, o, async (b, n) => {

@@ -1,5 +1,4 @@
 import type {Chd} from "./chd";
-import {FRAME} from "./chd-codecs";
 
 const SHOWN = 3;
 
@@ -10,7 +9,7 @@ export function damageNote(
 ): string | undefined {
   const n = chd.damaged.size;
   if (n === 0) return undefined;
-  const per = chd.hunkBytes / FRAME;
+  const per = chd.hunkBytes / chd.frame;
   const paths = new Set<string>();
   for (const hunk of chd.damaged)
     for (let f = hunk * per; f < (hunk + 1) * per; f++) {
