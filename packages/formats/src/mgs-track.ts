@@ -234,6 +234,28 @@ export class SmTrack implements Track {
         this.keyOff(out);
         this.program(out, a);
         break;
+      case 0xdf:
+        this.trans = signed(a);
+        break;
+      case 0xe0:
+        this.detune = signed(a) * 4;
+        break;
+      case 0xe1:
+      case 0xe2:
+      case 0xe3:
+        this.mod.command(op, a, b, c);
+        break;
+      case 0xe5:
+        this.slide = b ? {hold: a, len: b, from: -signed(c)} : null;
+        break;
+      default:
+        this.level(out, op, a, b, c);
+    }
+  }
+
+  /** Volume, envelope, pan and echo. */
+  private level(out: TrackOut, op: number, a: number, b: number, c: number): void {
+    switch (op) {
       case 0xd5:
         this.volFade = null;
         out.emit(CC, 7, (this.track = a >> 1));
@@ -259,23 +281,9 @@ export class SmTrack implements Track {
       case 0xde:
         this.panFade = fadeTo(this.pan, panAt(b), a);
         break;
-      case 0xdf:
-        this.trans = signed(a);
-        break;
       case 0xf6:
       case 0xf7:
         if (this.echo.toggle) out.emit(CC, 91, op === 0xf6 ? 127 : 0);
-        break;
-      case 0xe0:
-        this.detune = signed(a) * 4;
-        break;
-      case 0xe1:
-      case 0xe2:
-      case 0xe3:
-        this.mod.command(op, a, b, c);
-        break;
-      case 0xe5:
-        this.slide = b ? {hold: a, len: b, from: -signed(c)} : null;
         break;
       default:
         this.flow(out, op, a, b, c);

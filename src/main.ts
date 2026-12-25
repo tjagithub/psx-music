@@ -526,17 +526,22 @@ window.addEventListener("keyup", (e) => {
   inst.onNote(inst.prog, n, false, 0);
 });
 
-function frame(): void {
-  if (deck.track) {
-    if (tab === "viz") deck.wave.draw(deck.audio.time);
-    else if (tab === "spec") spec.draw(player.taps, deck.audio.playing);
-    else if (tab === "subs") subs.update(deck.track, deck.audio.time);
-    else if (tab === "sun") sun.update(lib.tracks, deck.track, deck.audio.time);
-    transport.update(deck.audio.time, deck.track.duration, deck.audio.playing);
-    return void requestAnimationFrame(frame);
-  }
-  let t = snap?.time ?? 0;
-  if (snap?.playing) t += Math.min(0.05, (performance.now() - snapAt) / 1000);
+/** The song's time now, moved on from the last snapshot by up to 50 ms. */
+function songTime(): number {
+  const t = snap?.time ?? 0;
+  return snap?.playing ? t + Math.min(0.05, (performance.now() - snapAt) / 1000) : t;
+}
+
+function drawTrack(track: NonNullable<typeof deck.track>): void {
+  if (tab === "viz") deck.wave.draw(deck.audio.time);
+  else if (tab === "spec") spec.draw(player.taps, deck.audio.playing);
+  else if (tab === "subs") subs.update(track, deck.audio.time);
+  else if (tab === "sun") sun.update(lib.tracks, track, deck.audio.time);
+  transport.update(deck.audio.time, track.duration, deck.audio.playing);
+}
+
+function drawSong(): void {
+  const t = songTime();
   if (tab === "viz") {
     roll.draw(t);
     channels.update(snap);
@@ -547,6 +552,11 @@ function frame(): void {
   else if (tab === "sun") sun.update(lib.tracks, undefined, 0);
   else if (tab === "inst") inst.update(snap);
   transport.update(t, song?.timeline.duration ?? 0, !!snap?.playing);
+}
+
+function frame(): void {
+  if (deck.track) drawTrack(deck.track);
+  else drawSong();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

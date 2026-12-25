@@ -196,14 +196,20 @@ export class FftTrack implements Track {
         this.mix(op, out);
         break;
       default:
-        if (op in MOD_ARGS) {
-          this.mod.play(op, d.subarray(this.p, this.p + MOD_ARGS[op]), out);
-          this.p += MOD_ARGS[op];
-        } else if (ADSR_OPS[op]) for (const f of ADSR_OPS[op]) out.emit(ADSR, f, d[this.p++]);
-        else {
-          out.skip(op.toString(16));
-          this.p += ARGS[op] ?? 0;
-        }
+        this.shape(op, out);
+    }
+  }
+
+  /** LFOs, slides and envelope changes; any other command is skipped. */
+  private shape(op: number, out: TrackOut): void {
+    const d = this.d;
+    if (op in MOD_ARGS) {
+      this.mod.play(op, d.subarray(this.p, this.p + MOD_ARGS[op]), out);
+      this.p += MOD_ARGS[op];
+    } else if (ADSR_OPS[op]) for (const f of ADSR_OPS[op]) out.emit(ADSR, f, d[this.p++]);
+    else {
+      out.skip(op.toString(16));
+      this.p += ARGS[op] ?? 0;
     }
   }
 

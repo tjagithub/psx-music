@@ -28,6 +28,39 @@ const OPS = "end neg ! ~ + - * / % << >> == != < <= > >= | & ^ || && =".split(" 
 
 class Bad extends Error {}
 
+/** The text of a value, and where the next one starts. */
+type Read = [text: string, next: number];
+
+const byte = (r: Reader, p: number): Read => [String(r.u(p + 1, 1)), p + 2];
+/** Values that hold no others, by tag. */
+const SCALARS: Record<number, (r: Reader, p: number) => Read> = {
+  1: (r, p) => [String((r.u(p + 1, 2) << 16) >> 16), p + 3],
+  2: byte,
+  3: byte,
+  4: byte,
+  6: (r, p) => [name(r.u(p + 1, 3)), p + 4],
+  7: (r, p) => r.string(p),
+  8: (r, p) => ["&" + name(r.u(p + 1, 3)), p + 4],
+  9: (r, p) => {
+    const v = r.u(p + 1, 4) | 0;
+    return [Math.abs(v) < 1 << 20 ? String(v) : "0x" + hex(v >>> 0, 8), p + 5];
+  },
+  10: (r, p) => ["clip:" + r.u(p + 1, 4), p + 5],
+  13: (r, p) => ["text:" + hex(r.u(p + 1, 4), 8), p + 5],
+  14: (r, p) => ["line:" + r.u(p + 1, 2), p + 3],
+  0x4f: (r, p) => ["$arg" + (15 + r.u(p + 1, 1)), p + 2],
+};
+
+/** Runs operator t on the stack. A unary one (1 to 3) drops the 0 below its value. */
+function apply(t: number, s: string[]): void {
+  const op = OPS[t & 31];
+  if (!op) throw new Bad("operator " + hex(t, 2));
+  const b = s.pop();
+  const a = s.pop();
+  if (a === undefined || b === undefined) throw new Bad("operator " + op + " lacks a value");
+  s.push((t & 31) > 3 ? "(" + a + " " + op + " " + b + ")" : op + b);
+}
+
 class Reader {
   constructor(readonly d: Uint8Array) {}
   u = (p: number, n: number) => {
@@ -47,44 +80,38 @@ class Reader {
     return [from, to];
   }
 
-  value(p: number, pad: string): [string, number] {
+  string(p: number): Read {
+    const to = p + 2 + this.u(p + 1, 1);
+    if (this.u(to - 1, 1)) throw new Bad("string without its 0 at " + hex(p));
+    const raw = this.d.subarray(p + 2, to - 1);
+    learn(raw);
+    return [JSON.stringify(text.decode(raw)), to];
+  }
+
+  variable = (p: number) => "$" + hex(this.d[p]! & 15, 1) + ":" + hex(this.u(p + 1, 3));
+
+  element(p: number, pad: string): Read {
+    const [size, a] = this.value(p + 4, pad);
+    const [index, b] = this.value(a, pad);
+    return [this.variable(p) + "[" + index + "/" + size + "]", b];
+  }
+
+  value(p: number, pad: string): Read {
     const t = this.u(p, 1);
     if (t >= 0xc0) return [String(t - 0xc1), p + 1];
-    if (t === 1) return [String((this.u(p + 1, 2) << 16) >> 16), p + 3];
-    if (t === 2 || t === 3 || t === 4) return [String(this.u(p + 1, 1)), p + 2];
-    if (t === 6 || t === 8) return [(t === 8 ? "&" : "") + name(this.u(p + 1, 3)), p + 4];
-    if (t === 7) {
-      const to = p + 2 + this.u(p + 1, 1);
-      if (this.u(to - 1, 1)) throw new Bad("string without its 0 at " + hex(p));
-      learn(this.d.subarray(p + 2, to - 1));
-      return [JSON.stringify(text.decode(this.d.subarray(p + 2, to - 1))), to];
-    }
-    if (t === 9) {
-      const v = this.u(p + 1, 4) | 0;
-      return [Math.abs(v) < 1 << 20 ? String(v) : "0x" + hex(v >>> 0, 8), p + 5];
-    }
-    if (t === 10) return ["clip:" + this.u(p + 1, 4), p + 5];
-    if (t === 13) return ["text:" + hex(this.u(p + 1, 4), 8), p + 5];
-    if (t === 14) return ["line:" + this.u(p + 1, 2), p + 3];
+    const scalar = SCALARS[t];
+    if (scalar) return scalar(this, p);
     const kind = t >> 4;
-    if (kind === 1) return ["$" + hex(t & 15, 1) + ":" + hex(this.u(p + 1, 3)), p + 4];
-    if (kind === 2) {
-      const [size, a] = this.value(p + 4, pad);
-      const [index, b] = this.value(a, pad);
-      return [
-        "$" + hex(t & 15, 1) + ":" + hex(this.u(p + 1, 3)) + "[" + index + "/" + size + "]",
-        b,
-      ];
-    }
+    if (kind === 1) return [this.variable(p), p + 4];
+    if (kind === 2) return this.element(p, pad);
     if (kind === 3) return this.expr(p, pad);
-    if (t === 0x4f) return ["$arg" + (15 + this.u(p + 1, 1)), p + 2];
     if (kind === 4) return ["$arg" + (t & 15), p + 1];
     if (kind === 8) return this.block(p, pad);
     throw new Bad("value tag " + hex(t, 2));
   }
 
   /** Reverse Polish, ended by A0. A unary operator (1 to 3) has a 0 as its first value. */
-  expr(p: number, pad: string): [string, number] {
+  expr(p: number, pad: string): Read {
     const [from, to] = this.span(p);
     const s: string[] = [];
     for (let q = from; q < to;) {
@@ -100,17 +127,12 @@ class Reader {
         if (q !== to || s.length !== 1) throw new Bad("expression leaves " + s.length);
         return [s[0]!, to];
       }
-      const op = OPS[t & 31];
-      if (!op) throw new Bad("operator " + hex(t, 2));
-      const b = s.pop();
-      const a = s.pop();
-      if (a === undefined || b === undefined) throw new Bad("operator " + op + " lacks a value");
-      s.push((t & 31) > 3 ? "(" + a + " " + op + " " + b + ")" : op + b);
+      apply(t, s);
     }
     throw new Bad("expression without A0");
   }
 
-  block(p: number, pad: string): [string, number] {
+  block(p: number, pad: string): Read {
     const [from, to] = this.span(p);
     const inner = pad + "  ";
     let out = "";
@@ -124,46 +146,60 @@ class Reader {
     return ["{\n" + out + pad + "}", to];
   }
 
-  statement(p: number, pad: string): [string, number] {
-    const kind = this.d[p]! >> 4;
-    if (kind === 3) return this.expr(p, pad);
-    if (kind !== 6 && kind !== 7) throw new Bad("statement tag " + hex(this.d[p]!, 2));
-    const [from, to] = this.span(p);
-    let q = from + 3;
-    let out = name(this.u(from, 3));
-    if (kind === 7) {
-      out = "call " + out;
-      for (; q < to;) {
-        if (this.d[q] === 0 && q === to - 1) return [out, to];
-        const [v, next] = this.value(q, pad);
-        out += " " + v;
-        q = next;
-      }
-      return [out, to];
-    }
-    const wide = this.d[q]! & 0x80;
-    const values = wide ? ((this.d[q]! & 0x7f) << 8) | this.u(q + 1, 1) : this.d[q]!;
-    q += wide ? 2 : 1;
-    const options = q + values;
-    for (; q < options;) {
+  /** Values from q until `to` or past it, each after a space. */
+  values(q: number, to: number, pad: string): Read {
+    let out = "";
+    while (q < to) {
       const [v, next] = this.value(q, pad);
       out += " " + v;
       q = next;
     }
-    if (q !== options) throw new Bad("values miss the options");
-    for (; q < to - 1;) {
-      if (this.d[q]! >> 4 !== 5) throw new Bad("option tag " + hex(this.d[q]!, 2));
-      const [a, b] = this.span(q);
-      out += " -" + String.fromCharCode(this.d[a]!);
-      for (q = a + 1; q < b;) {
-        const [v, next] = this.value(q, pad);
-        out += " " + v;
-        q = next;
-      }
-      if (q !== b) throw new Bad("option runs over");
+    return [out, q];
+  }
+
+  call(from: number, to: number, pad: string): Read {
+    let out = "call " + name(this.u(from, 3));
+    for (let q = from + 3; q < to;) {
+      if (this.d[q] === 0 && q === to - 1) break;
+      const [v, next] = this.value(q, pad);
+      out += " " + v;
+      q = next;
+    }
+    return [out, to];
+  }
+
+  option(p: number, pad: string): Read {
+    if (this.d[p]! >> 4 !== 5) throw new Bad("option tag " + hex(this.d[p]!, 2));
+    const [from, to] = this.span(p);
+    const [out, end] = this.values(from + 1, to, pad);
+    if (end !== to) throw new Bad("option runs over");
+    return [" -" + String.fromCharCode(this.d[from]!) + out, to];
+  }
+
+  command(from: number, to: number, pad: string): Read {
+    let q = from + 3;
+    const title = name(this.u(from, 3));
+    const wide = this.d[q]! & 0x80;
+    const size = wide ? ((this.d[q]! & 0x7f) << 8) | this.u(q + 1, 1) : this.d[q]!;
+    q += wide ? 2 : 1;
+    const [values, options] = this.values(q, q + size, pad);
+    if (options !== q + size) throw new Bad("values miss the options");
+    let out = title + values;
+    for (q = options; q < to - 1;) {
+      const [s, next] = this.option(q, pad);
+      out += s;
+      q = next;
     }
     if (q !== to - 1 || this.d[q]) throw new Bad("command without its 0");
     return [out, to];
+  }
+
+  statement(p: number, pad: string): Read {
+    const kind = this.d[p]! >> 4;
+    if (kind === 3) return this.expr(p, pad);
+    if (kind !== 6 && kind !== 7) throw new Bad("statement tag " + hex(this.d[p]!, 2));
+    const [from, to] = this.span(p);
+    return kind === 7 ? this.call(from, to, pad) : this.command(from, to, pad);
   }
 }
 

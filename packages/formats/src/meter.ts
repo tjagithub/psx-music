@@ -153,6 +153,13 @@ function cycleBar(n: number): number | null {
   return n === 10 || n === 14 ? n / 2 : null;
 }
 
+/** Ticks in a beat: half or double the resolution when that beat would be too long or short. */
+function beatTicks(res: number, tempo: number): number {
+  const secPerRes = tempo / 1e6;
+  if (secPerRes > MAX_BEAT_SEC) return res / 2;
+  return secPerRes < MIN_BEAT_SEC ? res * 2 : res;
+}
+
 // Sony SEQ headers and KDT1 songs give the signature; other formats don't, so it guesses 3 or 4 beats from which
 // downbeats carry the most note weight (bass notes count most).
 export function meterOf(seq: Sequence): Meter {
@@ -160,8 +167,7 @@ export function meterOf(seq: Sequence): Meter {
   if (known) return known;
   const res = seq.resolution;
   const {on, low, tempo} = onsets(seq);
-  const secPerRes = tempo / 1e6;
-  const beat = secPerRes > MAX_BEAT_SEC ? res / 2 : secPerRes < MIN_BEAT_SEC ? res * 2 : res;
+  const beat = beatTicks(res, tempo);
   if (on.length < 8) return {beat, perBar: 4, offset: 0, note: 4, guessed: true};
   const shift = leadIn(on, beat);
   // the low notes alone mark bars better than the melody; all notes when there are few
