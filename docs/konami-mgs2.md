@@ -156,4 +156,3 @@ With `VOX.DAT` alone, clips are in file order. So are `DEMO.DAT` and `MOVIE.DAT`
 - Codec frequencies, and which part of the game a script belongs to, were not found in `CODEC.DAT`.
 - 1734 clips are in no codec call: guards, spoken menus and others. Their scripts may be in `STAGE.DAT`.
 - `STAGE.DAT`, and so the music, is not read by the player yet; a probe renders songs from it. `MODULES/MODULE.IPK` looks scrambled or packed too.
-- PS2 disc images are not supported.
