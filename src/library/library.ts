@@ -1,7 +1,7 @@
 import {hex} from "@psx/disc/bytes";
 import {buildTimeline, type Timeline} from "@psx/formats/timeline";
 import type {Bank} from "../player/types";
-import type {FoundTrack} from "@psx/scan/cdda";
+import {type FoundTrack, isCd} from "@psx/scan/cdda";
 import type {Found, FoundBank, FoundSeq, FoundVag, ScanResult} from "@psx/scan/scanner";
 import {bankHash, mergeDuplicates, seqHash} from "./dedupe";
 import {pairAll} from "./pairing";
@@ -50,6 +50,8 @@ export interface SourceEntry {
   counts: [number, number, number];
   tracks: number;
   xa: number;
+  /** Music, short pieces and ambience of a PS2 game. */
+  streams?: number;
   voice: number;
 }
 
@@ -213,9 +215,10 @@ export class Library {
       warning: r.warning,
       tags,
       counts: [sm.kept.length, bm.kept.length, r.vags.length],
-      tracks: tracks.filter((t) => !t.xa && !t.vox).length,
+      tracks: tracks.filter(isCd).length,
       xa: tracks.filter((t) => t.xa).length,
-      voice: tracks.filter((t) => t.vox).length,
+      streams: tracks.filter((t) => t.exst && !t.exst.voice).length,
+      voice: tracks.filter((t) => t.vox || t.exst?.voice).length,
     });
   }
 

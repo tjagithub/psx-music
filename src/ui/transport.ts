@@ -40,6 +40,15 @@ function loadFormat(): ExportFormat {
 function trackDetails(t: TrackEntry): string[] {
   const x = t.xa;
   const v = t.vox;
+  const s = t.exst;
+  if (s)
+    return [
+      t.origin,
+      "SPU-ADPCM stream",
+      t.rate / 1000 + " kHz " + (s.channels === 4 ? "4 channels" : "stereo"),
+      s.path,
+      "stream " + s.id,
+    ];
   if (v)
     return [
       t.origin,

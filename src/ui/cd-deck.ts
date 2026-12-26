@@ -1,6 +1,6 @@
 import {CdPlayer, wavBlob} from "../audio/cd";
 import type {TrackEntry} from "../library/library";
-import {SECTOR} from "@psx/scan/cdda";
+import {isCd, SECTOR} from "@psx/scan/cdda";
 import type {ScanClient} from "../scan/client";
 import {Waveform} from "./waveform";
 
@@ -33,7 +33,7 @@ export class CdDeck {
    * True when the track's bytes are already PCM in a raw image, so they can stream without
    * decoding.
    */
-  private direct = (t: TrackEntry): boolean => !t.chd && !t.xa && !t.vox;
+  private direct = (t: TrackEntry): boolean => !t.chd && isCd(t);
 
   /** 16-bit LE stereo PCM: read straight from a raw image, or decoded by the scan worker (CHD, XA). */
   pcm(t: TrackEntry): Promise<Uint8Array> {
@@ -42,9 +42,10 @@ export class CdDeck {
         .slice(t.at, t.at + t.sectors * SECTOR)
         .arrayBuffer()
         .then((b) => new Uint8Array(b));
-    const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, estimated} = t;
+    const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, exst} = t;
+    const {estimated} = t;
     const plain = {origin, name, number, sectors, blob, at, chd, rate, duration};
-    return this.scans.pcm({...plain, xa, vox, estimated});
+    return this.scans.pcm({...plain, xa, vox, exst, estimated});
   }
 
   async wav(t: TrackEntry): Promise<Blob> {
@@ -68,7 +69,7 @@ export class CdDeck {
       if (my !== this.loads) return;
       if (!this.direct(t))
         await this.audio.load(wavBlob(new Blob([pcm as BlobPart]), t.rate), autoplay, at);
-      if (t.xa || t.vox) {
+      if (!isCd(t)) {
         t.duration = pcm.length / 4 / t.rate;
         t.estimated = undefined;
         this.host.takeOver(t);

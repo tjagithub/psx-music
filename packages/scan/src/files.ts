@@ -18,6 +18,7 @@ import {damageNote} from "./damage";
 import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
 import {findMgsVoice} from "./mgs-voice";
+import {exstDisc, findExst} from "./exst-scan";
 import {findMgs2OnDisc, findMgs2Voice, mgs2Streams} from "./mgs2-voice";
 import {blobSource, cancellable, memorySource, openDisc, type Source} from "./sources";
 
@@ -190,7 +191,11 @@ async function scanDisc(
     (x) => onProgress(x * share),
     signal,
   );
-  const data = skipMedia(src, files, streams);
+  const exst = disc.raw ? null : exstDisc(files);
+  const music = exst ? await findExst({blob: f, chd: !!disc.chd, src}, exst) : [];
+  // found streams hold nothing else to look for
+  const skip = music.length > 0 ? [...streams, exst!.stream] : streams;
+  const data = skipMedia(src, files, skip);
   const intact = () => !disc.chd?.damaged.size;
   const r = await parseJobs(data, await discJobs(data, ctx, intact, boot?.serial, manifests), ctx);
   const xa = disc.raw ? await findXa(disc.raw, files, f, f.name, !!disc.chd) : [];
@@ -206,7 +211,8 @@ async function scanDisc(
         boot?.serial,
       )
     : [];
-  const tracks = [...(disc.chd ? chdTracks(disc.chd, f, f.name) : []), ...xa, ...voice, ...mgs2];
+  const cd = disc.chd ? chdTracks(disc.chd, f, f.name) : [];
+  const tracks = [...cd, ...xa, ...voice, ...mgs2, ...music];
   return {
     ...r,
     tracks,

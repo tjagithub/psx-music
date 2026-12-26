@@ -1,7 +1,7 @@
 import type {SongUse} from "@psx/scan/types";
 import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
 import {fmtBytes, fmtTime, h} from "./dom";
-import {discName, discSub, discTip, plural} from "./disc-info";
+import {discName, discSub, discTip, plural, streamCount} from "./disc-info";
 import {
   buildTree,
   type DirNode,
@@ -44,6 +44,9 @@ function songTip(s: SongEntry, b: BankEntry | undefined): string {
 function trackWhat(t: TrackEntry): string {
   const x = t.xa;
   const v = t.vox;
+  const s = t.exst;
+  if (s)
+    return `Stream ${s.id} in ${s.path}, ${s.channels} channels, ${t.rate / 1000} kHz${s.loop === undefined ? "" : ", loops"}`;
   if (v)
     return (
       "MGS voice clip in "
@@ -273,7 +276,7 @@ export class LibraryView {
 
   private dir(key: string, x: DirNode): HTMLElement {
     const all = x.files.flatMap((f) => f.leaves);
-    const sum = [x.songs && plural(x.songs, "song"), x.streams && x.streams + " XA"]
+    const sum = [x.songs && plural(x.songs, "song"), x.streams && streamCount(x.streams, [x])]
       .filter(Boolean)
       .join(" · ");
     const k = key + "/" + x.name;
@@ -419,7 +422,7 @@ export class LibraryView {
       time,
       t.label + "\n" + what,
       undefined,
-      t.xa ? "XA" : t.vox ? "VOX" : undefined,
+      t.xa ? "XA" : t.vox ? "VOX" : t.exst ? "ADPCM" : undefined,
     );
   }
 

@@ -25,6 +25,8 @@ export interface FoundTrack {
   xa?: XaStream;
   /** Metal Gear Solid voice or cutscene clip (chunked SPU-ADPCM). */
   vox?: VoxStream;
+  /** Stream of a PS2 game's music, ambience or voice. */
+  exst?: ExstStream;
   /** Codec call it belongs to and its own name; subtitle: every line it speaks. */
   /** Bare: a catch-all set or call whose name a label leaves out. */
   part?: {set: string; name: string; call?: string; bare?: "set" | "call"};
@@ -75,6 +77,23 @@ export interface VoxAudio {
   parts: Uint8Array[];
   dpcm?: boolean;
 }
+
+/** The stream a track plays, as sectors of the disc. */
+export interface ExstStream {
+  path: string;
+  /** Its number in the game's table. */
+  id: number;
+  from: number;
+  sectors: number;
+  channels: number;
+  loop?: number;
+  mix: [number[], number[]];
+  voice?: boolean;
+}
+
+/** Whether a track is Red Book audio, not a stream in a file. */
+export const isCd = (t: Pick<FoundTrack, "xa" | "vox" | "exst">): boolean =>
+  !t.xa && !t.vox && !t.exst;
 
 /** Duration in seconds of Red Book sectors. */
 export const cddaSeconds = (sectors: number): number => sectors / SECTORS_PER_SEC;

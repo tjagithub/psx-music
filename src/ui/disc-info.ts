@@ -1,5 +1,5 @@
 import {type SerialInfo, serialInfo} from "../library/serials";
-import type {DiscNode} from "./library-tree";
+import type {DirNode, DiscNode} from "./library-tree";
 
 export const plural = (n: number, one: string): string => n + " " + one + (n === 1 ? "" : "s");
 
@@ -20,13 +20,23 @@ const aboutSerial = (i?: SerialInfo): string =>
 
 export const discName = (n: string): string => n.replace(/\.(bin|img|iso|chd|cue)$/i, "");
 
+/** A count of streams: "3 XA", or "3 streams" for a PS2 game's. */
+export const streamCount = (n: number, x: DirNode[]): string =>
+  x.some((d) => d.files.some((f) => f.leaves.some((l) => l.kind === "track" && l.e.exst)))
+    ? plural(n, "stream")
+    : n + " XA";
+
 const discTags = (d: DiscNode) => d.sources.find((s) => s.tags?.serial)?.tags;
 
 function tally(d: DiscNode) {
   const dirs = [d.root, ...d.dirs];
   const songs = dirs.reduce((n, x) => n + x.songs, 0);
   const xa = dirs.reduce((n, x) => n + x.streams, 0);
-  return [songs && plural(songs, "song"), xa && xa + " XA", d.cd.length && d.cd.length + " CD"];
+  return [
+    songs && plural(songs, "song"),
+    xa && streamCount(xa, dirs),
+    d.cd.length && d.cd.length + " CD",
+  ];
 }
 
 /** The line under a disc's name: what the serial says and what was found. */
@@ -49,6 +59,7 @@ function sourceLine(s: DiscNode["sources"][number]): string {
     plural(s.tracks, "CD track"),
     plural(s.xa, "XA stream"),
     plural(s.voice, "voice clip"),
+    ...(s.streams ? [plural(s.streams, "stream")] : []),
   ];
   return s.name + " — " + s.kind + ": " + counts.join(", ") + (s.warning ? "\n⚠ " + s.warning : "");
 }

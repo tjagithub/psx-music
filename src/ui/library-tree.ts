@@ -6,6 +6,7 @@ import type {
   TrackEntry,
   VagEntry,
 } from "../library/library";
+import {isCd} from "@psx/scan/cdda";
 import {stageGroups, stageOrder} from "./stage-groups";
 
 /**
@@ -205,9 +206,9 @@ function placeTracks(
     if (!o.match(t)) continue;
     const path = t.folder ?? "";
     const leaf: Leaf = {kind: "track", e: t};
-    if (!t.xa && !t.vox) shelf(t).cd.push(t);
+    if (isCd(t)) shelf(t).cd.push(t);
     else if (isCutscene(path)) listed(fileIn, shelf(t), "cutscenes", path, leaf);
-    else if (t.vox) listed(fileIn, shelf(t), "voice", path, leaf);
+    else if (t.vox || t.exst?.voice) listed(fileIn, shelf(t), "voice", path, leaf);
     else place(shelf(t), path, leaf).streams++;
   }
 }

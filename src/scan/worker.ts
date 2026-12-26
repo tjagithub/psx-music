@@ -1,8 +1,10 @@
-import {type FoundTrack, readPcm} from "@psx/scan/cdda";
+import {type FoundTrack, isCd, readPcm} from "@psx/scan/cdda";
 import {guessTracks} from "@psx/scan/cd-guess";
+import {readExst} from "@psx/scan/exst-scan";
 import {readXa} from "@psx/scan/xa-scan";
 import {readVox} from "@psx/scan/mgs-voice";
 import {browserManifests} from "./manifest-store";
+import {decodeExst} from "./exst-decode";
 import {decodeVox} from "./mgs-decode";
 import {useHunkPool} from "@psx/scan/chd";
 import {hunkPool} from "@psx/scan/chd-pool";
@@ -34,15 +36,15 @@ async function tracksOf(
   f: File,
   cd: FoundTrack[],
 ): Promise<FoundTrack[]> {
-  const xa = (r.tracks ?? []).filter((t) => t.xa || t.vox);
-  const cdda = (r.tracks ?? []).filter((t) => !t.xa && !t.vox);
+  const streams = (r.tracks ?? []).filter((t) => !isCd(t));
+  const cdda = (r.tracks ?? []).filter(isCd);
   const red =
     cd.length > 0
       ? cd
       : cdda.length > 0 || r.format !== "bin"
         ? cdda
         : await guessTracks(f, f.name);
-  return [...red, ...xa];
+  return [...red, ...streams];
 }
 
 /** The sample bodies, which are handed over instead of copied. */
@@ -94,6 +96,7 @@ async function scan(job: ScanJob, ctx: JobContext): Promise<void> {
 
 const pcmOf = (t: FoundTrack): Promise<Uint8Array> => {
   if (t.vox) return readVox(t).then(decodeVox);
+  if (t.exst) return readExst(t).then(decodeExst);
   return t.xa ? readXa(t) : readPcm(t);
 };
 
