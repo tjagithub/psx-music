@@ -16,10 +16,10 @@ const vib = new Set();
 let max = 0;
 for (let k = 0; k < (44100 * 30) / 4096; k++) {
   e.render(L, R, 0, 4096);
-  for (const v of e.spu.voices)
-    if (v.on && v.lfoWave) {
-      vib.add(v.ch);
-      max = Math.max(max, Math.abs(v.lfoSemis));
+  for (const l of e.snapshot().rack.lfos)
+    if (l.kind === "vib") {
+      vib.add(l.ch);
+      max = Math.max(max, Math.abs(l.depth));
     }
 }
 console.log(
@@ -28,6 +28,6 @@ console.log(
   JSON.stringify(s.seq.reverb),
   "vibrato channels",
   [...vib].join(","),
-  "max semis",
+  "max cents",
   max,
 );

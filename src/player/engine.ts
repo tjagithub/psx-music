@@ -4,8 +4,8 @@ import {RATE, Spu, VOICES} from "@psx/spu/spu";
 import {SeqCursor} from "@psx/formats/cursor";
 import {songBank} from "./song-bank";
 import {rackState} from "./rack";
-import {Kcet} from "./kcet";
-import {AUDITION, Sequencer} from "./sequencer";
+import {AUDITION} from "./channel";
+import {Sequencer} from "./sequencer";
 
 import {type Bank, CH_STRIDE, type Msg, type Options, type Snapshot, VOICE_STRIDE} from "./types";
 
@@ -72,14 +72,7 @@ export class Engine {
 
   private load(seq: Sequence | null, bank: Bank | null): void {
     this.seq = seq;
-    this.seqr.bank = bank && seq?.instruments ? songBank(bank, seq.instruments) : bank;
-    this.seqr.linear = !!seq?.linear;
-    this.seqr.mono = !!seq?.mono;
-    this.seqr.panLevel = seq?.panLevel;
-    this.seqr.panSides = seq?.panSides;
-    this.seqr.latched = !!seq?.latched;
-    this.seqr.kcet = seq?.kcet ? new Kcet() : null;
-    this.seqr.gain = seq?.gain ?? 1;
+    this.seqr.load(seq, bank && seq?.instruments ? songBank(bank, seq.instruments) : bank);
     this.lfoWait = lfoStep(seq);
     this.playing = false;
     this.ended = false;
@@ -240,14 +233,14 @@ export class Engine {
     this.lfoWait -= samples;
     if (!(this.lfoWait <= 0)) return;
     this.lfoWait += lfoStep(this.seq);
-    this.seqr.lfoTick();
+    this.seqr.driver.tick();
   }
 
   private clockTick(samples: number): void {
     this.tickWait -= samples;
     if (!(this.tickWait <= 0)) return;
     this.tickWait += this.spt();
-    this.seqr.songTick();
+    this.seqr.driver.songTick();
   }
 
   snapshot(): Snapshot {

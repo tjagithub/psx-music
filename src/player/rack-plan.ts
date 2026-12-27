@@ -12,8 +12,9 @@ import {
   TONE_EDIT,
 } from "@psx/formats/seq";
 import {ToneEdits} from "./kcet-tones";
-import {LFO_KINDS} from "./rack";
-import {CHANNELS, freshAdsr, overrideAdsr} from "./sequencer";
+import {freshAdsr, overrideAdsr} from "./adsr";
+import {CHANNELS} from "./channel";
+import {LFO_KINDS} from "./rack-wave";
 import {songBank} from "./song-bank";
 import type {Bank, RackPlan, UnitId} from "./types";
 

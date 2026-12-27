@@ -18,7 +18,7 @@ import {scanFile} from "@psx/scan/files";
 import {RATE} from "@psx/spu/spu";
 import {Library, type SongEntry} from "../../src/library/library";
 import {Engine} from "../../src/player/engine";
-import {HANDLED_CC} from "../../src/player/sequencer";
+import {HANDLED_CC} from "../../src/player/channel";
 import {songBank} from "../../src/player/song-bank";
 import type {Bank} from "../../src/player/types";
 import {fixedStore, loadSlice, plain, sliceFile} from "./disc-slice";

@@ -59,7 +59,7 @@ describe("rack", () => {
 
   test("reports a sounding note's vibrato, envelope and reverb send", () => {
     const s = new Sequencer(new Spu());
-    s.bank = bank;
+    s.load(null, bank);
     s.control(0, 1, 64);
     s.noteOn(0, 60, 100);
     const r = rackState(s);

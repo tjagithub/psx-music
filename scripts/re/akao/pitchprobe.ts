@@ -26,7 +26,7 @@ for (let n = 0; n < to * 44100; n += 128) {
   for (const v of e.spu.voices)
     if (v.on && v.ch === ch) {
       const k = v.note;
-      (seen.get(k) ?? (seen.set(k, []), seen.get(k)!)).push(v.pitch + v.lfoSemis * 1e6);
+      (seen.get(k) ?? (seen.set(k, []), seen.get(k)!)).push(v.pitch);
     }
 }
 for (const [note, ps] of seen) {

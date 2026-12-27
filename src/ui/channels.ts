@@ -1,5 +1,5 @@
 import {effect} from "@preact/signals-core";
-import {CHANNELS} from "../player/sequencer";
+import {CHANNELS} from "../player/channel";
 import {CH_STRIDE, type Snapshot, VOICE_STRIDE} from "../player/types";
 import {chColor, fit, h, isBlack} from "./dom";
 import type {Session} from "./session";

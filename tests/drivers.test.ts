@@ -2,7 +2,7 @@ import {describe, expect, test} from "bun:test";
 import {parseSmds, parseWds} from "@psx/formats/fft";
 import {LOOP_END, LOOP_START, NOTE_ON} from "@psx/formats/seq";
 import {Library} from "../src/library/library";
-import {overrideAdsr} from "../src/player/sequencer";
+import {overrideAdsr} from "../src/player/adsr";
 import {scanFile} from "@psx/scan/files";
 import {encodeAdpcm, makeVab, sine} from "./fixtures";
 

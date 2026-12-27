@@ -32,29 +32,11 @@ export class Voice {
   vel = 0;
   keyed = false;
   sustained = false;
-  /** Note-off under a slur: still keyed, waiting for the next note's pitch. */
-  slurred = false;
   startedAt = 0;
   bankGain = 1;
   tone: Tone | null = null;
   prog: Program | null = null;
   vag = 0;
-  /** The channel's volume and pan when a `latched` song last set them on this note. */
-  latch = {vol: 127, expr: 127, pan: 64};
-  /** Driver vibrato: wave (null = off), phase 0..239, step per 60 Hz tick, depth, current offset. */
-  lfoWave: Uint8Array | null = null;
-  lfoPhase = 0;
-  lfoRate = 0;
-  lfoDepth = 0;
-  lfoSemis = 0;
-  /**
-   * AKAO pitch slide the sequencer runs: semitones aimed for, 16.16 offset, step per song tick,
-   * ticks left.
-   */
-  glide = 0;
-  glideAcc = 0;
-  glideStep = 0;
-  glideLeft = 0;
 
   constructor(readonly index: number) {}
 
@@ -73,8 +55,6 @@ export class Voice {
     this.env.setAdsr(adsr1, adsr2);
     this.env.keyOn();
     this.on = true;
-    this.lfoWave = null;
-    this.lfoSemis = 0;
   }
 
   keyOff(): void {

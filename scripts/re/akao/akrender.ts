@@ -1,5 +1,6 @@
 import {scanFile} from "@psx/scan/files";
 import {Library} from "../../../src/library/library";
+import {EventDriver} from "../../../src/player/drivers/event";
 import {Engine} from "../../../src/player/engine";
 import {SLUR, LFO} from "@psx/formats/seq";
 // Renders each AKAO song a few seconds; reports bad samples, slur and LFO counts, and voices left keyed after the end.
@@ -36,11 +37,11 @@ for (const s of lib.songs) {
       if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) bad++;
       peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
     }
-    for (const v of e.spu.voices) if (v.on && v.slurred) stuck++;
-    for (let c = 0; c < 24; c++) {
-      const l = e.seqr.ch[c].lfo[0];
-      if (l.on) maxVib = Math.max(maxVib, l.depth);
-    }
+    const d = e.seqr.driver;
+    if (d instanceof EventDriver)
+      for (const v of e.spu.voices) if (v.on && d.waiting[v.index]) stuck++;
+    for (const l of e.snapshot().rack.lfos)
+      if (l.kind === "vib") maxVib = Math.max(maxVib, l.depth);
   }
 }
 console.log({
@@ -49,5 +50,5 @@ console.log({
   slurs,
   lfos,
   stuckSlurredBlocks: stuck,
-  maxVibDepth: maxVib.toString(16),
+  maxVibCents: Math.round(maxVib),
 });

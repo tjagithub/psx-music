@@ -30,11 +30,7 @@ for (let n = 0; n < to * 44100; n += 128) {
     (n / 44100).toFixed(2)
       + " "
       + (v
-        ? "n"
-          + v.note
-          + " p"
-          + v.pitch
-          + (v.glide ? " g" + v.glide + "@" + v.glideAt + "/" + v.glideLen : "")
+        ? "n" + v.note + " p" + v.pitch + (e.seqr.driver.sliding?.(ch, [v]) ? " slides" : "")
         : "-"),
   );
 }

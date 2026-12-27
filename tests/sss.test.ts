@@ -179,7 +179,7 @@ describe("Sony SShd/SSsq", () => {
     const d = parseSShd(withLfo(makeSShd()), 0)!;
     const spu = new Spu();
     const sq = new Sequencer(spu);
-    sq.bank = {
+    sq.load(null, {
       name: "x",
       mvol: 127,
       programs: d.programs,
@@ -187,7 +187,7 @@ describe("Sony SShd/SSsq", () => {
       vagSizes: d.vagSizes,
       vb: body,
       lfo: d.lfo,
-    };
+    });
     const sweep = (prog: number, mod: number) => {
       sq.reset();
       sq.ch[0].program = prog;
@@ -196,7 +196,7 @@ describe("Sony SShd/SSsq", () => {
       const v = spu.voices.find((x) => x.on)!;
       const seen = new Set<number>();
       for (let i = 0; i < 60; i++) {
-        sq.lfoTick();
+        sq.driver.tick();
         seen.add(v.pitch);
       }
       return seen.size;

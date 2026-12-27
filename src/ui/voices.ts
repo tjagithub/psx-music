@@ -1,5 +1,5 @@
 import {sampleNo} from "@psx/formats/vab";
-import {AUDITION, CHANNELS} from "../player/sequencer";
+import {AUDITION, CHANNELS} from "../player/channel";
 import {type Snapshot, VOICE_STRIDE} from "../player/types";
 import {SCOPE} from "@psx/spu/spu";
 import {chColor, fit, h, noteName} from "./dom";

@@ -44,6 +44,6 @@ The code is a set of Bun workspaces. Each layer imports only the ones above it i
 
 ## How a scan works
 
-One sweep reads the disc for signatures and hands each hit to the finder of its format family, in `packages/scan/src/finders/`. A format needs a parser in `packages/formats`, a finder, and an effect manifest in `data/drivers/` (see [Driver effect manifests](drivers.md)). Write up its layout in `docs/` and link it from [Supported games and files](supported-games.md).
+One sweep reads the disc for signatures and hands each hit to the finder of its format family, in `packages/scan/src/finders/`. A format needs a parser in `packages/formats`, a finder, and an effect manifest in `data/drivers/` (see [Driver effect manifests](drivers.md)). If its driver mixes, bends or modulates in its own way, add a `SoundDriver` in `src/player/drivers/` and choose it in `index.ts`. Write up its layout in `docs/` and link it from [Supported games and files](supported-games.md).
 
 A VB body is padded to a sector boundary after its VH on some discs. The scanner finds it by checking where the sample end flags fall. Many samples end with a filler block (`00 07`) after the end flag, so a start 16 bytes too early also passes that check. The scanner then moves on a block if the samples would begin with filler.

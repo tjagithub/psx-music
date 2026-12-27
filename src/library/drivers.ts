@@ -1,5 +1,5 @@
 import {CC, type Sequence} from "@psx/formats/seq";
-import {HANDLED_CC} from "../player/sequencer";
+import {HANDLED_CC} from "../player/channel";
 import aad from "../../data/drivers/crystal-aad.json";
 import hmpk from "../../data/drivers/hmpk.json";
 import kdt from "../../data/drivers/konami-kdt.json";

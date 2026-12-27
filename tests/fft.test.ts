@@ -5,7 +5,7 @@ import * as S from "@psx/formats/seq";
 import {flatten} from "@psx/formats/tracks";
 import {freshLfo, lfoEvent, lfoSongTick, restartLfo, volumeSwing} from "../src/player/driver-lfo";
 import {fineSemis} from "../src/player/konami-lfo";
-import {freshAdsr, overrideAdsr} from "../src/player/sequencer";
+import {freshAdsr, overrideAdsr} from "../src/player/adsr";
 
 /** A track's events as [tick, kind, a, b], without the opening reverb switch and the end. */
 function events(...bytes: number[]): number[][] {
