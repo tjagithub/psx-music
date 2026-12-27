@@ -7,7 +7,9 @@
       "id": "reverb",
       "name": "Reverb",
       "runs": "spu",
-      "status": "played"
+      "status": "played",
+      "evidence": "driver-code",
+      "note": "A song can set the type and depth (NRPN 16/15 and 16/16); the echo and delay settings (16/17 to 16/19) are not read."
     },
     {
       "id": "env",

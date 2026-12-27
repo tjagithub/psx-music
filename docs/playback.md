@@ -34,7 +34,7 @@ Games with their own driver get its rules, where they are known:
 
 ## Reverb settings
 
-A game's code sets the reverb type and depth, so the music files mostly don't have them. Where the setting was found in the executable or the sequence, the player uses it. Other songs start with Studio Medium at depth 0x3000.
+A game's code sets the reverb type and depth, so the music files mostly don't have them. Where the setting was found in the executable or the sequence, the player uses it. A SEQ song can set both with NRPN 16/15 (type) and 16/16 (depth, 0-127); the player uses the first of each for the whole song. Other songs start with Studio Medium at depth 0x3000.
 
 ## Checked by ear
 

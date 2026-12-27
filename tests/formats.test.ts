@@ -97,6 +97,24 @@ describe("seq", () => {
     expect(s.events.find((e) => e.kind === TEMPO)!.a).toBe(500000);
   });
 
+  test("a tempo change may leave out its FF, as libsnd's running status", () => {
+    const tempo = [0x00, 0xff, 0x51, 0x0a, 0xa5, 0x4a, 0x14, 0x51, 0x0a, 0xe6, 0x2d];
+    const rest = [0x00, 0x90, 60, 100, 0x60, 60, 0, 0x00, 0xff, 0x2f];
+    const [s] = parseSeq(makeSeq([...tempo, ...rest]));
+    expect(s.events.filter((e) => e.kind === TEMPO).map((e) => e.a)).toEqual([0x0aa54a, 0x0ae62d]);
+  });
+
+  test("a song's own reverb mode and depth", () => {
+    const cc = (n: number, v: number) => [0x00, 0xb0, n, v];
+    const mode = [...cc(99, 16), ...cc(98, 15), ...cc(6, 1)];
+    const depth = [...cc(98, 16), ...cc(6, 80)];
+    const rest = [0x00, 0x90, 60, 100, 0x60, 0x80, 60, 0, 0x00, 0xff, 0x2f];
+    const reverb = (ev: number[]) => parseSeq(makeSeq([...ev, ...rest]))[0].reverb;
+    expect(reverb([...mode, ...depth])).toEqual({type: 1, depth: 20640});
+    expect(reverb(mode)).toBeUndefined();
+    expect(reverb([...cc(99, 3), ...depth])).toBeUndefined();
+  });
+
   test("SEP holds several sequences", () => {
     const body = [0x00, 0x90, 60, 100, 0x60, 0x80, 60, 0, 0x00, 0xff, 0x2f];
     const one = (id: number) => [

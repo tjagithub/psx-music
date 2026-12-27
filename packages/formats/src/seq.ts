@@ -209,7 +209,8 @@ function readEvent(
   const c = running ? status : d[p];
   if (!c) return null;
   const m = readMsg(d, running ? p : p + 1, end, c, sony);
-  return m && Object.assign(m, {status: c < 0xf0 ? c : status});
+  // libsnd keeps 0xff as running status too (MON_DAI.EXE 0x8007625c), so a bare 51 is a tempo
+  return m && Object.assign(m, {status: sony || c < 0xf0 ? c : status});
 }
 
 // Sony SEQ writes meta events without the length byte ("FF 51 tt tt tt", "FF 2F");
@@ -250,6 +251,24 @@ export function normalizeLoops(ev: SeqEvent[]): void {
   }
 }
 
+// The reverb a song sets: NRPN 16/15 = libspu mode, 16/16 = depth (first of each).
+// From MON_DAI.EXE (SLPM-80320): 0x800745e4, 0x80074614, depth maths at 0x80077704.
+function songReverb(ev: SeqEvent[]): Sequence["reverb"] {
+  const nrpn = new Map<number, [msb: number, lsb: number]>();
+  let type: number | undefined;
+  let depth: number | undefined;
+  for (const {kind, ch, a, b} of ev) {
+    if (kind !== CC) continue;
+    const [msb, lsb] = nrpn.get(ch) ?? [-1, -1];
+    if (a === 99) nrpn.set(ch, [b, lsb]);
+    else if (a === 98) nrpn.set(ch, [msb, b]);
+    else if (a !== 6 || msb !== 16) continue;
+    else if (lsb === 15 && b < 10) type ??= b;
+    else if (lsb === 16) depth ??= Math.floor((b * 0x7fff) / 127);
+  }
+  return type === undefined || depth === undefined ? undefined : {type, depth};
+}
+
 function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Stream | null {
   const cands = [parseStream(d, o, end, true), parseStream(d, o, end, false)].filter(
     (s): s is Stream => !!s && s.notes > 0 && (s.terminated || !strict),
@@ -268,7 +287,18 @@ function build(
 ): Sequence {
   normalizeLoops(s.events);
   const beatNote = den >= 1 && den <= 5 ? 1 << den : undefined;
-  return {resolution, tempo, beats, beatNote, events: s.events, byteLength: s.end - o};
+  const seq: Sequence = {
+    resolution,
+    tempo,
+    beats,
+    beatNote,
+    events: s.events,
+    byteLength: s.end - o,
+  };
+  const reverb = songReverb(s.events);
+  // left out when absent, so other songs' results stay the same
+  if (reverb) seq.reverb = reverb;
+  return seq;
 }
 
 const plausible = (res: number, tempo: number): boolean =>
