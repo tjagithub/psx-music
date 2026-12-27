@@ -1,7 +1,7 @@
 import type {IsoFile} from "@psx/disc/iso9660";
 import {u16, u32} from "@psx/disc/bytes";
 import {XaDecoder, xaFormat, xaSamples} from "@psx/disc/xa";
-import {type FoundTrack, openChd} from "./cdda";
+import {type FoundTrack, openChd, soundOf} from "./cdda";
 import {rawBin, rawChd, type RawReader} from "./sources";
 
 const RAW = 2352;
@@ -176,6 +176,14 @@ function name(streams: Open[], p: Place, first: number): FoundTrack[] {
       duration: seconds(e),
       folder: p.f.path,
       xa,
+      noun: "XA stream",
+      badge: "XA",
+      facts: [
+        "XA-ADPCM",
+        soundOf(xaFormat(e.coding).rate, (e.coding & 3) === 1 ? 2 : 1),
+        p.f.path,
+        `channel ${e.channel} (file ${e.fileNo})`,
+      ],
       estimated: p.guess || undefined,
     };
   });

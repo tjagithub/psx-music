@@ -553,6 +553,10 @@ main {
   cursor: pointer;
   color: var(--dim);
 }
+.tab:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .tab.sel {
   color: var(--fg);
   background: var(--panel);

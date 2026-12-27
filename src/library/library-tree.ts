@@ -187,7 +187,7 @@ function placeSongs(songs: SongEntry[], o: TreeOpts, shelf: Shelf, fileIn: FileI
   return short;
 }
 
-/** Cutscene and voice clips have their lists, other XA streams a folder; CD tracks their own. */
+/** Cutscene and voice clips have their lists, other streams a folder; CD tracks their own. */
 function placeTracks(
   tracks: TrackEntry[],
   o: TreeOpts,
@@ -201,7 +201,7 @@ function placeTracks(
     const leaf: Leaf = {kind: "track", e: t};
     if (isCd(t)) shelf(t).cd.push(t);
     else if (isCutscene(path)) listed(fileIn, shelf(t), "cutscenes", path, leaf);
-    else if (t.vox || t.exst?.voice) listed(fileIn, shelf(t), "voice", path, leaf);
+    else if (t.role === "voice") listed(fileIn, shelf(t), "voice", path, leaf);
     else place(shelf(t), path, leaf).streams++;
   }
 }

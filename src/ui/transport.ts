@@ -1,6 +1,7 @@
 import {effect} from "@preact/signals-core";
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
 import {REVERB_PRESETS} from "@psx/spu/presets";
+import {factsOf} from "../library/tracks";
 import {fmtTime, h} from "./dom";
 import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";
@@ -38,43 +39,13 @@ function loadFormat(): ExportFormat {
   }
 }
 
-/** The now-playing line's parts for a CD track, XA stream or voice clip. */
-function trackDetails(t: TrackEntry): string[] {
-  const x = t.xa;
-  const v = t.vox;
-  const s = t.exst;
-  if (s)
-    return [
-      t.origin,
-      "SPU-ADPCM stream",
-      t.rate / 1000 + " kHz " + (s.channels === 4 ? "4 channels" : "stereo"),
-      s.path,
-      "stream " + s.id,
-    ];
-  if (v)
-    return [
-      t.origin,
-      "MGS voice",
-      t.rate / 1000 + " kHz " + (v.channels === 2 ? "stereo" : "mono"),
-      v.path,
-      ...(t.subtitle ? [t.subtitle] : []),
-    ];
-  if (x)
-    return [
-      t.origin,
-      "XA-ADPCM",
-      t.rate / 1000 + " kHz " + ((x.coding & 3) === 1 ? "stereo" : "mono"),
-      x.path,
-      "channel " + x.channel,
-    ];
-  return [
-    t.origin,
-    "CD audio",
-    "44.1 kHz 16-bit stereo",
-    t.chd ? "from CHD" : "streamed from the image",
-    ...(t.guessed ? ["split at silences (no .cue)"] : []),
-  ];
-}
+/** The now-playing line's parts for a CD track or a stream. */
+const trackDetails = (t: TrackEntry): string[] => [
+  t.origin,
+  ...factsOf(t),
+  ...(t.guessed ? ["split at silences (no .cue)"] : []),
+  ...(t.subtitle ? [t.subtitle] : []),
+];
 
 /** Play controls, seek bar, bank choice, loop/fade, reverb and export. */
 export class Transport {

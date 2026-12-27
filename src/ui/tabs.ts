@@ -8,6 +8,8 @@ export interface View {
   id: TabId;
   label: string;
   el: HTMLElement;
+  /** Whether what is on has data for this tab; the tab is greyed out when it has none. */
+  hasData?(): boolean;
   /** The tab was clicked, before it is shown; `open` when it already was. */
   onClick?(open: boolean): void;
   onShow?(): void;
@@ -31,6 +33,11 @@ export class Tabs {
       const b = h("button", {class: "tab", onclick}, v.label);
       b.dataset.tab = v.id;
       this.el.append(b);
+      effect(() => {
+        const none = v.hasData?.() === false;
+        b.disabled = none;
+        b.title = none ? "Nothing to show here for what is playing" : "";
+      });
       effect(() => {
         const open = session.tab.value === v.id;
         v.el.hidden = !open;

@@ -84,6 +84,15 @@ export const plain = (_: string, v: unknown): unknown => {
   return v;
 };
 
+/** What the app only shows of a track. Its data has a hash, so new wording changes no recording. */
+const SHOWN = {
+  noun: undefined,
+  badge: undefined,
+  facts: undefined,
+  role: undefined,
+  span: undefined,
+};
+
 /** A hash of each bank, song, sample and track that a scan found. */
 export function marks(r: FileScan): Mark[] {
   const list = (kind: string, items: {name: string}[]): Mark[] =>
@@ -95,7 +104,10 @@ export function marks(r: FileScan): Mark[] {
     ...list("bank", r.banks),
     ...list("song", r.seqs),
     ...list("sample", r.vags),
-    ...list("track", r.tracks ?? []),
+    ...list(
+      "track",
+      (r.tracks ?? []).map((t) => ({...t, ...SHOWN})),
+    ),
   ];
 }
 

@@ -5,6 +5,7 @@ import {Player} from "./audio/player";
 import {encodeWav, pcmToFloat} from "./export/wav";
 import {Library} from "./library/library";
 import {loadSerials} from "./library/serials";
+import {hasLines} from "./library/tracks";
 import {playedKeys} from "./player/song-bank";
 import {ScanClient} from "./scan/client";
 import type {FileFound} from "./scan/plan";
@@ -181,6 +182,7 @@ const tabs = new Tabs(session, [
     id: "subs",
     label: "Subtitles",
     el: subs.el,
+    hasData: () => hasLines(session.track),
     drawSong: (time) => subs.update(undefined, time),
     drawTrack: (track, time) => subs.update(track, time),
   },
@@ -188,6 +190,7 @@ const tabs = new Tabs(session, [
     id: "sun",
     label: "Sections",
     el: sun.el,
+    hasData: () => !!session.track?.span,
     drawSong: () => sun.update(lib.tracks, undefined, 0),
     drawTrack: (track, time) => sun.update(lib.tracks, track, time),
   },

@@ -2,7 +2,8 @@ import {effect} from "@preact/signals-core";
 import type {SongUse} from "@psx/scan/types";
 import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
 import {fmtBytes, fmtTime, h} from "./dom";
-import {discName, discSub, discTip, plural, streamCount} from "./disc-info";
+import {discName, discSub, discTip} from "./disc-info";
+import {factsOf, plural} from "../library/tracks";
 import {
   buildTree,
   type DirNode,
@@ -42,45 +43,16 @@ function songTip(s: SongEntry, b: BankEntry | undefined): string {
     .join("\n");
 }
 
-/** What a track is and where it comes from, for its tooltip. */
-function trackWhat(t: TrackEntry): string {
-  const x = t.xa;
-  const v = t.vox;
-  const s = t.exst;
-  if (s)
-    return `Stream ${s.id} in ${s.path}, ${s.channels} channels, ${t.rate / 1000} kHz${s.loop === undefined ? "" : ", loops"}`;
-  if (v)
-    return (
-      "MGS voice clip in "
-      + v.path
-      + ", "
-      + (v.channels === 2 ? "stereo" : "mono")
-      + ", "
-      + t.rate / 1000
-      + " kHz"
-      + (t.subtitle ? "\n" + t.subtitle : "")
-    );
-  if (x)
-    return (
-      "XA-ADPCM in "
-      + x.path
-      + ", channel "
-      + x.channel
-      + " (file "
-      + x.fileNo
-      + "), "
-      + t.rate / 1000
-      + " kHz"
-    );
-  return (
-    "Red Book audio, "
-    + t.sectors
-    + " sectors"
-    + (t.guessed
-      ? "\nNo .cue was loaded, so this track was split at silences: load the .cue too for exact tracks"
-      : "")
-  );
-}
+/** What a track is, where it comes from and what it says, for its tooltip. */
+const trackWhat = (t: TrackEntry): string =>
+  [
+    factsOf(t).join(", "),
+    t.subtitle,
+    t.guessed
+      && "No .cue was loaded, so this track was split at silences: load the .cue too for exact tracks",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 /** Libraries with at most this many rows start with every fold open. */
 const SMALL = 60;
@@ -291,7 +263,7 @@ export class LibraryView {
 
   private dir(key: string, x: DirNode): HTMLElement {
     const all = x.files.flatMap((f) => f.leaves);
-    const sum = [x.songs && plural(x.songs, "song"), x.streams && streamCount(x.streams, [x])]
+    const sum = [x.songs && plural(x.songs, "song"), x.streams && plural(x.streams, "stream")]
       .filter(Boolean)
       .join(" · ");
     const k = key + "/" + x.name;
@@ -439,7 +411,7 @@ export class LibraryView {
       time,
       t.label + "\n" + what,
       undefined,
-      t.xa ? "XA" : t.vox ? "VOX" : t.exst ? "ADPCM" : undefined,
+      t.badge,
     );
   }
 

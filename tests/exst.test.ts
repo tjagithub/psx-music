@@ -1,4 +1,6 @@
 import {describe, expect, test} from "bun:test";
+import type {TrackEntry} from "../src/library/library";
+import {buildLayout} from "../src/library/sunburst-data";
 import {exstHeader, streamTable} from "@psx/formats/exst";
 import {voiceTexts} from "@psx/formats/exst-text";
 import {readExst} from "@psx/scan/exst-scan";
@@ -124,6 +126,23 @@ describe("EXST streams", () => {
       ["1: あ い", undefined, 1],
     ]);
     expect(tracks!.at(-1)!.cues).toEqual([{at: 2, dur: 1, text: "あ\nい"}]);
+  });
+
+  test("streams say what they are, and where each sits in its file", async () => {
+    const {tracks} = await disc(table());
+    const [music] = tracks!;
+    const voice = tracks!.at(-1)!;
+    expect([music.noun, music.role, voice.noun, voice.role]).toEqual([
+      "stream",
+      undefined,
+      "voice clip",
+      "voice",
+    ]);
+    expect(music.facts!.slice(0, 2)).toEqual(["SPU-ADPCM stream", "22.05 kHz stereo"]);
+    const layout = buildLayout(tracks as TrackEntry[], music as TrackEntry)!;
+    expect(layout.slices.length).toBe(tracks!.length);
+    expect(layout.slices[0]).toMatchObject({at: 0, tracks: [voice]});
+    expect(layout.sets).toContain("Music");
   });
 
   test("scripts give the stream they name and its timed lines", () => {

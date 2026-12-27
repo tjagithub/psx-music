@@ -1,11 +1,12 @@
 import {hex} from "@psx/disc/bytes";
 import {buildTimeline, type Timeline} from "@psx/formats/timeline";
 import type {Bank} from "../player/types";
-import {type FoundTrack, isCd} from "@psx/scan/cdda";
+import type {FoundTrack} from "@psx/scan/cdda";
 import type {Found, FoundBank, FoundSeq, FoundVag, ScanResult} from "@psx/scan/scanner";
 import {bankHash, mergeDuplicates, seqHash} from "./dedupe";
 import {pairAll} from "./pairing";
 import {type Role, roleOf} from "./role";
+import {tallyTracks} from "./tracks";
 
 /** Display names: label is unique within the library view, short is unique inside its group. */
 export interface Named {
@@ -48,11 +49,8 @@ export interface SourceEntry {
   warning?: string;
   tags?: Record<string, string>;
   counts: [number, number, number];
-  tracks: number;
-  xa: number;
-  /** Music, short pieces and ambience of a PS2 game. */
-  streams?: number;
-  voice: number;
+  /** How many of each kind of track it has: "voice clip" → 12. */
+  tracks: Map<string, number>;
 }
 
 export function toBank(b: FoundBank): Bank {
@@ -215,10 +213,7 @@ export class Library {
       warning: r.warning,
       tags,
       counts: [sm.kept.length, bm.kept.length, r.vags.length],
-      tracks: tracks.filter(isCd).length,
-      xa: tracks.filter((t) => t.xa).length,
-      streams: tracks.filter((t) => t.exst && !t.exst.voice).length,
-      voice: tracks.filter((t) => t.vox || t.exst?.voice).length,
+      tracks: tallyTracks(tracks),
     });
   }
 

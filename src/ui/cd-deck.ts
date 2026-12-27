@@ -32,17 +32,17 @@ export class CdDeck {
    */
   private direct = (t: TrackEntry): boolean => !t.chd && isCd(t);
 
-  /** 16-bit LE stereo PCM: read straight from a raw image, or decoded by the scan worker (CHD, XA). */
+  /**
+   * 16-bit LE stereo PCM: read straight from a raw image, or decoded by the scan worker (CHD,
+   * streams).
+   */
   pcm(t: TrackEntry): Promise<Uint8Array> {
     if (this.direct(t))
       return t.blob
         .slice(t.at, t.at + t.sectors * SECTOR)
         .arrayBuffer()
         .then((b) => new Uint8Array(b));
-    const {origin, name, number, sectors, blob, at, chd, rate, duration, xa, vox, exst} = t;
-    const {estimated} = t;
-    const plain = {origin, name, number, sectors, blob, at, chd, rate, duration};
-    return this.scans.pcm({...plain, xa, vox, exst, estimated});
+    return this.scans.pcm(t);
   }
 
   async wav(t: TrackEntry): Promise<Blob> {

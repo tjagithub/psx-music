@@ -27,6 +27,16 @@ export interface FoundTrack {
   vox?: VoxStream;
   /** Stream of a PS2 game's music, ambience or voice. */
   exst?: ExstStream;
+  // What the app shows of a stream. A field is absent when the stream has no such data.
+  /** What one is called, as in "3 voice clips"; absent for a CD track. */
+  noun?: string;
+  /** Short tag for its row. */
+  badge?: string;
+  /** What it is, how it sounds and where it is, for the player's line and the tooltip. */
+  facts?: string[];
+  role?: "voice";
+  /** Its place in its file; absent when its sectors are mixed with other streams'. */
+  span?: Span;
   /** Codec call it belongs to and its own name; subtitle: every line it speaks. */
   /** Bare: a catch-all set or call whose name a label leaves out. */
   part?: {set: string; name: string; call?: string; bare?: "set" | "call"};
@@ -41,6 +51,15 @@ export interface FoundTrack {
   untimed?: boolean;
   /** Length guessed from the start of the file; the decode gives the real one. */
   estimated?: boolean;
+}
+
+/** A run of sectors in a file, end exclusive. */
+export interface Span {
+  path: string;
+  from: number;
+  to: number;
+  /** Where its file starts on the disc and how long it is, in sectors. */
+  file?: {lba: number; sectors: number};
 }
 
 /**
@@ -58,13 +77,8 @@ export interface XaStream {
 }
 
 /** A clip of a Metal Gear Solid chunk stream file, sectors end exclusive. */
-export interface VoxStream {
-  path: string;
-  from: number;
-  to: number;
+export interface VoxStream extends Span {
   channels: number;
-  /** Where its file starts on the disc and how long it is, in sectors. */
-  file?: {lba: number; sectors: number};
   /** Metal Gear Solid 2 chunks, in a loose file of 2048-byte sectors. */
   mgs2?: boolean;
   /** Its audio is Metal Gear Solid 2's 8-bit DPCM, not SPU-ADPCM. */
@@ -80,7 +94,6 @@ export interface VoxAudio {
 
 /** The stream a track plays, as sectors of the disc. */
 export interface ExstStream {
-  path: string;
   /** Its number in the game's table. */
   id: number;
   from: number;
@@ -88,12 +101,27 @@ export interface ExstStream {
   channels: number;
   loop?: number;
   mix: [number[], number[]];
-  voice?: boolean;
 }
 
 /** Whether a track is Red Book audio, not a stream in a file. */
 export const isCd = (t: Pick<FoundTrack, "xa" | "vox" | "exst">): boolean =>
   !t.xa && !t.vox && !t.exst;
+
+/** A stream's rate and channels in words. */
+export const soundOf = (rate: number, channels: number): string =>
+  rate / 1000 + " kHz " + (["", "mono", "stereo"][channels] ?? channels + " channels");
+
+/** What the app shows of a Metal Gear Solid clip. */
+export const voiceFacets = (
+  vox: VoxStream,
+  rate: number,
+): Pick<FoundTrack, "noun" | "badge" | "facts" | "role" | "span"> => ({
+  noun: "voice clip",
+  badge: "VOX",
+  facts: ["MGS voice", soundOf(rate, vox.channels), vox.path],
+  role: "voice",
+  span: vox,
+});
 
 /** Duration in seconds of Red Book sectors. */
 export const cddaSeconds = (sectors: number): number => sectors / SECTORS_PER_SEC;

@@ -8,7 +8,7 @@ import {
   plainText,
   savedIn,
 } from "@psx/formats/mgs";
-import {type FoundTrack, openChd, type VoxAudio} from "./cdda";
+import {type FoundTrack, openChd, voiceFacets, type VoxAudio} from "./cdda";
 import {findFont} from "./mgs-fontres";
 import {type Scene, sceneOf, scenesFor} from "./mgs-scenes";
 import {MISC, stageCalls, type StageCalls, stageSet} from "./mgs-stages";
@@ -280,6 +280,13 @@ export async function findMgsVoice(
       return (a && b ? a + " · " + b : (a ?? b)) ?? "Clip " + (clips.indexOf(c) + 1);
     };
     const add: AddTrack = (c, part) => {
+      const vox = {
+        path: f.path,
+        from: c.from,
+        to: c.to,
+        channels: c.head.channels,
+        file: {lba: f.lba, sectors: Math.ceil(f.size / USER)},
+      };
       out.push({
         origin,
         name: part?.name ?? name(c),
@@ -291,13 +298,8 @@ export async function findMgsVoice(
         rate: c.head.rate,
         duration: clipSeconds(c.head),
         folder: f.path,
-        vox: {
-          path: f.path,
-          from: c.from,
-          to: c.to,
-          channels: c.head.channels,
-          file: {lba: f.lba, sectors: Math.ceil(f.size / USER)},
-        },
+        vox,
+        ...voiceFacets(vox, c.head.rate),
         part,
         subtitle: subtitleOf(c.head),
         cues: c.head.cues.length > 0 ? c.head.cues : undefined,

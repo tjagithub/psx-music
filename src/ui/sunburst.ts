@@ -33,13 +33,13 @@ const mmss = (s: number): string =>
 const hash = (s: string): number => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const span = (s: Slice): string => s.at + "–" + s.end;
 
-/** The disc map of a voice file: each clip at its sectors, in rings for set, call and clip. */
+/** The disc map of a stream file: each clip at its sectors, in rings for set, call and clip. */
 export class Sunburst {
   readonly el = h("section", {class: "sun"});
   private readonly hint = h(
     "p",
     {class: "dim"},
-    "Play a voice clip to see where it sits in its file.",
+    "This track has no place in a file of clips to show.",
   );
   private readonly info = h("div", {class: "sun-info"});
   private readonly list = h("div", {class: "sun-list"});
@@ -76,14 +76,14 @@ export class Sunburst {
 
   /** Follows the playing clip; rebuilds only when it is in another file. */
   update(all: TrackEntry[], cur: TrackEntry | undefined, time: number): void {
-    const voice = cur?.vox ? cur : undefined;
-    this.hint.hidden = !!voice;
-    this.wrap.hidden = this.info.hidden = this.list.hidden = this.zoomBtn.hidden = !voice;
-    if (!voice) return;
-    const key = [voice.origin, voice.vox!.path, all.length].join("|");
-    if (key !== this.key) this.build(all, voice, key);
-    if (voice !== this.cur) this.follow(voice);
-    const t = mmss(time) + " / " + mmss(voice.duration);
+    const span = cur?.span;
+    this.hint.hidden = !!span;
+    this.wrap.hidden = this.info.hidden = this.list.hidden = this.zoomBtn.hidden = !span;
+    if (!cur || !span) return;
+    const key = [cur.origin, span.path, all.length].join("|");
+    if (key !== this.key) this.build(all, cur, key);
+    if (cur !== this.cur) this.follow(cur);
+    const t = mmss(time) + " / " + mmss(cur.duration);
     if (t !== this.clockText) this.clock.text((this.clockText = t));
   }
 

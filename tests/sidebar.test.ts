@@ -13,9 +13,7 @@ const src = (
   kind,
   tags,
   counts: [0, 0, 0],
-  tracks: 0,
-  xa: 0,
-  voice: 0,
+  tracks: new Map(),
 });
 const song = (origin: string, file: string, sec = 60, bankId = 1) =>
   ({
@@ -92,7 +90,7 @@ describe("sidebar tree", () => {
 
   test("voice clips and cutscene audio get their own lists", () => {
     const vox = (folder: string) =>
-      ({...xa("a.bin", folder), xa: undefined, vox: {}}) as unknown as TrackEntry;
+      ({...xa("a.bin", folder), role: "voice"}) as unknown as TrackEntry;
     const {discs} = buildTree(
       lib({
         sources: [src("a.bin")],

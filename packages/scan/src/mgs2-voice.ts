@@ -16,7 +16,7 @@ import {
 import {plainText, type SubCue} from "@psx/formats/mgs";
 import {type CodecClip, parseCodec} from "@psx/formats/mgs2-codec";
 import type {IsoFile} from "@psx/disc/iso9660";
-import {type FoundTrack, openChd, type VoxAudio} from "./cdda";
+import {type FoundTrack, openChd, voiceFacets, type VoxAudio} from "./cdda";
 import {blobSource, chdSource, partOf, type Source} from "./sources";
 
 const USER = 2048;
@@ -147,6 +147,15 @@ function linesOf(c: Clip, said?: CodecClip): {subs: Clip["subs"]; untimed: boole
 function trackOf(image: Image, f: Item, c: Clip, i: number, said?: CodecClip): FoundTrack {
   const {subs: langs, untimed} = linesOf(c, said);
   const cues = langs.English ?? [];
+  const vox = {
+    path: f.path,
+    from: f.lba + c.from,
+    to: f.lba + c.to,
+    channels: c.head.channels,
+    file: {lba: f.lba, sectors: Math.ceil(f.src.size / USER)},
+    mgs2: true,
+    dpcm: c.head.codec === DPCM || undefined,
+  };
   return {
     origin: image.blob.name,
     name: cues[0] ? plainText(cues[0].text) : "Clip " + (i + 1),
@@ -158,15 +167,8 @@ function trackOf(image: Image, f: Item, c: Clip, i: number, said?: CodecClip): F
     rate: c.head.rate,
     duration: secondsOf(c.head),
     folder: f.path,
-    vox: {
-      path: f.path,
-      from: f.lba + c.from,
-      to: f.lba + c.to,
-      channels: c.head.channels,
-      file: {lba: f.lba, sectors: Math.ceil(f.src.size / USER)},
-      mgs2: true,
-      dpcm: c.head.codec === DPCM || undefined,
-    },
+    vox,
+    ...voiceFacets(vox, c.head.rate),
     subtitle: plainText(cues.map((x) => x.text).join(" / ")) || undefined,
     cues: cues.length > 0 ? cues : undefined,
     langs: Object.keys(langs).length > 0 ? langs : undefined,

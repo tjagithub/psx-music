@@ -1,6 +1,6 @@
 import type {TrackEntry} from "./library";
 
-/** One clip of a chunk stream file, placed by its sectors from the start of the file. */
+/** One stream of a file, placed by its sectors from the start of the file. */
 export interface Slice {
   at: number;
   end: number;
@@ -17,19 +17,19 @@ export interface Layout {
   sets: string[];
 }
 
-export const setOf = (s: Slice): string => s.tracks[0].part?.set ?? "(none)";
+export const setOf = (s: Slice): string => s.tracks[0].part?.set ?? "Not grouped";
 export const callOf = (s: Slice): string => s.tracks[0].part?.call ?? "";
 
 /** The disc layout of the file the current clip is in: its clips by sector, grouped as scanned. */
 export function buildLayout(all: TrackEntry[], cur: TrackEntry): Layout | undefined {
-  const v = cur.vox;
+  const v = cur.span;
   if (!v) return undefined;
   const by = new Map<number, Slice>();
   for (const t of all) {
-    if (t.vox?.path !== v.path || t.origin !== cur.origin) continue;
-    const s = by.get(t.vox.from);
+    if (t.span?.path !== v.path || t.origin !== cur.origin) continue;
+    const s = by.get(t.span.from);
     if (s) s.tracks.push(t);
-    else by.set(t.vox.from, {at: t.vox.from, end: t.vox.to, tracks: [t]});
+    else by.set(t.span.from, {at: t.span.from, end: t.span.to, tracks: [t]});
   }
   const lba = v.file?.lba ?? Math.min(...by.keys());
   const slices = [...by.values()]

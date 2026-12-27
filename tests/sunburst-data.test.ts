@@ -9,7 +9,7 @@ const t = (id: number, from: number, set: string, call?: string): TrackEntry =>
     name: "c" + id,
     duration: 2,
     part: {set, call, name: "n" + id},
-    vox: {path: "A/VOX.DAT", from, to: from + 10, channels: 1, file: {lba: 1000, sectors: 500}},
+    span: {path: "A/VOX.DAT", from, to: from + 10, file: {lba: 1000, sectors: 500}},
   }) as TrackEntry;
 
 test("the layout places clips by sector from the file start, merging twins", () => {

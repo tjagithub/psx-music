@@ -47,7 +47,9 @@ Most games set the reverb in their code, not in the music files. Where the app k
 - **Banks**: the sound banks the song can use.
 - **Spectrogram**: the frequencies as they play.
 - **Subtitles**: the lines of voice clips and cutscenes. Click one to seek.
-- **Sections**: where each voice clip sits in its file.
+- **Sections**: where each voice clip or stream sits in its file.
+
+Subtitles and Sections are greyed out when what is playing has no such data.
 
 ## Export
 
