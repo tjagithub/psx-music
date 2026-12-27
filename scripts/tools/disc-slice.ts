@@ -75,7 +75,8 @@ export const fixedStore = (m: Manifest): ManifestStore => ({
   put: async () => {},
 });
 
-const plain = (_: string, v: unknown): unknown => {
+/** For JSON.stringify: byte and number arrays become hashes, and maps and sets lists. */
+export const plain = (_: string, v: unknown): unknown => {
   if (ArrayBuffer.isView(v))
     return Bun.hash(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).toString(36);
   if (v instanceof Map || v instanceof Set) return [...v];

@@ -19,6 +19,7 @@ You need [Bun](https://bun.sh).
 
 - `bun scripts/tools/probe.ts FILE... [--render N]` lists what a scan finds and which bank each song gets. `--render` renders song N without a browser.
 - `bun scripts/tools/replay.ts check` checks the scanner against recordings of real discs. Make them first with `replay.ts record IMAGE...`.
+- `bun scripts/tools/renders.ts check [IMAGE...]` checks that songs still sound the same, for a set that covers each driver's features. It plays the same recordings, and needs the MGS2 image for its songs. If a change is meant, store it with `accept`. `pick` chooses the songs again.
 - `bun scripts/tools/events-census.ts IMAGE...` totals the events that the parsers skip.
 - `bun scripts/tools/spum.ts OUT.spum IMAGE...` makes a [music pack](guide.md#music-packs) and checks that it sounds the same.
 - `bun scripts/tools/serials.ts DIR... [--refresh]` names your discs by serial in `public/serials.local.json`. It looks the serials up on `api.serialstation.com`.

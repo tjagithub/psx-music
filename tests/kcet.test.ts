@@ -52,6 +52,22 @@ describe("KCET driver", () => {
     expect(pitch(set, 5).map((x) => x + 0)).toEqual([8, 0, -24, 0, 32]);
   });
 
+  test("CC1 sets a triangle's depth and CC2 its rate, going down first", () => {
+    const set: [number, number][] = [
+      [2, 4],
+      [1, 8],
+    ];
+    expect(pitch(set, 5).map((x) => x + 0)).toEqual([-16, 0, 16, 0, -16]);
+  });
+
+  test("random pitch steps through the driver's table", () => {
+    const set: [number, number][] = [
+      [13, 127],
+      [14, 4],
+    ];
+    expect(pitch(set, 3)).toEqual([-97, 60, -78]);
+  });
+
   test("tremolo adds to both sides and leaves a silent side silent", () => {
     const k = new Kcet();
     k.control(0, 26, 64);

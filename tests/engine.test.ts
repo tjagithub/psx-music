@@ -4,6 +4,7 @@ import {parseVh} from "@psx/formats/vab";
 import {renderSong} from "../src/export/render";
 import {Engine} from "../src/player/engine";
 import {buildTimeline} from "@psx/formats/timeline";
+import {VOICES} from "@psx/spu/spu";
 import type {Bank} from "../src/player/types";
 import {encodeAdpcm, makeSeq, makeVab, sine} from "./fixtures";
 
@@ -40,6 +41,16 @@ const rms = (a: Float32Array, from = 0, to = a.length) => {
   for (let i = from; i < to; i++) s += a[i] * a[i];
   return Math.sqrt(s / Math.max(1, to - from));
 };
+
+test("a note with no free voice takes the one held longest", () => {
+  const e = new Engine();
+  e.handle({t: "audition", bank});
+  for (let n = 0; n <= VOICES; n++)
+    e.handle({t: "note", on: true, prog: 0, note: 40 + n, vel: 100});
+  const notes = e.spu.voices.map((v) => v.note);
+  expect(notes).not.toContain(40);
+  expect(notes).toContain(40 + VOICES);
+});
 
 describe("timeline", () => {
   test("plain sequence duration", () => {
