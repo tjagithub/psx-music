@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {buildTree} from "../src/ui/library-tree";
+import {buildTree} from "../src/library/library-tree";
 import {Library} from "../src/library/library";
 
 const seq = (note: number) => ({

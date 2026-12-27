@@ -1,4 +1,4 @@
-import type {SongEntry} from "../library/library";
+import type {SongEntry} from "./library";
 
 export interface StageRow {
   song: SongEntry;
@@ -90,18 +90,6 @@ export function stageGroups(songs: SongEntry[]): StageGroup[] {
   }));
   const place = (g: StageGroup) => order.indexOf(g.part ?? "");
   return groups.sort((a, b) => place(a) - place(b));
-}
-
-/** The classes of one row's piece of a line that joins the rows in `at`; a lone row has no line. */
-export function crossing(at: number[], row: number): string {
-  if (at.length < 2 || row < at[0] || row > at.at(-1)!) return "lane";
-  const cls = [
-    "lane",
-    row > at[0] ? "up" : "",
-    row < at.at(-1)! ? "down" : "",
-    at.includes(row) ? "dot" : "",
-  ];
-  return cls.filter(Boolean).join(" ");
 }
 
 /** The songs in the order the groups first show them. */

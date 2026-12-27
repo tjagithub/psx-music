@@ -1,6 +1,6 @@
 import type {SongEntry} from "../library/library";
 import {h} from "./dom";
-import {crossing, type StageGroup, type StageRow} from "./stage-groups";
+import type {StageGroup, StageRow} from "../library/stage-groups";
 
 /** A line of the list: a part of the game, a group's heading, or one of its songs. */
 type Line = {group: StageGroup; row?: StageRow; part?: string};
@@ -17,6 +17,18 @@ const placesOf = (p: string[]): string =>
 /** Stages and where they are. */
 const headed = (stages: string, places: string): string =>
   places ? stages + " · " + places : stages;
+
+/** The classes of one row's piece of a line that joins the rows in `at`; a lone row has no line. */
+export function crossing(at: number[], row: number): string {
+  if (at.length < 2 || row < at[0] || row > at.at(-1)!) return "lane";
+  const cls = [
+    "lane",
+    row > at[0] ? "up" : "",
+    row < at.at(-1)! ? "down" : "",
+    at.includes(row) ? "dot" : "",
+  ];
+  return cls.filter(Boolean).join(" ");
+}
 
 /** A gutter column, which joins the rows of one song at a time. */
 function column(songs: (SongEntry | undefined)[], cls: string) {

@@ -1,11 +1,4 @@
-import type {
-  BankEntry,
-  Library,
-  SongEntry,
-  SourceEntry,
-  TrackEntry,
-  VagEntry,
-} from "../library/library";
+import type {BankEntry, Library, SongEntry, SourceEntry, TrackEntry, VagEntry} from "./library";
 import {isCd} from "@psx/scan/cdda";
 import {stageGroups, stageOrder} from "./stage-groups";
 

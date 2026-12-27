@@ -1,6 +1,6 @@
 import type {SongEntry} from "../library/library";
 import {h} from "./dom";
-import {siblings} from "./stage-groups";
+import {siblings} from "../library/stage-groups";
 
 /** A button shows only the pattern of a title that ends in one; other names stay whole. */
 const short = (name = ""): string => /~(Alert|Evasion|Caution)~$/.exec(name)?.[1] ?? name;

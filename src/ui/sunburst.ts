@@ -10,7 +10,7 @@ import {
   setOf,
   type Slice,
   sliceOf,
-} from "./sunburst-data";
+} from "../library/sunburst-data";
 
 interface Arc {
   s: Slice;

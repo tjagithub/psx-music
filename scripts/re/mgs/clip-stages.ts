@@ -3,7 +3,7 @@ import {listIso} from "@psx/disc/iso9660";
 import {namesFromJson} from "@psx/formats/mgs-font";
 import {scanFile} from "@psx/scan/files";
 import {openDisc} from "@psx/scan/sources";
-import {buildLayout} from "../../../src/ui/sunburst-data";
+import {buildLayout} from "../../../src/library/sunburst-data";
 
 const img = process.argv[2];
 const file = new File([Bun.file(img)], "disc.bin");

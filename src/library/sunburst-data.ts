@@ -1,4 +1,4 @@
-import type {TrackEntry} from "../library/library";
+import type {TrackEntry} from "./library";
 
 /** One clip of a chunk stream file, placed by its sectors from the start of the file. */
 export interface Slice {

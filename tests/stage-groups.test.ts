@@ -1,6 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {SongEntry} from "../src/library/library";
-import {crossing, stageGroups, stageOrder} from "../src/ui/stage-groups";
+import {stageGroups, stageOrder} from "../src/library/stage-groups";
+import {crossing} from "../src/ui/stage-rows";
 
 /** A song used by these stages, each written "name:slot". */
 const song = (id: number, ...uses: string[]) =>

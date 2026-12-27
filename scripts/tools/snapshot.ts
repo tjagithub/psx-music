@@ -14,7 +14,7 @@ import {bankSongs, noteShare, padSections, songNotes} from "../../src/library/ba
 import {Library} from "../../src/library/library";
 import {playedKeys, songBank} from "../../src/player/song-bank";
 import {decodeVox} from "../../src/scan/mgs-decode";
-import {buildTree} from "../../src/ui/library-tree";
+import {buildTree} from "../../src/library/library-tree";
 
 /** JSON with byte and number arrays folded to a hash, and maps and sets listed. */
 const plain = (_: string, v: unknown): unknown => {

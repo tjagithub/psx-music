@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {BankEntry, SongEntry, SourceEntry, TrackEntry} from "../src/library/library";
 import {bootSerial} from "@psx/scan/system-cnf";
-import {buildTree, effectsIn, songsIn} from "../src/ui/library-tree";
+import {buildTree, effectsIn, songsIn} from "../src/library/library-tree";
 
 let id = 1;
 const src = (

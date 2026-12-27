@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
 import type {TrackEntry} from "../src/library/library";
-import {around, buildLayout, setOf, sliceOf} from "../src/ui/sunburst-data";
+import {around, buildLayout, setOf, sliceOf} from "../src/library/sunburst-data";
 
 const t = (id: number, from: number, set: string, call?: string): TrackEntry =>
   ({

@@ -13,8 +13,8 @@ import {
   effectsIn,
   isEffect,
   songsIn,
-} from "./library-tree";
-import {stageGroups} from "./stage-groups";
+} from "../library/library-tree";
+import {stageGroups} from "../library/stage-groups";
 import {stageRows} from "./stage-rows";
 
 const copiesNote = (c: string[]): string =>

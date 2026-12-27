@@ -1,5 +1,5 @@
 import {type SerialInfo, serialInfo} from "../library/serials";
-import type {DirNode, DiscNode} from "./library-tree";
+import type {DirNode, DiscNode} from "../library/library-tree";
 
 export const plural = (n: number, one: string): string => n + " " + one + (n === 1 ? "" : "s");
 

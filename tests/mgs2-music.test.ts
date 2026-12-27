@@ -7,7 +7,7 @@ import * as S from "@psx/formats/seq";
 import {areaOf, isBlank} from "@psx/scan/finders/mgs2";
 import {alertName, menuStage, partOf, placeOf, songNames, songTitle} from "@psx/scan/mgs2-names";
 import type {SongEntry} from "../src/library/library";
-import {siblings, stageGroups} from "../src/ui/stage-groups";
+import {siblings, stageGroups} from "../src/library/stage-groups";
 import {dvdImage} from "./dvd-fixture";
 
 const {ADSR, CC, GLIDE, NOTE_ON, PROGRAM} = S;
