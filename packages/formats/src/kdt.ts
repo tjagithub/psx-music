@@ -9,9 +9,37 @@ const REVERB_MODE = 5;
 /** Driver updates per second: root counter 2 at sysclock/8 with target 0x1ca0 (0x800e182c). */
 const UPDATE_HZ = 33868800 / 8 / 0x1ca0;
 /** The LFOs and slides run on every 11th update (0x800e1728). */
-const LFO_HZ = UPDATE_HZ / 11;
+const LFO_UPDATES = 11;
 /** Controllers without a handler in the driver (0x8009ae84). */
 const IGNORED_CC = new Set([65, 110]);
+/** What differs between the builds of the driver. */
+export interface KdtBuild {
+  updateHz: number;
+  /** The tempo step of command 71's parameter. */
+  step(x: number): number;
+  /** Commands 76 and 77 set the tempo step itself, below 128 and from 128 on. */
+  rawSteps: boolean;
+  /** The reverb the driver sets up; a song can pick its own. */
+  mode: number;
+  depth: number;
+}
+const PS1_BUILD: KdtBuild = {
+  updateHz: UPDATE_HZ,
+  step: (x) => x * 2 + 2,
+  rawSteps: false,
+  mode: REVERB_MODE,
+  depth: 0,
+};
+/** Silent Hill 2's SOUNDCD.IRX (docs/konami-sh2.md): .text 0x79e, 0x9c0c, 0x170 and 0x190. */
+export const PS2_BUILD: KdtBuild = {
+  updateHz: 1e6 / 1950,
+  step: (x) => Math.min(255, x * 2 + 10),
+  rawSteps: true,
+  mode: 4,
+  depth: 0x28,
+};
+/** The same driver's effects play on the other core, with a reverb of its own (0x1a4 to 0x1d8). */
+export const PS2_EFFECTS: KdtBuild = {...PS2_BUILD, mode: 2, depth: 0x14};
 /** The driver's pan (0x800e8058): one side stays full, the other falls to 1/64 or 0. */
 const PAN_SIDES: [number[], number[]] = [
   Array.from({length: 128}, (_, p) => (p <= 64 ? 1 : (128 - p) / 64)),
@@ -30,8 +58,8 @@ function driverPpq(ppq: number): number {
 }
 
 /** Microseconds per quarter note for a tempo step. */
-const stepTempo = (ppq: number, step: number): number =>
-  Math.round((driverPpq(ppq) * 256 * 1e6) / (UPDATE_HZ * step));
+const stepTempo = (ppq: number, step: number, {updateHz}: KdtBuild): number =>
+  Math.round((driverPpq(ppq) * 256 * 1e6) / (updateHz * step));
 
 /** NRPN 99=16/98=16 sets the reverb depth; the ones below 98=14 edit tones. */
 interface SongInfo {
@@ -86,6 +114,7 @@ export class KdtTrack implements Track {
     private readonly info: SongInfo,
     private readonly loop: SongLoop | null = null,
     private readonly ppq = 480,
+    private readonly build = PS1_BUILD,
   ) {
     this.p = start;
     this.ch = ch;
@@ -161,11 +190,18 @@ export class KdtTrack implements Track {
     this.noDelta = (v & 0x80) !== 0;
     const x = v & 0x7f;
     if (cmd === 70) this.ch = x & 15;
-    else if (cmd === 71) out.emit(TEMPO, stepTempo(this.ppq, x * 2 + 2));
+    else if (cmd === 71) this.tempo(out, this.build.step(x));
+    else if (this.build.rawSteps && (cmd === 76 || cmd === 77))
+      this.tempo(out, cmd === 77 ? x | 0x80 : x);
     else if (cmd === 72) out.emit(BEND, (x << 7) - 8192);
     else if (cmd === 73) out.emit(PROGRAM, x);
     else if (cmd === 127) this.finish();
     else this.control(out, cmd, x);
+  }
+
+  /** A step of 0 stops the driver's clock, which no song does. */
+  private tempo(out: TrackOut, step: number): void {
+    if (step) out.emit(TEMPO, stepTempo(this.ppq, step, this.build));
   }
 
   /** End of data: a track that saved a loop place waits for the loop end and goes back. */
@@ -229,7 +265,12 @@ export function songLoop(d: Uint8Array, spans: [number, number][]): SongLoop | n
 }
 
 /** Parses the KDT1 at o (header: "KDT1", size, timebase, track count, u16 track sizes). */
-export function parseKdt(d: Uint8Array, o: number, end = d.length): Sequence | null {
+export function parseKdt(
+  d: Uint8Array,
+  o: number,
+  end = d.length,
+  build = PS1_BUILD,
+): Sequence | null {
   if (o + 16 > end || u32(d, o) !== 0x3154444b) return null;
   const ppq = u32(d, o + 8);
   const n = u32(d, o + 12);
@@ -242,21 +283,21 @@ export function parseKdt(d: Uint8Array, o: number, end = d.length): Sequence | n
     spans.push([p, q]);
     p = q;
   }
-  const info: SongInfo = {depth: 0};
+  const info: SongInfo = {depth: build.depth};
   const loop = songLoop(d, spans);
   const seq = flatten(
-    () => spans.map(([a, b], t) => new KdtTrack(d, a, b, t & 15, info, loop, ppq)),
+    () => spans.map(([a, b], t) => new KdtTrack(d, a, b, t & 15, info, loop, ppq, build)),
     ppq,
-    stepTempo(ppq, DEFAULT_STEP),
+    stepTempo(ppq, DEFAULT_STEP, build),
     p - o,
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  const driver = {kcet: true, driverHz: LFO_HZ, panSides: PAN_SIDES};
+  const driver = {kcet: true, driverHz: build.updateHz / LFO_UPDATES, panSides: PAN_SIDES};
   return {
     ...seq,
     ...driver,
     gain: 0.3,
-    reverb: {type: info.mode ?? REVERB_MODE, depth: info.depth << 8},
+    reverb: {type: info.mode ?? build.mode, depth: info.depth << 8},
   };
 }
 

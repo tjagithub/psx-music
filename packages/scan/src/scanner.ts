@@ -4,6 +4,7 @@ import {konami} from "./finders/konami";
 import {mgs} from "./finders/mgs";
 import {mgs2} from "./finders/mgs2";
 import {mpk} from "./finders/mpk";
+import {sh2} from "./finders/sh2";
 import {sony} from "./finders/sony";
 import {sss} from "./finders/sss";
 import {wess} from "./finders/wess";
@@ -18,7 +19,20 @@ import type {ScanCtx, ScanResult} from "./types";
 export type {Found, FoundBank, FoundSeq, FoundVag, Place, ScanCtx, ScanResult} from "./types";
 
 /** Every supported format family. Finishing runs in this order (AKAO pairing must come last). */
-export const FINDERS: Finder[] = [sony, wvd, fft, sss, mpk, konami, mgs, mgs2, wess, aad, akao];
+export const FINDERS: Finder[] = [
+  sony,
+  wvd,
+  fft,
+  sss,
+  mpk,
+  konami,
+  sh2,
+  mgs,
+  mgs2,
+  wess,
+  aad,
+  akao,
+];
 
 /** The share of the progress bar that the sweep takes. */
 const SWEPT = 0.85;

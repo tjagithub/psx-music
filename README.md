@@ -36,14 +36,14 @@ Open <http://localhost:5173> and drop in a disc image. No disc at hand? `bun run
 
 **Games:** most games that use Sony's standard sound library (SEQ and VAB), unless they compress it, plus these with formats of their own:
 
-| Studio           | Games                                                                    |
-| ---------------- | ------------------------------------------------------------------------ |
-| Square           | Final Fantasy VII, Final Fantasy Tactics, Parasite Eve, Parasite Eve 2   |
-| Konami           | Metal Gear Solid, Metal Gear Solid 2 (PS2), Silent Hill, Vandal Hearts 2 |
-| Sony             | Ape Escape, Hungry Ghosts (PS2)                                          |
-| Crystal Dynamics | Legacy of Kain: Soul Reaver                                              |
-| Whoopee Camp     | Tombi!                                                                   |
-| Williams         | PSX Doom (demo)                                                          |
+| Studio           | Games                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Square           | Final Fantasy VII, Final Fantasy Tactics, Parasite Eve, Parasite Eve 2                        |
+| Konami           | Metal Gear Solid, Metal Gear Solid 2 (PS2), Silent Hill, Silent Hill 2 (PS2), Vandal Hearts 2 |
+| Sony             | Ape Escape, Hungry Ghosts (PS2)                                                               |
+| Crystal Dynamics | Legacy of Kain: Soul Reaver                                                                   |
+| Whoopee Camp     | Tombi!                                                                                        |
+| Williams         | PSX Doom (demo)                                                                               |
 
 Other games with their own sound engine, such as Final Fantasy VIII and IX, don't play yet. [Supported games and files](docs/supported-games.md) has the details and the limits.
 

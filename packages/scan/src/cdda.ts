@@ -101,6 +101,10 @@ export interface ExstStream {
   channels: number;
   loop?: number;
   mix: [number[], number[]];
+  /** Bytes of one channel before the next one's; absent when each sector holds all channels. */
+  turn?: number;
+  /** Its length when it ends inside a sector. */
+  bytes?: number;
 }
 
 /** Whether a track is Red Book audio, not a stream in a file. */

@@ -19,6 +19,7 @@ import {bootSerial} from "./system-cnf";
 import {findXa} from "./xa-scan";
 import {findMgsVoice} from "./mgs-voice";
 import {exstDisc, findExst} from "./exst-scan";
+import {findSvag, type StreamSet} from "./svag-scan";
 import {findMgs2OnDisc, findMgs2Voice, mgs2Streams} from "./mgs2-voice";
 import {blobSource, cancellable, memorySource, openDisc, type Source} from "./sources";
 
@@ -46,10 +47,11 @@ export interface FileScan extends ScanResult {
  */
 const MEDIA = /\.(STR|XA)$/i;
 
-/** Reads zeros over `files` that are streamed media or in `streams`, without reading them. */
+/** Reads zeros over `files` that are streamed media and over `streams`, without reading them. */
 function skipMedia(src: Source, files: IsoFile[], streams: IsoFile[]): Source {
-  const holes = files
-    .filter((f) => (MEDIA.test(f.path) && f.size >= 1 << 20) || streams.includes(f))
+  const media = files.filter((f) => MEDIA.test(f.path) && f.size >= 1 << 20);
+  const holes = [...new Set([...media, ...streams])]
+    .sort((a, b) => a.lba - b.lba)
     .map((f) => [f.lba * 2048, f.lba * 2048 + Math.ceil(f.size / 2048) * 2048]);
   if (holes.length === 0) return src;
   return {
@@ -106,6 +108,20 @@ async function discJobs(
   const jobs = await sweep(src, ctx.onProgress);
   if (intact()) await store.put(id, {sweep: by, jobs});
   return jobs;
+}
+
+/** The streams of the PS2 games that keep them in one file, with the part of the disc they fill. */
+async function ps2Streams(
+  image: {blob: File; chd: boolean; src: Source},
+  files: IsoFile[],
+): Promise<StreamSet[]> {
+  const exst = exstDisc(files);
+  const music = exst ? await findExst(image, exst) : [];
+  const svag = await findSvag(image, files);
+  return [
+    ...(exst && music.length > 0 ? [{tracks: music, hole: exst.stream}] : []),
+    ...(svag ? [svag] : []),
+  ];
 }
 
 /** Scans a disc image: ISO9660 names hits and pairs VH files with their VB files. */
@@ -191,10 +207,9 @@ async function scanDisc(
     (x) => onProgress(x * share),
     signal,
   );
-  const exst = disc.raw ? null : exstDisc(files);
-  const music = exst ? await findExst({blob: f, chd: !!disc.chd, src}, exst) : [];
+  const music = disc.raw ? [] : await ps2Streams({blob: f, chd: !!disc.chd, src}, files);
   // found streams hold nothing else to look for
-  const skip = music.length > 0 ? [...streams, exst!.stream] : streams;
+  const skip = [...streams, ...music.map((m) => m.hole)];
   const data = skipMedia(src, files, skip);
   const intact = () => !disc.chd?.damaged.size;
   const r = await parseJobs(data, await discJobs(data, ctx, intact, boot?.serial, manifests), ctx);
@@ -212,7 +227,7 @@ async function scanDisc(
       )
     : [];
   const cd = disc.chd ? chdTracks(disc.chd, f, f.name) : [];
-  const tracks = [...cd, ...xa, ...voice, ...mgs2, ...music];
+  const tracks = [...cd, ...xa, ...voice, ...mgs2, ...music.flatMap((m) => m.tracks)];
   return {
     ...r,
     tracks,

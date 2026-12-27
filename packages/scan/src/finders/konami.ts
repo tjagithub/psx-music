@@ -35,6 +35,7 @@ async function scanSdsq(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
   }
 }
 
+const TMID = 0x64696d74;
 const kdtSeen = new WeakMap<ScanResult, {taken: Set<number>}>();
 /** SDSQ blocks already scanned: their KDT1 songs are not bare ones. */
 const sdsqSpans = new WeakMap<ScanResult, [number, number][]>();
@@ -55,6 +56,8 @@ async function scanKdt(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   const where = ctx.place(off);
   // Bare songs are loaded by sector, so they start on one; stray KDT1 copies elsewhere (Vandal Hearts 2) are not songs.
   if (where.inner % 2048) return;
+  // Silent Hill 2's songs are entries of a block, which the sh2 finder reads.
+  if (off >= 0x20 && u32(await src.read(off - 0x20, 4), 0) === TMID) return;
   const a = await readKdt(src, off);
   if (!a) return;
   // The sector padding after a song holds a stale copy of its start, cut off by whatever follows.
@@ -66,7 +69,7 @@ async function scanKdt(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
 }
 
 /** Most Silent Hill songs set every channel volume to 0 for the game to set; they play at 110. */
-function gameVolume(seq: Sequence): Sequence {
+export function gameVolume(seq: Sequence): Sequence {
   const vol = seq.events.filter((e) => e.kind === CC && e.a === 7);
   if (vol.length === 0 || vol.some((e) => e.b > 0)) return seq;
   return {
