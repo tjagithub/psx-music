@@ -2,10 +2,13 @@ import type {FoundTrack} from "@psx/scan/cdda";
 
 export const plural = (n: number, one: string): string => n + " " + one + (n === 1 ? "" : "s");
 
+/** What one track is called. */
+export const nounOf = (t: Pick<FoundTrack, "noun">): string => t.noun ?? "CD track";
+
 /** How many of each kind of track there are, by what one is called. */
 export function tallyTracks(tracks: Pick<FoundTrack, "noun">[]): Map<string, number> {
   const by = new Map<string, number>();
-  for (const {noun = "CD track"} of tracks) by.set(noun, (by.get(noun) ?? 0) + 1);
+  for (const t of tracks) by.set(nounOf(t), (by.get(nounOf(t)) ?? 0) + 1);
   return by;
 }
 

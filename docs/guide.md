@@ -49,7 +49,7 @@ Most games set the reverb in their code, not in the music files. Where the app k
 - **Subtitles**: the lines of voice clips and cutscenes. Click one to seek.
 - **Sections**: where each voice clip or stream sits in its file.
 
-Subtitles and Sections are greyed out when what is playing has no such data.
+Rack, Subtitles and Sections are greyed out when what is playing has no such data.
 
 ## Export
 

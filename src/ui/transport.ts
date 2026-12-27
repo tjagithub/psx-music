@@ -1,7 +1,7 @@
 import {effect} from "@preact/signals-core";
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
 import {REVERB_PRESETS} from "@psx/spu/presets";
-import {factsOf} from "../library/tracks";
+import {factsOf, nounOf} from "../library/tracks";
 import {fmtTime, h} from "./dom";
 import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";
@@ -284,7 +284,7 @@ export class Transport {
     this.sub.textContent = trackDetails(t).join(" · ");
     this.seekEl.max = String(Math.max(1, t.duration));
     this.bankBtn.disabled = true;
-    this.bankBtn.textContent = "— CD audio —";
+    this.bankBtn.textContent = `— ${nounOf(t)} —`;
     this.keys.own = true;
     this.keys.show(t.label, t.origin);
   }

@@ -155,7 +155,13 @@ const tabs = new Tabs(session, [
     },
     drawTrack: (_, time) => deck.wave.draw(time),
   },
-  {id: "rack", label: "Rack", el: rack.el, drawSong: () => rack.update(session.snap?.rack)},
+  {
+    id: "rack",
+    label: "Rack",
+    el: rack.el,
+    hasData: () => !session.track,
+    drawSong: () => rack.update(session.snap?.rack),
+  },
   {
     id: "inst",
     label: "Instruments",
@@ -225,7 +231,7 @@ libView.onPick = (p) => {
     const t = lib.track(p.id);
     if (s) void playback.load(s, true);
     if (t) void player.ensure().then(() => deck.load(t, true));
-    if (t && (session.tab.value === "inst" || session.tab.value === "banks")) tabs.show("viz");
+    if (t && ["inst", "banks", "rack"].includes(session.tab.value)) tabs.show("viz");
     return;
   }
   if (p.kind === "bank") inst.setBank(lib.bank(p.id) ?? null);
