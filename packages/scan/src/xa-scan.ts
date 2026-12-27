@@ -12,6 +12,9 @@ const MIN_SEC = 10;
 /** A movie's only soundtrack is worth listing even when short: company logos run 5 to 10 s. */
 const MIN_MOVIE_SEC = 2;
 
+/** Sectors (32 MB) of a CHD's sparse audio file that are worth reading to find every stream. */
+const MAX_WALK = 1 << 14;
+
 /**
  * Mode 2 Form 2 with the audio flag: games also pad interleaves with audio-flagged Form 1 filler
  * that decodes to clicks.
@@ -114,7 +117,7 @@ function estimate(head: Uint8Array, f: IsoFile, n: number): Open[] {
     const e = seen.get(key) ?? {
       fileNo: head[o + 16],
       channel: head[o + 17],
-      from: f.lba,
+      from: f.lba + o / RAW,
       last: f.lba + n - 1,
       count: 0,
       coding: head[o + 19],
@@ -200,7 +203,8 @@ export async function findXa(
     }
     if (!audio) continue;
     // Decompressing a whole movie from a CHD to find its audio costs seconds: its length is estimated instead.
-    const guess = chd && audio < head.length / RAW / 2;
+    const sparse = audio < head.length / RAW / 2;
+    const guess = chd && sparse && (video || n > MAX_WALK);
     // optilint-disable-next-line await-in-loop -- files are read one at a time
     const streams = guess ? estimate(head, f, n) : await walk(raw, f.lba, n);
     out.push(...name(streams, {f, blob, origin, chd, guess, video}, out.length + 1));

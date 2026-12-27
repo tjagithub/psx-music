@@ -126,6 +126,33 @@ describe("XA-ADPCM", () => {
     expect(t.map((x) => [x.name, x.sectors])).toEqual([["LOGO.STR", 60]]);
   });
 
+  test("starts an estimated stream at its own first sector, not the file's", async () => {
+    const secs: Uint8Array[] = [];
+    for (let i = 0; i < 400; i++)
+      secs.push(video(i + 1), video(i + 1), sector(1, 1, 1, 0, 0x11), video(i + 1));
+    const img = new Uint8Array(secs.length * RAW);
+    for (const [i, s] of secs.entries()) img.set(s, i * RAW);
+    const raw = async (lba: number, n: number) => img.slice(lba * RAW, (lba + n) * RAW);
+    const blob = new File([img as BlobPart], "disc.chd");
+    const file = {path: "OP.STR", lba: 0, size: secs.length * 2048} as never;
+    const [t] = await findXa(raw, [file], blob, "disc.chd", true);
+    expect([t.estimated, t.xa?.from]).toEqual([true, 2]);
+    // a raw image reads the same track, so the decoder can be checked without a CHD
+    expect((await readXa({...t, chd: false})).length).toBe(400 * 2016 * 4);
+  });
+
+  test("reads a small sparse file whole, so every channel has its true length", async () => {
+    const secs: Uint8Array[] = [];
+    for (let i = 0; i < 200; i++)
+      secs.push(...Array(6).fill(new Uint8Array(RAW)), sector(1, 0, 1, 0, 0x11));
+    const img = new Uint8Array(secs.length * RAW);
+    for (const [i, s] of secs.entries()) img.set(s, i * RAW);
+    const raw = async (lba: number, n: number) => img.slice(lba * RAW, (lba + n) * RAW);
+    const file = {path: "PACK1.XA", lba: 0, size: secs.length * 2048} as never;
+    const [t] = await findXa(raw, [file], new Blob([]), "disc.chd", true);
+    expect([t.estimated, t.xa?.from, t.sectors]).toEqual([undefined, 6, 200]);
+  });
+
   test("splits movies packed in one file where the video frames count from 1 again", async () => {
     const secs: Uint8Array[] = [];
     for (const fill of [0x11, 0x22])
