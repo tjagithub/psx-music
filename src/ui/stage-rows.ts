@@ -2,13 +2,21 @@ import type {SongEntry} from "../library/library";
 import {h} from "./dom";
 import {crossing, type StageGroup, type StageRow} from "./stage-groups";
 
-/** A line of the list: a group's heading, or one of its songs. */
-type Line = {group: StageGroup; row?: StageRow};
+/** A line of the list: a part of the game, a group's heading, or one of its songs. */
+type Line = {group: StageGroup; row?: StageRow; part?: string};
 
 const NAMED = 3;
 
 const heading = (s: string[]): string =>
   s.length <= NAMED ? s.join(", ") : s[0] + ", " + s[1] + " … " + s.at(-1);
+
+/** The first places of a group; its tooltip has them all. */
+const placesOf = (p: string[]): string =>
+  p.length <= NAMED ? p.join(" / ") : p.slice(0, 2).join(" / ") + " …";
+
+/** Stages and where they are. */
+const headed = (stages: string, places: string): string =>
+  places ? stages + " · " + places : stages;
 
 /** A gutter column, which joins the rows of one song at a time. */
 function column(songs: (SongEntry | undefined)[], cls: string) {
@@ -26,7 +34,8 @@ export function stageRows(
   playing: number,
   song: (row: StageRow) => HTMLElement,
 ): HTMLElement[] {
-  const lines = groups.flatMap((group): Line[] => [
+  const lines = groups.flatMap((group, i): Line[] => [
+    ...(group.part && group.part !== groups[i - 1]?.part ? [{group, part: group.part}] : []),
     {group},
     ...group.rows.map((row) => ({group, row})),
   ]);
@@ -35,13 +44,15 @@ export function stageRows(
   const hovered = column(songs, "hovered");
   loaded.show(playing);
   hovered.show(undefined);
-  return lines.map(({group, row}, i) => {
+  return lines.map(({group, row, part}, i) => {
+    const title = part && h("div", {class: "lib-part"}, part);
     const body = row
       ? song(row)
-      : h(
+      : title
+        || h(
           "div",
-          {class: "lib-stage", title: group.stages.join(", ")},
-          h("span", {class: "lib-name"}, heading(group.stages)),
+          {class: "lib-stage", title: headed(group.stages.join(", "), group.places.join(" / "))},
+          h("span", {class: "lib-name"}, headed(heading(group.stages), placesOf(group.places))),
           group.stages.length > 1 ? h("span", {class: "count"}, String(group.stages.length)) : "",
         );
     if (row) {

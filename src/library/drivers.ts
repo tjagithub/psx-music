@@ -4,6 +4,7 @@ import aad from "../../data/drivers/crystal-aad.json";
 import hmpk from "../../data/drivers/hmpk.json";
 import kdt from "../../data/drivers/konami-kdt.json";
 import mgs from "../../data/drivers/konami-mgs.json";
+import mgs2 from "../../data/drivers/konami-mgs2.json";
 import libsnd from "../../data/drivers/sony-libsnd.json";
 import sss from "../../data/drivers/sony-sss.json";
 import akao from "../../data/drivers/square-akao.json";
@@ -28,7 +29,7 @@ export interface Driver {
   effects: Effect[];
 }
 
-export const DRIVERS = [aad, hmpk, kdt, mgs, libsnd, sss, akao, fft, wess] as Driver[];
+export const DRIVERS = [aad, hmpk, kdt, mgs, mgs2, libsnd, sss, akao, fft, wess] as Driver[];
 
 const effectsOf = (family: string): Effect[] =>
   DRIVERS.find((d) => d.family === family)?.effects ?? [];

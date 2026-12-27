@@ -2,7 +2,7 @@
 import {u32} from "@psx/disc/bytes";
 import {DRUMS, type Echo, PAN_LEVEL, SmTrack, SONG_ECHO} from "./mgs-track";
 import {NOTE_ON, type Sequence} from "./seq";
-import {flatten} from "./tracks";
+import {flatten, type Track} from "./tracks";
 
 const TRACKS = 13;
 /** The driver runs on an SPU interrupt every 448 samples; a tempo of 256 would step each time. */
@@ -13,7 +13,7 @@ const PPQ = 48;
 const REVERB = {type: 4, depth: 0x4000};
 
 /** The tempo a track sets before its first note. */
-function firstTempo(d: Uint8Array, p: number): number {
+export function firstTempo(d: Uint8Array, p: number): number {
   for (; p + 4 <= d.length; p += 4) {
     const note = d[p + 3];
     if (note === 0xd0) return d[p + 2];
@@ -30,15 +30,33 @@ export function trackSeq(
   drums = DRUMS,
 ): Sequence | null {
   if (used.length === 0) return null;
-  const tempo = firstTempo(d, used[0]) || 255;
+  return songOf(d, firstTempo(d, used[0]) || 255, (tempo) =>
+    used.map((s) => new SmTrack(d, s, tempo, echo, drums)),
+  );
+}
+
+/** What differs between the drivers of the two games. */
+export type SmDriver = Pick<Sequence, "gain" | "panLevel" | "panSides" | "reverb"> & {
+  /** Updates per second. */
+  driverHz: number;
+};
+const MGS1: SmDriver = {gain: 0.6, panLevel: PAN_LEVEL, reverb: REVERB, driverHz: UPDATE_HZ};
+
+/** The sequence of the tracks that `make` starts, with the driver's timing and reverb. */
+export function songOf(
+  d: Uint8Array,
+  tempo: number,
+  make: (tempo: number) => Track[],
+  driver = MGS1,
+): Sequence | null {
   const seq = flatten(
-    () => used.map((s) => new SmTrack(d, s, tempo, echo, drums)),
+    () => make(tempo),
     PPQ,
-    Math.round((PPQ * 256 * 1e6) / (UPDATE_HZ * tempo)),
+    Math.round((PPQ * 256 * 1e6) / (driver.driverHz * tempo)),
     d.length,
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
-  return {...seq, gain: 0.6, mono: true, panLevel: PAN_LEVEL, reverb: REVERB, driverHz: UPDATE_HZ};
+  return {...seq, gain: driver.gain, mono: true, ...driver};
 }
 
 function parseSong(d: Uint8Array, table: number, drums: number): Sequence | null {

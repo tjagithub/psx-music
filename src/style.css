@@ -174,6 +174,7 @@ input[type="range"] {
   align-items: stretch;
 }
 .lib-lane-row > .lib-item,
+.lib-part,
 .lib-stage {
   flex: 1;
   min-width: 0;
@@ -185,6 +186,10 @@ input[type="range"] {
   padding: 6px 6px 1px;
   color: var(--dim);
   font-size: 11px;
+}
+.lib-part {
+  padding: 12px 6px 2px;
+  font-weight: 600;
 }
 .lib-lanes {
   display: flex;
@@ -337,6 +342,20 @@ main {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.patterns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.patterns[hidden] {
+  display: none;
+}
+.patterns .sel {
+  border-color: var(--acc);
+  color: var(--acc);
 }
 .np {
   flex: 1;

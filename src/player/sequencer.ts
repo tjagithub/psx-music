@@ -240,7 +240,7 @@ export class Sequencer {
     if (start === undefined || !bank.vagSizes[t.vag]) return;
     const v = own ?? this.alloc();
     const [a1, a2] = overrideAdsr(t.adsr1, t.adsr2, this.ch[c].adsr);
-    v.keyOn(bank.vb, start, a1, a2);
+    v.keyOn(bank.vb, start + Math.min(t.skip ?? 0, bank.vagSizes[t.vag] - 16), a1, a2);
     if (t.loop !== undefined) v.repeat = t.loop;
     v.ch = c;
     v.note = note;

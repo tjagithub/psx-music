@@ -349,10 +349,12 @@ export class LibraryView {
     const groups = stageGroups(songs);
     // a filter that names a stage shows that stage, not every stage sharing its songs
     const named = groups.filter(
-      (g) => this.filter && g.stages.some((s) => s.toLowerCase().includes(this.filter)),
+      (g) =>
+        this.filter
+        && [...g.stages, ...g.places].some((s) => s.toLowerCase().includes(this.filter)),
     );
-    return stageRows(named.length > 0 ? named : groups, this.playing, ({song, slot}) =>
-      this.songRow(song, {short: (isEffect(song) ? "SFX " : "Song ") + slot}),
+    return stageRows(named.length > 0 ? named : groups, this.playing, ({song, slot, name}) =>
+      this.songRow(song, {short: name ?? (isEffect(song) ? "SFX " : "Song ") + slot}),
     );
   }
 
@@ -455,7 +457,14 @@ export class LibraryView {
 
   private match = (e: Named & {name: string; title?: string; uses?: SongUse[]}) =>
     !this.filter
-    || [e.label, e.group, e.name, e.shelf, e.title ?? "", ...(e.uses?.map((u) => u.stage) ?? [])]
+    || [
+      e.label,
+      e.group,
+      e.name,
+      e.shelf,
+      e.title ?? "",
+      ...(e.uses?.flatMap((u) => [u.stage, u.place ?? ""]) ?? []),
+    ]
       .join(" ")
       .toLowerCase()
       .includes(this.filter);

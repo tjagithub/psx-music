@@ -10,7 +10,8 @@ export function songBank(bank: Bank, instruments: Record<number, SongRegion[]>):
     for (const r of regions) {
       const base = bank.programs[r.prog]?.tones[0];
       if (!base) continue;
-      const t: Tone = {...base, min: r.min, max: r.max, vol: r.vol, pan: r.pan};
+      const {min, max, vol = base.vol, pan = base.pan} = r;
+      const t: Tone = {...base, min, max, vol, pan, skip: r.skip};
       if (r.key !== undefined) t.center = base.center + r.min - r.key;
       if (r.reverb) t.mode |= 4;
       if (r.adsr) {

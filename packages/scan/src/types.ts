@@ -42,6 +42,14 @@ export interface FoundSeq extends Found {
 export interface SongUse {
   stage: string;
   slot: number;
+  /** What the game calls it there; else it is known by its number. */
+  name?: string;
+  /** The part of the game the stage is in, such as the Tanker. */
+  part?: string;
+  /** Where in the game the stage is, such as its engine room. */
+  place?: string;
+  /** The `stage` of songs that this one's stage shares with others, such as its alert music. */
+  with?: string;
   /** The one list these stages make, when they are separate files; else they share the song's file. */
   list?: string;
 }

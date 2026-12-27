@@ -39,6 +39,7 @@ export const found = (p: Place, extra: Partial<Found>, origin: string, offset: n
 
 export function fnv(d: Uint8Array): number {
   let h = 0x811c9dc5;
-  for (const x of d) h = Math.imul(h ^ x, 0x1000193);
+  // by index: iterating a typed array is several times slower
+  for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 0x1000193);
   return h >>> 0;
 }

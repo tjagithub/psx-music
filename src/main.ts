@@ -28,6 +28,7 @@ import {droppedFiles} from "./ui/files";
 import {Instruments} from "./ui/instruments";
 import {keyToNote} from "./ui/keyboard";
 import {LibraryView} from "./ui/library-view";
+import {Patterns} from "./ui/patterns";
 import {PianoRoll} from "./ui/pianoroll";
 import {Rack} from "./ui/rack";
 import {Spectrogram} from "./ui/spectrogram";
@@ -47,6 +48,7 @@ const voices = new VoiceScopes();
 const inst = new Instruments();
 const board = new Banks();
 const rack = new Rack();
+const patterns = new Patterns();
 const spec = new Spectrogram();
 const opts: Options = {reverbType: 3, reverbDepth: 0x3000, reverbMode: "tone", master: 1};
 let song: SongEntry | null = null;
@@ -86,6 +88,7 @@ async function loadSong(s: SongEntry, autoplay: boolean, at = 0): Promise<void> 
   if (autoplay) player.send({t: "play"});
   roll.setTimeline(s.timeline, songKey(s));
   transport.setSong(s, entry);
+  patterns.setSong(s, lib.songs);
   board.setSong(s, lib.banks, lib.songs);
   const plan = rackPlan(s.seq, bank);
   rack.setSong({plan, gaps: driverGaps(s.family, s.seq), tickHz: s.seq.driverHz ?? 60});
@@ -164,7 +167,7 @@ const transport = new Transport({
     const {L, R} = await renderSong(
       song.seq,
       b.bank,
-      {...opts, loops: lib.loops, fadeSec: lib.fadeSec},
+      {...opts, loops: lib.loops, fadeSec: lib.fadeSec, mute: channels.mask},
       song.timeline.duration + 10,
       (s) => setStatus("Rendering " + name + " — " + fmtTime(s)),
     );
@@ -233,6 +236,8 @@ const transport = new Transport({
   },
 });
 
+transport.el.append(patterns.el);
+
 const album = new AlbumExport({
   lib,
   view: libView,
@@ -267,6 +272,7 @@ function pickBank(id: number, manual: boolean): void {
   void loadSong(song, !!snap?.playing, snap?.time ?? 0);
 }
 board.onPick = (id) => pickBank(id, true);
+patterns.onPick = (s, keep) => void loadSong(s, true, keep ? (snap?.time ?? 0) : 0);
 board.onAuto = () => song && pickBank(song.autoId, false);
 inst.onBank = (b) => player.send({t: "audition", bank: b?.bank ?? null});
 inst.usageFor = (b) => {
@@ -301,6 +307,7 @@ const deck = new CdDeck(scans, {
     rack.setSong(null);
     showRoll(false);
     transport.setTrack(t);
+    patterns.setSong(null, lib.songs);
     libView.selected = {kind: "track", id: t.id};
     libView.playing = t.id;
     libView.render();
@@ -403,6 +410,7 @@ function fileScanned(m: FileFound): void {
   welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
   libView.render();
   board.setSong(song, lib.banks, lib.songs);
+  if (song) patterns.setSong(song, lib.songs);
   if (!song && !deck.track && lib.songs.length > 0) void loadSong(lib.songs[0], false);
 }
 function scanSummary(): string {

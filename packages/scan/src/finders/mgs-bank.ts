@@ -27,13 +27,14 @@ export function merge(banks: MgsWaves[]) {
   const vagOffsets = [0];
   const vagSizes = [0];
   let base = 0;
-  for (const {first, entries, body} of banks) {
+  for (const {first, entries, body, drums} of banks) {
     vb.set(body, base);
     const starts = [...new Set(entries.map((e) => e.offset)), body.length].sort((a, b) => a - b);
     entries.forEach((e, n) => {
       const end = starts[starts.indexOf(e.offset) + 1];
-      const i = first + n;
-      if (i >= INSTRUMENTS || silent(body.subarray(e.offset, end))) return;
+      const drum = drums && n >= drums.from;
+      const i = drum ? drums.first + n - drums.from : first + n;
+      if ((!drum && i >= INSTRUMENTS) || silent(body.subarray(e.offset, end))) return;
       programs[i] = program(e, i, vagOffsets.length);
       vagOffsets.push(base + e.offset);
       vagSizes.push(end - e.offset);

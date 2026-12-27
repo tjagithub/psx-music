@@ -19,12 +19,13 @@ const PAN = [
   0, 2, 4, 7, 10, 13, 16, 20, 24, 28, 32, 36, 40, 45, 50, 55, 60, 65, 70, 75, 80, 84, 88, 92, 96,
   100, 104, 107, 110, 112, 114, 116, 118, 120, 122, 123, 124, 125, 126, 127, 127,
 ];
-/** How much louder than centre the driver's louder side is, for each CC 10 value. */
-export const PAN_LEVEL = Array.from({length: 128}, (_, cc) => {
+/** The driver pan (0 to 40) nearest to each CC 10 value. */
+export const PAN_AT = Array.from({length: 128}, (_, cc) => {
   const near = (p: number) => Math.abs(panCc(p) - cc);
-  const p = PAN.reduce((best, _v, i) => (near(i) < near(best) ? i : best), 20);
-  return Math.max(PAN[p], PAN[40 - p]) / PAN[20];
+  return PAN.reduce((best, _v, i) => (near(i) < near(best) ? i : best), 20);
 });
+/** How much louder than centre the driver's louder side is, for each CC 10 value. */
+export const PAN_LEVEL = PAN_AT.map((p) => Math.max(PAN[p], PAN[40 - p]) / PAN[20]);
 /** The CC 10 value with the same ratio between the sides as a driver pan. */
 function panCc(p: number): number {
   const [l, r] = [PAN[40 - p], PAN[p]];
@@ -66,13 +67,13 @@ export class SmTrack implements Track {
   jumped = false;
   done = false;
   /** Song ticks per step of this track (its tempo against the song's). */
-  private scale = 1;
+  protected scale = 1;
   private at = 0;
   private wait = 1;
   private gate = 0;
   private gatePct = 0;
-  private held = -1;
-  private inst = 0;
+  protected held = -1;
+  protected inst = 0;
   private trans = 0;
   private detune = 0;
   private bend = 0;
@@ -82,7 +83,7 @@ export class SmTrack implements Track {
   private panFade: Fade | null = null;
   private sweep: {hold: number; len: number; key: number} | null = null;
   /** E5: each note starts `from` semitones off and slides back after `hold` steps over `len`. */
-  private slide: {hold: number; len: number; from: number} | null = null;
+  protected slide: {hold: number; len: number; from: number} | null = null;
   private reps: Repeat[] = [0, 1].map(() => ({start: -1, tick: 0, count: 0, vol: 0, pitch: 0}));
   private song = -1;
   private songTick = 0;
@@ -93,7 +94,7 @@ export class SmTrack implements Track {
   constructor(
     private readonly d: Uint8Array,
     private p: number,
-    private readonly tempo: number,
+    protected readonly tempo: number,
     private readonly echo: Echo = SONG_ECHO,
     private readonly drums = DRUMS,
   ) {}
@@ -121,7 +122,7 @@ export class SmTrack implements Track {
     this.held = -1;
   }
 
-  private stop(out: TrackOut): void {
+  protected stop(out: TrackOut): void {
     this.keyOff(out);
     this.done = true;
   }
@@ -140,7 +141,7 @@ export class SmTrack implements Track {
   }
 
   /** A sweep event follows its note and runs while the note does. */
-  private sweepStart(): void {
+  protected sweepStart(): void {
     const d = this.d;
     if (this.sweep || d[this.p + 3] !== 0xe4) return;
     this.sweep = {hold: d[this.p + 2], len: d[this.p + 1], key: d[this.p] + this.trans};
@@ -173,6 +174,7 @@ export class SmTrack implements Track {
       }
       if (note === 0xf3) return this.timing(step, gate);
       this.command(out, note, step, gate, vel);
+      if (this.done) return;
     }
     this.stop(out);
   }
@@ -208,7 +210,7 @@ export class SmTrack implements Track {
   }
 
   /** The key a note starts on; with a slide set, the slide back to `key` is queued. */
-  private slideStart(key: number): number {
+  protected slideStart(key: number): number {
     const s = this.slide;
     if (!s) return key;
     const start = Math.max(0, Math.min(127, key + s.from));
@@ -217,13 +219,13 @@ export class SmTrack implements Track {
   }
 
   /** Choosing an instrument also drops the track's envelope overrides. */
-  private program(out: TrackOut, inst: number): void {
+  protected program(out: TrackOut, inst: number): void {
     out.emit(ADSR, 0, 0);
     if (inst !== this.inst) out.emit(PROGRAM, inst);
     this.inst = inst;
   }
 
-  private command(out: TrackOut, op: number, a: number, b: number, c: number): void {
+  protected command(out: TrackOut, op: number, a: number, b: number, c: number): void {
     switch (op) {
       case 0xd0:
         this.scale = this.tempo / (a || this.tempo);
@@ -291,7 +293,7 @@ export class SmTrack implements Track {
   }
 
   /** Two counted loops with volume and pitch steps, the song loop and repeat brackets. */
-  private flow(out: TrackOut, op: number, a: number, b: number, c: number): void {
+  protected flow(out: TrackOut, op: number, a: number, b: number, c: number): void {
     const r = this.reps[op < 0xe9 ? 0 : 1];
     if (op === 0xe7 || op === 0xe9)
       Object.assign(r, {start: this.p, tick: this.tick, count: 0, vol: 0, pitch: 0});

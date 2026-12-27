@@ -59,6 +59,17 @@ const UNITY = 47.21;
 /** Sustain direction and curve, as ADSR2 bits: linear and exp falling, linear and exp rising. */
 const SUSTAIN = [0x4000, 0xc000, 0, 0x8000];
 
+/** The note, as a fraction, that plays a sample at 44100 Hz, from its note and tune bytes. */
+export interface Tuning {
+  root(note: number, tune: number): number;
+}
+const signed = (v: number): number => (v << 24) >> 24;
+const MGS1: Tuning = {root: (note, tune) => UNITY - signed(note) - signed(tune) / 256};
+/** MGS2's 0x1000 is the SPU2's 48000 Hz, and its tune has no sign (0xae44 in iop_main.irx). */
+export const MGS2_TUNING: Tuning = {
+  root: (note, tune) => UNITY - 12 * Math.log2(48000 / 44100) - signed(note) - tune / 256,
+};
+
 export interface MgsInstrument {
   center: number;
   shift: number;
@@ -70,9 +81,9 @@ export interface MgsInstrument {
 
 // The driver's WAVE_W after the address: note, tune, attack mode/rate, decay, sustain
 // mode/rate/level, release mode/rate, pan (10 is centre), volume cut. Rates are inverted.
-function instrument(p: Uint8Array): MgsInstrument {
+function instrument(p: Uint8Array, tuning: Tuning): MgsInstrument {
   const [note, tune, aMode, ar, dr, sMode, sr, sl, rMode, rr, pan, cut] = p;
-  const root = UNITY - ((note << 24) >> 24) - ((tune << 24) >> 24) / 256;
+  const root = tuning.root(note, tune);
   const fine = Math.round((Math.ceil(root) - root) * 128);
   return {
     center: Math.ceil(root) - (fine >> 7),
@@ -129,10 +140,12 @@ export interface MgsWaves {
   /** One per instrument, with its sample's place in body. */
   entries: (MgsInstrument & {offset: number})[];
   body: Uint8Array;
+  /** Entries from the one at `from` are numbered from `first` instead: MGS2's drums. */
+  drums?: {from: number; first: number};
 }
 
 /** A .sw bank: [first x16][table size] table [SPU address][body size] ADPCM, big-endian heads. */
-export function parseSw(d: Uint8Array): MgsWaves | null {
+export function parseSw(d: Uint8Array, tuning = MGS1): MgsWaves | null {
   if (d.length < 48) return null;
   const first = u32be(d, 0);
   const table = u32be(d, 4);
@@ -145,7 +158,7 @@ export function parseSw(d: Uint8Array): MgsWaves | null {
     // table entries hold absolute SPU addresses
     const offset = u32(d, p) - load;
     if (offset < 0 || offset >= size || offset % 16) return null;
-    entries.push({offset, ...instrument(d.subarray(p + 4, p + 16))});
+    entries.push({offset, ...instrument(d.subarray(p + 4, p + 16), tuning)});
   }
   return {first: first / 16, entries, body: d.subarray(table + 32, table + 32 + size)};
 }

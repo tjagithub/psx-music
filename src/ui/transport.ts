@@ -245,7 +245,7 @@ export class Transport {
         h(
           "div",
           {class: "export-btns"},
-          btn("WAV", "Render the song to one WAV", run(ev.exportWav)),
+          btn("WAV", "Render the song to one WAV, without the muted channels", run(ev.exportWav)),
           btn(
             "Stems",
             "Render each channel to its own WAV (same length, with its share of reverb), saved as one zip",

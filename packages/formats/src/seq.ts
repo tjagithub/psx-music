@@ -102,8 +102,11 @@ export interface SongRegion {
   max: number;
   /** Plays the sample as this key whatever note is played (drum kits). */
   key?: number;
-  vol: number;
-  pan: number;
+  /** The copied tone's, when not given. */
+  vol?: number;
+  pan?: number;
+  /** Bytes into the sample that playback starts at. */
+  skip?: number;
   reverb?: boolean;
   /** Attack rate, sustain rate, sustain mode bits, release rate. */
   adsr?: [number, number, number, number];

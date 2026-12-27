@@ -25,6 +25,8 @@ export interface Tone {
   slot?: number;
   /** Repeat address the driver writes itself, for samples without a loop-start flag. */
   loop?: number;
+  /** Bytes into the sample that playback starts at. */
+  skip?: number;
   adsr1: number;
   adsr2: number;
   prog: number;

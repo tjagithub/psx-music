@@ -1,0 +1,63 @@
+{
+  "family": "mgs2",
+  "name": "Konami (Metal Gear Solid 2)",
+  "doc": "docs/konami-mgs2.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "The PS2's sound chip runs them 8.8% faster."
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "With a hold and depth rise, the rise starts too early."
+    },
+    {
+      "id": "rdm",
+      "name": "Random pitch",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "Its table restarts every note."
+    },
+    {
+      "id": "porta",
+      "name": "Portamento",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "levels",
+      "name": "Pattern levels",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "Each pattern starts at its levels, but the game's fades between patterns are not played.",
+      "events": ["f8", "f9", "fa", "fb", "fc"]
+    },
+    {
+      "id": "wait",
+      "name": "Wait for the game",
+      "runs": "driver",
+      "status": "partial",
+      "evidence": "driver-code",
+      "note": "A track that waits for a signal from the game ends there.",
+      "events": ["da"]
+    }
+  ]
+}

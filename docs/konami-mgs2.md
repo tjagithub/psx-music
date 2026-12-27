@@ -1,6 +1,8 @@
-# Metal Gear Solid 2 voice and cutscenes (PS2, PAL)
+# Metal Gear Solid 2 voice, cutscenes and music (PS2)
 
-Worked out from the data of the PAL disc (`SLES_503.83`, version 1.01), not from the game's code. The layout grew out of [Metal Gear Solid's](konami-mgs.md).
+Worked out from the data of the PAL disc (`SLES_503.83`, version 1.01), not from the game's code, except the sound driver (`iop_main.irx` of _Substance_, `SLUS_205.54`). The layout grew out of [Metal Gear Solid's](konami-mgs.md).
+
+_Substance_ is a dual-layer DVD: the second layer is an ISO volume of its own, whose descriptor is at the sector given by the first volume's size. Its files count sectors from 16 before that. `listIso` reads both.
 
 ## `MGS2/VOX.DAT`
 
@@ -82,9 +84,10 @@ XOR-encrypted, with a key that steps by `key = key * 0x02E90EDD + add` each u32.
 
 ### Music: section 7F000010
 
-Sector 0 lists the blocks by start sector: two wave banks, a block that is probably the effects, then the songs.
+The entry's value is the size of the music, which ends the stage. It is one or more packs, each starting on a sector and ending at the sector after its last track. A pack's sector 0 has [start sector, file number] pairs: its own wave bank, a shared bank, the effects, the songs.
 
-- Wave banks have the layout of MGS1's `.sw` ([konami-mgs.md](konami-mgs.md)). `r_title` has instruments 0 to 127, which the songs of the other two stages also use; the stage's own start at 128, and 256 to 343 are the same in `w00a` and `w11a`.
+- Wave banks have the layout of MGS1's `.sw` ([konami-mgs.md](konami-mgs.md)). A stage's own instruments start at 128, and the shared bank's at 256; no song uses the shared ones.
+- Instruments 0 to 127 come from a common bank, in packs whose songs are only stubs. The title, the Tanker and the Plant each have one. Stages `a0x` and `w0x` use the Tanker's, `a1x` to `a6x` and `w1x` to `w6x` the Plant's; this fits the instruments used in every stage of _Substance_ and _The Document_. For other stages the player goes by the instruments the songs use.
 - Songs have the layout of MGS1's `.sm`, with 32 tracks (24 in the smaller songs) instead of 13. All tracks of all songs in the three stages end on FF.
 - F8 to FC are new: [level, fade, x] for a track, before its first note. F8 is the level the song starts with. F9, FA, FB (and FC) are the levels for the game's other moods, with a fade time.
 - Songs 0, 1 and 2 of `w00a` and `w11a` use the same notes and differ in F8. In `w11a` song 1 starts with the F9 levels and song 2 with the FA levels. Tracks at level 0 wait in an endless loop of rests.
@@ -103,7 +106,22 @@ The code does not show which level each command selects; that is read from the s
 
 FC fades the FB group to 0 and raises one short track in `w00a`. The player sends no command for it, so its use is unknown. FF000101 is probably F8.
 
-**Unverified**: the overall pitch and tempo (MGS1's are used, but the PS2 sound chip runs at 48000 Hz), the drum base, the reverb, and F1, DA, DB, E6 and FE, which are skipped.
+### Sound driver: `iop_main.irx`
+
+Module 7 of `MODULES/MODULE.IPK`. Each module there is a 16-byte header (its size first) and the data, XORed as u32 with a key that starts at 7E8A6B4C and grows by A84E6B2E (`PLD.IRX`). Addresses below are in the module's text; the file offset is 0x90 more. The command table is at file offset 0x1A960, from command 80.
+
+- The player runs 200 times a second: a 2500 us timer (0x820), and the thread calls it on every second wake (0xF840). A tick passes when the added tempo reaches 100 (0x3420).
+- A pitch of 1000 is 48000 Hz, the SPU2's rate, and the tuning byte is unsigned (0xAE44, 0xBBE8).
+- Notes from 48 are drums: instrument 200 + (note - 48) at note 24 (0x3C7C, 0xBE10). Instrument 200 is the first entry of a common bank whose sample address goes down (0x17F4), entry 128 of the Tanker's. Only Tanker stages play drum notes.
+- The pan table is at 0x1AB84: 41 levels up to 3FFF, with 2FFF at centre. The volume is `(level * velocity + 80) >> 8` (0x57AC, 0xB444).
+- F8 to FC hold eight level points in all. For F8 [level, fade, mode] in mode 1 (0x58C4), number k of the commands FF000101 to FF000108 picks point k, and the fade takes 0.05 s for each unit. Until then the F8 level applies.
+- E6 [a] is portamento: each note starts at the last pitch, and each update goes a/256 of the way that is left (0x4A6C). It replaces E5, and E4 waits for it to be off (0x4F7C).
+- DC [a, b] starts the instrument's sample `a * 1000 + b * 10` (hex) bytes in. F1 [attack, sustain, release] picks the envelope's curves.
+- DA [a, b] waits for a signal from the game. Songs only use DA 255, 48. DB, E4 on its own, F0, F4, F5 and FE change nothing in a song.
+- F6 and F7 turn a track's reverb on and off (0x7F70, 0x80F4). The reverb is libsd's mode 5, hall, at a volume of 2000 (0xF904).
+- E1 to E3, the vibrato and random pitch, work as in MGS1 (0x7158, 0x7334, 0x73A4).
+
+**Unverified**: that songs start without reverb; when the game uses which pack of a stage. By ear: the speed, the pitch and the drums.
 
 ### Scripts: GCL
 
@@ -144,15 +162,57 @@ Music and sound in the scripts:
 - No script on that disc sends FF000104 (Detect), so that change probably comes from the program, not from GCL. The scripts send the others only at set places, such as the traps FADE_IN_1 to FADE_IN_3 in `w01e`.
 - The name behind F2EEDC is unknown.
 
+The Tanker's rooms, from the `load` commands, floor heights and `print` lines of the scripts in _Substance_ (`MGS2/STAGE.DAT`, entry 06180720 of each stage):
+
+| Stage  | Place                                    | Leads to                      |
+| ------ | ---------------------------------------- | ----------------------------- |
+| `w00a` | deck, at the start                       | `w01a`, `w01b`                |
+| `w01a` | 1st floor                                | `w00a`, `w01f`                |
+| `w01f` | 2nd floor to B1                          | `w01a`, `w01b`, `w02a`        |
+| `w01b` | 2nd floor                                | `w00a`, `w01c`, `w01f`        |
+| `w01c` | 3rd floor                                | `w01b`, `w01d`                |
+| `w01d` | 4th floor, with the mess hall (四階食堂) | `w01c`, `w01e`                |
+| `w01e` | wheelhouse (操舵室)                      | `w01d`, then `w00b` or `w00c` |
+
+- `w01e` picks the deck outside by story progress (variable 060000, procedure 6AC610): below 25 it prints オルガ戦へ (to the Olga fight) and goes to `w00b` through `d05t`, else オルガ戦後 (after the Olga fight) and `w00c`. The other `w01` stages are places, not versions of one another: no `load` picks between them by progress.
+- The names in the list (`PLACES` in `packages/scan/src/mgs2-names.ts`) follow this map, worded like the guards' radio calls in `VOX.DAT`: "Deck-A, crew's quarters", "the dining hall on Deck-D". "Olga fight", "Bridge", "Long corridor" (長廊下) and "Hold" (船倉) are our wording. Hold 3 is not numbered in the script.
+- The Plant's `load` commands make a ring: `w12` to `w23` and back to `w12`, struts on the even numbers and connecting bridges on the odd ones. `w14a` has the lockers of 変電室 (transformer room), which the radio calls put in Strut B, so `w12` is Strut A and `w22` Strut F. `w18a` also leads to `w25a`, the way to Shell 2.
+- `w24` is the Shell 1 Core: `w24c` names its B1 hall, and `w24d` has the parrot and the door to Arsenal Gear. `w25c` names struts K and L, `w28a` strut L (エマＬ脚). `w31c` has Emma's room, which the codec puts on B1 of the Shell 2 Core. `w32a` holds the Vamp sniping scenes and leads to `w20a`.
+- **Unverified**: "Strut A, bottom" (`w11`), "Federal Hall" (`w61a`), "Arsenal Gear" for all of `w41` to `w51`, and the floors of `w24a`, `w31a` and `w31d`. The scripts do not name them.
+- `w00b` starts song 0 itself (01000001), so that is the music of the Olga fight. `w01e` starts song 4 (01000005) on entry, except at progress 21.
+
 ## In the player (`packages/scan/src/mgs2-voice.ts`)
 
 Open `VOX.DAT` and `CODEC.DAT` together, straight from the disc. The scan reads all 1.2 GB, because long clips have subtitles far into the file.
 Clips are grouped by who is on the call, leaving out Raiden and Snake unless they are alone. A contact heard in one clip only is under "Other calls". Clips no call plays come last. A call shows the script's words at the clip's times. The two clips whose line counts differ (sectors 118212 and 320504) show them without times.
 With `VOX.DAT` alone, clips are in file order. So are `DEMO.DAT` and `MOVIE.DAT`, which are listed under Cutscenes; a clip is named by its first line. Clips with no audio are left out.
 
+Music comes from `STAGE.DAT` and `STAGE2.DAT` (`packages/scan/src/finders/mgs2.ts`), listed by stage. A song used by several stages is loaded once.
+
+- Songs 0 to 3 are an alert set that many stages share, so each set is a group of its own: Tanker, Plant or Arsenal Gear. A stage lists its own songs only, and has buttons for them and for its alert set.
+- The list has a heading per part of the game, by stage name: Tanker (`w00` to `w04`), Plant (`w11` and later), VR Missions (`vs`, `wp`, `sp`, `st`, `tr`, `a`) and Snake Tales (`tales`, `t`). The scripts of `mselect` and `tales` in `STAGE2.DAT` list the last two parts' stages.
+- VR Missions and Snake Tales use the story's stages and music again. Only what is new is listed under them: for Snake Tales, the four songs of `tales`. Both menus list many `a` stages; their new songs are under VR Missions because only `mselect` lists `a02b`, `a24f`, `a24g` and `a41b`, which play one of them. **Unverified** for `a03a`, which both list.
+- A stage's own songs, from song 4, are "Stage music" or "Ambience": wind, rain and other loops of the place. Both are our names; The Document calls song 4 Sneaking. Songs that repeat the alert set are not listed again.
+- Soundtrack titles are in `TITLES` (`packages/scan/src/mgs2-names.ts`); no title is on either disc. All were given by ear, 2026-12-26. The soundtrack joins some songs in one track: Alert, Evasion and Caution of a set, and three songs of `n_title` (VR Hints). Those have the pattern's name or a number after the title; both are ours.
+- `w01c` and `w01d` as Starboard sound right by ear. The two have the same notes for 45 seconds, and share the ticking pattern and most sounds with `w01b`, at another pitch and speed. The soundtrack's Starboard (259.07 s) is one pass of `w01b`, one of `w01d` and 11.14 s; no other set of the three fits.
+- `w01a` and `w01f` are both Crew's Quarters by ear. They have the same length and the same first six tracks, and one pass of each plus 11.29 s is the soundtrack's 302 s. `w01a` was first named Dead Crew by ear, before `w01e` was.
+- The titles of `w02a`, `w11a` and the four `tales` songs sound right by ear. They come from the track lengths of a fan edition of the soundtrack: two passes of the song plus 11.0 to 11.8 seconds. Dead Crew (171 s) does not fit `w01e` (89.38 s a pass) that way, so length does not find every title.
+- Song 4 of `w03a` has one track that `w03b` lacks: track 16, instrument 146, the only one with an FE command, which lets the game change its volume. By ear it is the guard's headphones. **Unverified**: when the game plays it; the player always does.
+- Song 5 of `w03b`'s second pack is left out. It has the same events as song 5 of `w00a` and `w00b`, but the corridor's bank has blank samples for three of its four instruments (149, 153, 162), and the fourth peaks at -52 dB. The player leaves out songs with most of their instruments blank; this is the only one on either disc.
+- **Unverified**: which songs are ambience. Nothing in the data marks them; the player goes by 12 instruments or fewer. In _Substance_ these last 10 to 85 seconds, and all other songs from song 4 use 16 instruments or more. `w42a` and `w43a` have few instruments too, but contain their set's song 3, so they are music. A song with a title is never ambience.
+- Tracks 16 and up of a stage's music can be effects of the place, such as the jet and helicopter of `w25a` (tracks 16 to 20). The Document has the same music in `w01e`, `w02a`, `w25a` and `w32a` without those tracks. `w25a` has no FE command, so its data sets the jet at the level that the player uses. **Unverified**: whether the game's code changes it.
+- Late Arsenal Gear (`w42a` and its neighbours) has the same notes in songs 0 and 1. By ear, songs 0, 2 and 3 are Alert, Evasion and Caution.
+- `w43a` song 4 is Arsenal's Guts: it has all 18 notes of its set's Caution, and 176 more. `w44a (2)` and `w46a` (Metal Gear RAY) share 640 of their 677 notes with `w61a` (Father & Son), at the same length. They are told apart by ear and by the stage; `w61a` also has the sound of a flag in the wind.
+- The Document's sets are one stage, `m_menu`. They are listed under the stage of _Substance_ whose own song has the same notes on tracks 0 to 15 (`packages/scan/src/mgs2-names.ts`). Pack 9 is `w03a` with fewer notes: all 300 of them are in `w03a`, which has 382. Where several stages match, one was picked.
+
+- Each pattern is a song of its own that starts at its F8 levels. The game's fades between patterns are not played.
+- A track that waits for the game (DA) ends there.
+- The gain of 0.6 is headroom, not the driver's. The loudest Tanker Alert music still reaches full scale at moments.
+- The PS2's sound chip also runs envelopes and reverb at 48000 Hz; here they run at 44100 Hz, 8.8% slower.
+
 ## Not done
 
 - Pictures: the video in `MOVIE.DAT`, and the scenes of `DEMO.DAT`, which the game draws itself.
 - Codec frequencies, and which part of the game a script belongs to, were not found in `CODEC.DAT`.
 - 1734 clips are in no codec call: guards, spoken menus and others. Their scripts may be in `STAGE.DAT`.
-- `STAGE.DAT`, and so the music, is not read by the player yet; a probe renders songs from it. `MODULES/MODULE.IPK` looks scrambled or packed too.
+- The effects in the packs, and the voice clips in `VOX2.DAT`, `DEMO2.DAT` and `MOVIEVR.DAT` of _Substance_, were not checked.
