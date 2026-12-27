@@ -19,7 +19,7 @@ The headers are the entry of type 0xC in the second folder: file offset 0x29B700
 | 0x14   | End, in sectors; 1 more than the size if it does not loop |
 | 0x18   | Level of 8 channels on the left, u32 each, usually 0x1FFF |
 | 0x38   | The same on the right                                     |
-| 0x58   | A flag for each channel; probably reverb (unverified)     |
+| 0x58   | A flag for each channel, set only for the first of four   |
 
 ## Table
 
@@ -81,4 +81,5 @@ These move to [ear-checks.md](ear-checks.md) when its open changes are merged.
 ## Unverified
 
 - Four-channel headers end at sector 1769, but the streams have 1772. The player loops at 1772, twice the stereo streams' 886.
-- Reverb is not played: the meaning of the flags at 0x58 is a guess.
+- The flags at 0x58 may be reverb. They are 0 in every stereo stream and 1 for the first channel of the 15 four-channel ones (1133 to 1147), so at most those play too dry. Voices have reverb in the recording, by ear and by level: after the last word, nearly all of the 1031 at 26460 Hz fall in a straight line in dB, at a median 2.4 s for 60 dB.
+- The code was not checked for reverb that it sets without the header.
