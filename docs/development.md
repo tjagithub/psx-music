@@ -31,7 +31,7 @@ The code is a set of Bun workspaces. Each layer imports only the ones above it i
 
 | Layer                     | What it holds                                                                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/disc`           | Byte helpers, ISO9660, CHD (LZMA, FLAC, CD ECC), PSF, LZS, Oddworld LVL and CD-ROM XA                                                             |
+| `packages/disc`           | Byte helpers, ISO9660, CHD (LZMA, FLAC, CD ECC), PSF, LZS, the LZ of Hard Edge, Oddworld LVL and CD-ROM XA                                        |
 | `packages/formats`        | Parsers for SEQ, VAB, VAG and the game drivers. `tracks.ts` merges per-track streams into one sequence, and `timeline.ts` and `meter.ts` time it. |
 | `packages/spu`            | ADPCM, envelopes, voices, reverb and the mixer                                                                                                    |
 | `packages/scan`           | Finds music in disc images, PSF rips and loose files                                                                                              |
@@ -45,4 +45,4 @@ The code is a set of Bun workspaces. Each layer imports only the ones above it i
 
 One sweep reads the disc for signatures and hands each hit to the finder of its format family, in `packages/scan/src/finders/`. A format needs a parser in `packages/formats`, a finder, and an effect manifest in `data/drivers/` (see [Driver effect manifests](drivers.md)). Write up its layout in `docs/` and link it from [Supported games and files](supported-games.md).
 
-A VB body is padded to a sector boundary after its VH on some discs. The scanner finds it by checking where the sample end flags fall.
+A VB body is padded to a sector boundary after its VH on some discs. The scanner finds it by checking where the sample end flags fall. Many samples end with a filler block (`00 07`) after the end flag, so a start 16 bytes too early also passes that check. The scanner then moves on a block if the samples would begin with filler.

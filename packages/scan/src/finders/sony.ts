@@ -3,8 +3,10 @@ import {hex, u16, u32} from "@psx/disc/bytes";
 import {END, parseSeq} from "@psx/formats/seq";
 import {parseVagHeader} from "@psx/formats/vag";
 import {parseVh, vbFit, vhSize} from "@psx/formats/vab";
-import type {Place, ScanCtx, ScanResult, SongUse} from "../types";
-import {endFit, VbIndex} from "../vb-search";
+import type {FoundBank, Place, ScanCtx, ScanResult, SongUse} from "../types";
+import {roomVb} from "./hard-edge";
+import {readBoxedVh, readCutVb, readPackedPair} from "./sony-packed";
+import {endFit, VbIndex, vbStart} from "../vb-search";
 import type {Source} from "../sources";
 import {type Finder, found} from "../finder";
 
@@ -20,10 +22,13 @@ async function scanSeq(src: Source, off: number, ctx: ScanCtx, out: ScanResult):
   }
   const where = ctx.place(off);
   const format = u32(d, 4) === 0x01000000 ? "SEQ" : "SEP";
+  // Hard Edge: a bank comes before its songs and has their offset as its tag
+  const tag = out.banks.find((b) => b.family === "sony" && b.tag === off)?.tag;
   for (const seq of seqs)
     out.seqs.push({
       ...found(where, {format}, ctx.origin, off),
       seq,
+      ...(tag !== undefined && {tag}),
       uses: packUse(where.file, out),
     });
 }
@@ -43,6 +48,7 @@ interface Body {
   vb: Uint8Array;
   vbFrom: string;
   fit: number;
+  tag?: number;
 }
 
 /** The VB of the VH at off: in a companion file, after the VH, or found elsewhere in its file. */
@@ -58,13 +64,18 @@ async function bankBody(
     const r = await ctx.findVb(where, h.bodySize);
     if (r) return {vb: r.data, vbFrom: r.name, fit: vbFit(r.data, 0, h)};
   }
+  const room = await roomVb(src, ctx.files?.() ?? [], off, h);
+  // a room's code opens the songs right after the VH with the bank it just loaded
+  if (room) return {...room, fit: vbFit(room.vb, 0, h), tag: off + size};
   const [vb, fit] = await locateVb(src, off + size, h);
   if (endFit(vb, 0, h) < 0.5) {
     const idx = await fileIndex(src, ctx, where);
     const hit = idx?.find(h, off + size);
     if (idx && hit) {
-      const moved = await src.read(hit.at, h.bodySize);
-      const vbFrom = (where.file || ctx.origin) + "@" + hex(hit.at - idx.start);
+      const near = await src.read(hit.at, h.bodySize + 16);
+      const skip = vbStart(near, 0, h);
+      const moved = near.subarray(skip, skip + h.bodySize);
+      const vbFrom = (where.file || ctx.origin) + "@" + hex(hit.at + skip - idx.start);
       return {vb: moved, vbFrom, fit: vbFit(moved, 0, h)};
     }
   }
@@ -77,18 +88,56 @@ async function inSdBox(src: Source, off: number): Promise<boolean> {
   return sd !== null && sd[0] === 0x53 && sd[1] === 0x44 && sd[2] === 0x30;
 }
 
+/** Adds the bank of a demo scene's box around the "pBAV" at off, if it is one. */
+async function scanBoxed(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
+  const p = await readBoxedVh(src, off);
+  const h = p && parseVh(p.vh, 0);
+  if (!h) return;
+  const vb = await src.read(p.vbAt, h.bodySize);
+  const bank = await readBank(src, off, h, ctx, {vb, vbFrom: "inline", fit: vbFit(vb, 0, h)});
+  out.banks.push(p.seqAt === undefined ? bank : {...bank, tag: p.seqAt});
+}
+
+/** Adds the bank and song of a pack around the "pBAV" at off, if it is one. */
+async function scanPacked(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
+  const p = await readPackedPair(src, off);
+  const h = p && parseVh(p.vh, 0);
+  if (!h) return scanBoxed(src, off, ctx, out);
+  const where = ctx.place(off);
+  for (const seq of parseSeq(p.seq, 0, false))
+    out.seqs.push({...found(where, {format: "SEQ"}, ctx.origin, off), seq, tag: off});
+  let body: Body;
+  if (p.vbAt === undefined) body = await bankBody(src, off, p.end - off, h, ctx, where);
+  else {
+    const vb = await readCutVb(src, p.vbAt, h.bodySize);
+    body = {vb, vbFrom: "inline", fit: vbFit(vb, 0, h)};
+  }
+  out.banks.push({...(await readBank(src, off, h, ctx, body)), tag: off});
+}
+
 async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult): Promise<void> {
   const ps = u16(await src.read(off, 32), 18);
-  if (ps < 1 || ps > 128) return;
   const size = vhSize(ps);
-  const h = parseVh(await src.read(off, size), 0);
-  if (!h) return;
+  const h = ps < 1 || ps > 128 ? null : parseVh(await src.read(off, size), 0);
+  if (!h) return scanPacked(src, off, ctx, out);
+  const body = await bankBody(src, off, size, h, ctx, ctx.place(off));
+  const bank = await readBank(src, off, h, ctx, body);
+  out.banks.push(body.tag === undefined ? bank : {...bank, tag: body.tag});
+}
+
+/** The bank of the VH at off, with the samples in `body`. */
+async function readBank(
+  src: Source,
+  off: number,
+  h: Vh,
+  ctx: ScanCtx,
+  {vb, vbFrom, fit}: Body,
+): Promise<FoundBank> {
   const where = ctx.place(off);
   const kdt = await inSdBox(src, off);
-  const {vb, vbFrom, fit} = await bankBody(src, off, size, h, ctx, where);
   const body = new Uint8Array(h.bodySize);
   body.set(vb.subarray(0, h.bodySize));
-  out.banks.push({
+  return {
     ...found(where, {format: "VAB v" + h.version, family: kdt ? "kdt" : "sony"}, ctx.origin, off),
     programs: h.programs,
     vagOffsets: h.vagOffsets,
@@ -97,7 +146,7 @@ async function scanBank(src: Source, off: number, ctx: ScanCtx, out: ScanResult)
     vb: body,
     vbFrom,
     fit,
-  });
+  };
 }
 
 const indexes = new WeakMap<Source, Map<number, Promise<VbIndex | null>>>();
@@ -133,6 +182,7 @@ async function locateVb(
       bestFit = f;
     }
   }
+  best = vbStart(d, best, h);
   return [d.subarray(best, best + h.bodySize), bestFit];
 }
 
@@ -150,7 +200,7 @@ const BY_SIG: Record<string, Scan> = {pQES: scanSeq, pBAV: scanBank, VAGp: scanV
 
 export const sony: Finder = {
   name: "sony",
-  version: 2,
+  version: 3,
   sigs: Object.keys(BY_SIG),
   start: (src, ctx, out) => ({
     hit: (off, sig) => BY_SIG[sig](src, off, ctx, out),

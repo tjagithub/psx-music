@@ -32,6 +32,19 @@ export function endFit(d: Uint8Array, base: number, h: Vags): number {
   return total ? good / total : 0;
 }
 
+/** Where the VB at `base` really starts: a block later if samples begin with filler (00 07). */
+export function vbStart(d: Uint8Array, base: number, h: Vags): number {
+  let filler = 0;
+  let total = 0;
+  for (let i = 1; i < h.vagSizes.length; i++) {
+    const o = base + h.vagOffsets[i];
+    if (h.vagSizes[i] < 32 || o + 2 > d.length) continue;
+    total++;
+    if (d[o] === 0 && d[o + 1] === 7) filler++;
+  }
+  return filler * 2 > total ? base + 16 : base;
+}
+
 export class VbIndex {
   private constructor(
     readonly start: number,

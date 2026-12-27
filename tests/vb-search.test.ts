@@ -34,6 +34,29 @@ describe("VB search", () => {
     expect(b.vb).toEqual(vab.subarray(vhLen));
   });
 
+  test("starts a block later when the samples would begin with the filler that ends each one", async () => {
+    const filled = vags.map((v) => {
+      const d = new Uint8Array(v.length + 16);
+      d.set(v);
+      d.fill(0x77, v.length + 2);
+      d.set([0, 7], v.length);
+      return d;
+    });
+    const v2 = makeVab({0: [{vag: 1}], 1: [{vag: 2}], 2: [{vag: 3}]}, filled);
+    const body = v2.subarray(vhLen);
+    const at = async (n: number, name: string) => {
+      const d = new Uint8Array(n + body.length + 64);
+      d.set(v2.subarray(0, vhLen));
+      d.set(body, n);
+      const f = new File([d as BlobPart], name);
+      return (await scanFile(f, [f], () => {})).banks[0];
+    };
+    const far = await at(0x31000, "GAME.PKG");
+    expect(far.vbFrom).toBe("GAME.PKG@0x31000");
+    expect(far.vb).toEqual(body.slice());
+    expect((await at(vhLen + 0x400, "PAD.PKG")).vb).toEqual(body.slice());
+  });
+
   test("leaves samples right after the header alone", async () => {
     const f = new File([vab as BlobPart], "BGM.VAB");
     const r = await scanFile(f, [f], () => {});
