@@ -59,7 +59,8 @@ export class KcetDriver extends SoundDriver {
   }
 
   override started(v: Voice): void {
-    this.k.noteOn(v.index, v.ch, v.note);
+    if (v.ch < CHANNELS) this.k.noteOn(v.index, v.ch, v.note);
+    else this.k.forget(v.index);
   }
 
   override levels(v: Voice, _t: Tone, pan: number, _mix: Mix, level: number): [number, number] {

@@ -211,6 +211,11 @@ export class Kcet {
     this.notes[voice] = {ch, held: true, note, base, vib: wave(c.vib), trem: wave(c.trem), rdm};
   }
 
+  /** The voice no longer plays a channel's note. */
+  forget(voice: number): void {
+    this.notes[voice] = undefined;
+  }
+
   noteOff(ch: number, note: number): void {
     for (const n of this.notes) if (n?.ch === ch && n.note === note) n.held = false;
   }

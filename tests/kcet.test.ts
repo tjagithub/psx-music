@@ -5,8 +5,10 @@ import * as S from "@psx/formats/seq";
 import {buildTimeline} from "@psx/formats/timeline";
 import {flatten} from "@psx/formats/tracks";
 import type {Tone} from "@psx/formats/vab";
+import {Engine} from "../src/player/engine";
 import {Kcet} from "../src/player/kcet";
 import {ToneEdits} from "../src/player/kcet-tones";
+import type {Bank} from "../src/player/types";
 
 /** Controllers and notes with deltas in ticks at 480 a quarter. */
 function song(...items: [delta: number, cmd: number, value: number][]): S.Sequence {
@@ -26,6 +28,24 @@ function pitch(set: [number, number][], n: number): number[] {
 }
 
 describe("KCET driver", () => {
+  test("a note the user tries sounds, though the driver has no channel for it", () => {
+    const t = {min: 0, max: 127, vag: 0, vol: 127, pan: 64, center: 60, shift: 0, mode: 0};
+    const tone = {...t, pbmin: 2, pbmax: 2, adsr1: 0x000f, adsr2: 0x1fc0};
+    const bank = {
+      name: "t",
+      mvol: 127,
+      vagOffsets: [0],
+      vagSizes: [32],
+      vb: new Uint8Array(32),
+      programs: [{mvol: 127, mpan: 64, tones: [tone]}],
+    } as unknown as Bank;
+    const e = new Engine();
+    e.handle({t: "load", seq: {...song(), kcet: true}, bank});
+    e.handle({t: "audition", bank});
+    e.handle({t: "note", on: true, prog: 0, note: 60, vel: 100});
+    expect(e.spu.voices.filter((v) => v.on).map((v) => v.note)).toEqual([60]);
+  });
+
   test("a wait too long for 31 bits, as in a damaged song, does not go back in time", () => {
     const d = Uint8Array.of(0, 60, 100, 0x8f, 0xff, 0xff, 0xff, 0x7f, 60, 0);
     const s = flatten(() => [new KdtTrack(d, 0, d.length, 0, {depth: 0})], 480, 500000, d.length);
