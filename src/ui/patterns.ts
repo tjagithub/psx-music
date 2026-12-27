@@ -1,6 +1,8 @@
-import type {SongEntry} from "../library/library";
-import {h} from "./dom";
+import {effect} from "@preact/signals-core";
+import type {Library, SongEntry} from "../library/library";
 import {siblings} from "../library/stage-groups";
+import {h} from "./dom";
+import type {Session} from "./session";
 
 /** A button shows only the pattern of a title that ends in one; other names stay whole. */
 const short = (name = ""): string => /~(Alert|Evasion|Caution)~$/.exec(name)?.[1] ?? name;
@@ -12,7 +14,14 @@ export class Patterns {
   onPick: (song: SongEntry, keep: boolean) => void = () => {};
   private stage?: string;
 
-  setSong(song: SongEntry | null, songs: SongEntry[]): void {
+  constructor(session: Session, lib: Library) {
+    effect(() => {
+      void session.added.value;
+      this.setSong(session.song, lib.songs);
+    });
+  }
+
+  private setSong(song: SongEntry | null, songs: SongEntry[]): void {
     const set = song && siblings(song, songs, this.stage);
     this.stage = set?.stage;
     this.el.hidden = !set || set.rows.length < 2;

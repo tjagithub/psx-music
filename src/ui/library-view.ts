@@ -1,3 +1,4 @@
+import {effect} from "@preact/signals-core";
 import type {SongUse} from "@psx/scan/types";
 import type {BankEntry, Library, Named, SongEntry, TrackEntry} from "../library/library";
 import {fmtBytes, fmtTime, h} from "./dom";
@@ -15,6 +16,7 @@ import {
   songsIn,
 } from "../library/library-tree";
 import {stageGroups} from "../library/stage-groups";
+import type {Pick, Session} from "./session";
 import {stageRows} from "./stage-rows";
 
 const copiesNote = (c: string[]): string =>
@@ -80,8 +82,6 @@ function trackWhat(t: TrackEntry): string {
   );
 }
 
-export type Pick = {kind: "song" | "bank" | "vag" | "track"; id: number};
-
 /** Libraries with at most this many rows start with every fold open. */
 const SMALL = 60;
 const count = (n: number): HTMLElement => h("span", {class: "count"}, n);
@@ -103,11 +103,12 @@ export class LibraryView {
   private closed = new Set<string>();
   private touched = new Set<string>();
   private small = false;
-  selected: Pick | null = null;
-  playing = -1;
   onPick: (p: Pick) => void = () => {};
 
-  constructor(private lib: Library) {
+  constructor(
+    private lib: Library,
+    private session: Session,
+  ) {
     const search = h("input", {
       type: "search",
       placeholder: "Filter…",
@@ -126,6 +127,20 @@ export class LibraryView {
       "Songs under " + SHORT_SEC + " s: sound effects, jingles, and pieces a game strings together";
     this.shortBox = h("label", {class: "lib-short", title: tip, hidden: true}, box, this.shortNote);
     this.el.append(search, this.shortBox, this.list);
+    effect(() => {
+      void session.added.value;
+      void session.retimed.value;
+      this.render();
+    });
+  }
+
+  private get selected(): Pick | null {
+    return this.session.selected.value;
+  }
+
+  private get playing(): number {
+    const c = this.session.current.value;
+    return (c?.song ?? c?.track)?.id ?? -1;
   }
 
   private item(

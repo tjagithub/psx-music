@@ -1,7 +1,10 @@
+import {effect} from "@preact/signals-core";
 import {barsIn} from "@psx/formats/bars";
 import type {Meter} from "@psx/formats/meter";
 import type {Timeline} from "@psx/formats/timeline";
+import type {SongEntry} from "../library/library";
 import {chColor, fit, h, isBlack, noteName} from "./dom";
+import type {Session} from "./session";
 
 const GUTTER = 34;
 const OVERVIEW = 30;
@@ -45,6 +48,9 @@ function drawBeat(
     ctx.fillText(String(g.bar), x + 3, RULER - 4);
 }
 
+/** Names a song across sessions, for settings kept per song. */
+const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ""].join("|");
+
 export class PianoRoll {
   private readonly cv = h("canvas", {class: "roll"});
   private readonly meterSel = h("select", {
@@ -69,7 +75,12 @@ export class PianoRoll {
     return this.meter;
   }
 
-  constructor() {
+  constructor(session: Session) {
+    effect(() => {
+      void session.retimed.value;
+      const {song} = session;
+      if (song) this.setTimeline(song.timeline, songKey(song));
+    });
     this.meterSel.addEventListener("change", () => this.pickMeter(this.meterSel.value));
     this.cv.addEventListener("pointerdown", (e) => {
       const r = this.cv.getBoundingClientRect();
@@ -94,11 +105,11 @@ export class PianoRoll {
   }
 
   /** Key names the song, so a bar setting you choose is kept for it. */
-  setTimeline(tl: Timeline | null, key = ""): void {
+  private setTimeline(tl: Timeline, key: string): void {
     this.tl = tl;
     this.overview = null;
     this.key = key;
-    this.auto = tl?.meter ?? null;
+    this.auto = tl.meter ?? null;
     let saved: Meter | null = null;
     try {
       saved = key ? JSON.parse(localStorage.getItem("meter:" + key) ?? "null") : null;

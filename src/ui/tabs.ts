@@ -1,7 +1,7 @@
+import {effect} from "@preact/signals-core";
 import type {TrackEntry} from "../library/library";
 import {h} from "./dom";
-
-export type TabId = "viz" | "rack" | "inst" | "banks" | "spec" | "subs" | "sun";
+import type {Session, TabId} from "./session";
 
 /** One tab: its element, and what it does when shown and on each frame. */
 export interface View {
@@ -15,46 +15,44 @@ export interface View {
   drawTrack?(track: TrackEntry, time: number): void;
 }
 
-/** The tab bar, and which view is open. */
+/** The tab bar, and the view it has open. */
 export class Tabs {
   readonly el = h("nav", {class: "tabs"});
-  private readonly buttons = new Map<TabId, HTMLButtonElement>();
 
   constructor(
+    private readonly session: Session,
     readonly views: View[],
-    private view: View = views[0],
   ) {
     for (const v of views) {
       const onclick = () => {
-        v.onClick?.(v === this.view);
+        v.onClick?.(session.tab.value === v.id);
         this.show(v.id);
       };
       const b = h("button", {class: "tab", onclick}, v.label);
       b.dataset.tab = v.id;
-      this.buttons.set(v.id, b);
       this.el.append(b);
+      effect(() => {
+        const open = session.tab.value === v.id;
+        v.el.hidden = !open;
+        b.classList.toggle("sel", open);
+      });
     }
-    this.show(this.view.id);
   }
 
-  get open(): TabId {
-    return this.view.id;
+  private get view(): View | undefined {
+    return this.views.find((v) => v.id === this.session.tab.value);
   }
 
   show(id: TabId): void {
-    this.view = this.views.find((v) => v.id === id) ?? this.view;
-    for (const v of this.views) {
-      v.el.hidden = v !== this.view;
-      this.buttons.get(v.id)?.classList.toggle("sel", v === this.view);
-    }
-    this.view.onShow?.();
+    this.session.tab.value = id;
+    this.view?.onShow?.();
   }
 
   drawSong(time: number): void {
-    this.view.drawSong?.(time);
+    this.view?.drawSong?.(time);
   }
 
   drawTrack(track: TrackEntry, time: number): void {
-    this.view.drawTrack?.(track, time);
+    this.view?.drawTrack?.(track, time);
   }
 }

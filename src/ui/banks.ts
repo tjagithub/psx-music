@@ -1,6 +1,8 @@
+import {effect} from "@preact/signals-core";
 import {bankSongs, noteShare, padSections, songNotes} from "../library/bank-board";
-import type {BankEntry, SongEntry} from "../library/library";
+import type {BankEntry, Library, SongEntry} from "../library/library";
 import {h} from "./dom";
+import type {Session} from "./session";
 
 /** The bank choice for the playing song: a pad per bank, in groups by file. */
 export class Banks {
@@ -22,21 +24,28 @@ export class Banks {
   /** Back to the automatic pick. */
   onAuto: () => void = () => {};
 
-  constructor() {
+  constructor(
+    private session: Session,
+    lib: Library,
+  ) {
     this.none.onclick = () => this.onPick(-1);
     this.filter.oninput = () => this.draw();
     this.el.append(
       h("div", {class: "banks-head"}, this.auto, this.none, this.filter, this.note),
       this.board,
     );
+    effect(() => {
+      void session.added.value;
+      this.setSong(session.song, lib.banks, lib.songs);
+    });
   }
 
   /** Sets the playing song (null for none or CD audio) and the banks and songs found so far. */
-  setSong(song: SongEntry | null, banks: BankEntry[], songs: SongEntry[]): void {
+  private setSong(song: SongEntry | null, banks: BankEntry[], songs: SongEntry[]): void {
     this.song = song;
     this.banks = banks;
     this.songs = songs;
-    if (!this.el.hidden) this.show();
+    if (this.session.tab.peek() === "banks") this.show();
   }
 
   /** Draws the board and scrolls to the current pad. */

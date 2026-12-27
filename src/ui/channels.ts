@@ -1,6 +1,8 @@
+import {effect} from "@preact/signals-core";
 import {CHANNELS} from "../player/sequencer";
 import {CH_STRIDE, type Snapshot, VOICE_STRIDE} from "../player/types";
 import {chColor, fit, h, isBlack} from "./dom";
+import type {Session} from "./session";
 
 const LO = 24;
 const HI = 108;
@@ -27,11 +29,14 @@ export class Channels {
   private rows: Row[] = [];
   private muteMask = 0;
   private soloMask = 0;
-  used = 0xffff;
+  private used = 0xffff;
   private shown = -1;
   onMute: (mask: number) => void = () => {};
 
-  constructor() {
+  constructor(session: Session) {
+    effect(() => {
+      this.used = session.song?.timeline.channels ?? this.used;
+    });
     for (let c = 0; c < CHANNELS; c++) {
       const m = h(
         "button",

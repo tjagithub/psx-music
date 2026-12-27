@@ -1,21 +1,12 @@
 import type {Player} from "../audio/player";
-import {driverGaps} from "../library/drivers";
-import type {Library, SongEntry, TrackEntry} from "../library/library";
+import type {Library, SongEntry} from "../library/library";
 import {isEffect} from "../library/library-tree";
-import {rackPlan} from "../player/rack-plan";
 import type {Options, Snapshot} from "../player/types";
 import type {ScanClient} from "../scan/client";
-import type {Banks} from "./banks";
 import {CdDeck} from "./cd-deck";
-import type {Channels} from "./channels";
 import type {Instruments} from "./instruments";
 import type {LibraryView} from "./library-view";
-import type {Patterns} from "./patterns";
-import type {PianoRoll} from "./pianoroll";
-import type {Rack} from "./rack";
 import type {Session} from "./session";
-import type {Transport} from "./transport";
-import type {VoiceScopes} from "./voices";
 
 interface Parts {
   player: Player;
@@ -23,23 +14,12 @@ interface Parts {
   session: Session;
   scans: ScanClient;
   libView: LibraryView;
-  roll: PianoRoll;
-  channels: Channels;
-  voices: VoiceScopes;
   inst: Instruments;
-  board: Banks;
-  rack: Rack;
-  patterns: Patterns;
-  /** Read late, because the transport's buttons call back into this. */
-  transport: () => Transport;
-  instOpen: () => boolean;
+  autoNext: () => boolean;
   setStatus: (s: string) => void;
 }
 
-/** Names a song across sessions, for settings kept per song. */
-const songKey = (s: SongEntry): string => [s.origin, s.offset, s.part?.name ?? ""].join("|");
-
-/** Loads songs and streams, moves between them, and tells the views what is on. */
+/** Loads songs and streams and moves between them; the views follow the session. */
 export class Playback {
   readonly deck: CdDeck;
   private wasEnded = false;
@@ -48,46 +28,35 @@ export class Playback {
   constructor(private readonly p: Parts) {
     const {player} = p;
     this.deck = new CdDeck(p.scans, {
-      takeOver: (t) => this.takeOver(t),
-      release: () => this.showRoll(true),
+      takeOver: (track) => {
+        player.send({t: "stop"});
+        p.session.show({track});
+      },
       status: p.setStatus,
     });
-    this.deck.audio.onEnded = () => p.transport().autoNext.checked && this.step(1);
-    this.deck.wave.el.hidden = true;
+    this.deck.audio.onEnded = () => p.autoNext() && this.step(1);
     player.media = this.deck.audio.element;
     player.onSnapshot = (s) => this.onSnapshot(s);
   }
 
   async load(s: SongEntry, autoplay: boolean, at = 0): Promise<void> {
-    const {player, lib, session, libView, roll, inst} = this.p;
-    this.deck.unload();
+    const {player, lib, session, inst} = this.p;
+    if (session.track) this.deck.unload();
     if (s !== session.song) {
       const r = s.seq.reverb
         ? {reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth}
         : session.userReverb;
-      Object.assign(session.opts, r);
+      session.setOptions(r);
       player.send({t: "opts", ...r});
-      this.p.transport().showReverb(r.reverbType, r.reverbDepth);
     }
-    session.song = s;
     const entry = lib.bank(s.bankId) ?? null;
     const bank = entry?.bank ?? null;
-    const follow = inst.following && libView.selected?.kind !== "vag";
-    inst.setSong(entry, s.timeline.notes, s.seq.instruments);
-    if (follow && this.p.instOpen()) inst.showSong();
+    const follow = inst.following && session.selected.value?.kind !== "vag";
+    session.show({song: s, bank: entry});
+    if (follow && session.tab.value === "inst") inst.showSong();
     player.send({t: "load", seq: s.seq, bank});
     if (at > 0) player.send({t: "seek", sec: at});
     if (autoplay) player.send({t: "play"});
-    roll.setTimeline(s.timeline, songKey(s));
-    this.p.transport().setSong(s, entry);
-    this.p.patterns.setSong(s, lib.songs);
-    this.p.board.setSong(s, lib.banks, lib.songs);
-    const plan = rackPlan(s.seq, bank);
-    this.p.rack.setSong({plan, gaps: driverGaps(s.family, s.seq), tickHz: s.seq.driverHz ?? 60});
-    this.p.channels.used = s.timeline.channels;
-    libView.selected = {kind: "song", id: s.id};
-    libView.playing = s.id;
-    libView.render();
     this.wasEnded = false;
     if (!bank)
       this.p.setStatus(
@@ -100,7 +69,7 @@ export class Playback {
 
   async toggle(): Promise<void> {
     const {player, lib, session} = this.p;
-    if (this.deck.track) return this.deck.audio.toggle();
+    if (session.track) return this.deck.audio.toggle();
     await player.ensure();
     if (!session.song) {
       if (lib.songs[0]) void this.load(lib.songs[0], true);
@@ -110,19 +79,18 @@ export class Playback {
   }
 
   stop(): void {
-    if (this.deck.track) this.deck.audio.stop();
+    if (this.p.session.track) this.deck.audio.stop();
     else this.p.player.send({t: "stop"});
   }
 
   seek(sec: number): void {
-    if (this.deck.track) this.deck.audio.seek(sec);
+    if (this.p.session.track) this.deck.audio.seek(sec);
     else this.p.player.send({t: "seek", sec});
   }
 
   step(dir: number): void {
     const {lib, libView} = this.p;
-    const {song} = this.p.session;
-    const tr = this.deck.track;
+    const {song, track: tr} = this.p.session;
     if (tr)
       return void this.deck.load(
         lib.tracks[(lib.tracks.indexOf(tr) + dir + lib.tracks.length) % lib.tracks.length],
@@ -148,55 +116,25 @@ export class Playback {
 
   setOptions(o: Options): void {
     const {session, player} = this.p;
-    const {opts} = session;
     if (o.master !== undefined) this.deck.audio.volume = o.master;
-    Object.assign(opts, o);
-    if (!session.song?.seq.reverb)
-      session.userReverb = {
-        reverbType: opts.reverbType ?? 3,
-        reverbDepth: opts.reverbDepth ?? 0x3000,
-      };
+    session.setOptions(o);
+    const {reverbType = 3, reverbDepth = 0x3000} = session.opts.value;
+    if (!session.song?.seq.reverb) session.userReverb = {reverbType, reverbDepth};
     player.send({t: "opts", ...o});
   }
 
   retime(loops: number, fadeSec: number): void {
-    const {lib, player, roll, libView} = this.p;
-    const {song} = this.p.session;
+    const {lib, player, session} = this.p;
     lib.retime(loops, fadeSec);
     player.send({t: "opts", loops, fadeSec});
-    if (song) {
-      roll.setTimeline(song.timeline, songKey(song));
-      this.p.transport().setSong(song, lib.bank(song.bankId) ?? null);
-    }
-    libView.render();
+    session.retimed.value++;
   }
 
   private onSnapshot(s: Snapshot): void {
     this.p.session.setSnapshot(s);
     if (s.ended && !this.wasEnded) {
       this.wasEnded = true;
-      if (this.p.transport().autoNext.checked) this.step(1);
+      if (this.p.autoNext()) this.step(1);
     } else if (!s.ended) this.wasEnded = false;
-  }
-
-  /** A stream starts: the song and its views make way. */
-  private takeOver(t: TrackEntry): void {
-    const {player, lib, session, libView, inst, board, rack, patterns} = this.p;
-    player.send({t: "stop"});
-    session.song = null;
-    inst.setSong(null);
-    board.setSong(null, lib.banks, lib.songs);
-    rack.setSong(null);
-    this.showRoll(false);
-    this.p.transport().setTrack(t);
-    patterns.setSong(null, lib.songs);
-    libView.selected = {kind: "track", id: t.id};
-    libView.playing = t.id;
-    libView.render();
-  }
-
-  private showRoll(on: boolean): void {
-    const {roll, channels, voices} = this.p;
-    roll.el.hidden = channels.el.hidden = voices.el.hidden = !on;
   }
 }

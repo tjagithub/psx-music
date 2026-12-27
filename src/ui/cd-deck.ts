@@ -5,10 +5,8 @@ import type {ScanClient} from "../scan/client";
 import {Waveform} from "./waveform";
 
 export interface DeckHost {
-  /** Called when a track takes over from a song. */
+  /** Called when a track takes over, and again once its real length is known. */
   takeOver(t: TrackEntry): void;
-  /** Called when a track is dropped for a song: the visualizer goes back to the piano roll. */
-  release(): void;
   status(s: string): void;
 }
 
@@ -19,7 +17,6 @@ export interface DeckHost {
 export class CdDeck {
   readonly audio = new CdPlayer();
   readonly wave = new Waveform();
-  track: TrackEntry | null = null;
   private loads = 0;
 
   constructor(
@@ -59,8 +56,6 @@ export class CdDeck {
 
   async load(t: TrackEntry, autoplay: boolean, at = 0): Promise<void> {
     const my = ++this.loads;
-    this.track = t;
-    this.wave.el.hidden = false;
     this.wave.set(null, t.duration, t.label);
     this.host.takeOver(t);
     try {
@@ -69,6 +64,7 @@ export class CdDeck {
       if (my !== this.loads) return;
       if (!this.direct(t))
         await this.audio.load(wavBlob(new Blob([pcm as BlobPart]), t.rate), autoplay, at);
+      if (my !== this.loads) return;
       if (!isCd(t)) {
         t.duration = pcm.length / 4 / t.rate;
         t.estimated = undefined;
@@ -81,11 +77,7 @@ export class CdDeck {
   }
 
   unload(): void {
-    if (!this.track) return;
     this.loads++;
     this.audio.unload();
-    this.track = null;
-    this.wave.el.hidden = true;
-    this.host.release();
   }
 }

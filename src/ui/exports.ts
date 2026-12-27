@@ -36,13 +36,13 @@ const save = ({blob, name}: Exported): void => download(blob, name);
 export function exportActions({lib, deck, session, format, mute, bars, setStatus}: Deps) {
   /** The song with its bank; says so and returns null when either is missing. */
   const job = (): SongJob | null => {
-    const {song, opts} = session;
+    const {song} = session;
     const bank = song && lib.bank(song.bankId);
     if (song && bank)
       return {
         song,
         bank,
-        opts: {...opts, loops: lib.loops, fadeSec: lib.fadeSec},
+        opts: {...session.opts.value, loops: lib.loops, fadeSec: lib.fadeSec},
         format: format(),
       };
     setStatus("Select a song with a sound bank first");
@@ -50,8 +50,8 @@ export function exportActions({lib, deck, session, format, mute, bars, setStatus
   };
   return {
     exportWav: async () => {
-      if (deck.track)
-        return download(await deck.wav(deck.track), fileSafe(deck.track.label) + ".wav");
+      const {track} = session;
+      if (track) return download(await deck.wav(track), fileSafe(track.label) + ".wav");
       const j = job();
       if (!j) return;
       j.opts.mute = mute();

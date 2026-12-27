@@ -1,3 +1,4 @@
+import {effect} from "@preact/signals-core";
 import type {SongRegion} from "@psx/formats/seq";
 import {sampleNo, type Tone} from "@psx/formats/vab";
 import type {BankEntry, VagEntry} from "../library/library";
@@ -6,6 +7,7 @@ import {CH_STRIDE, type Snapshot, VOICE_STRIDE} from "../player/types";
 import {fmtBytes, h, noteName} from "./dom";
 import {Keyboard} from "./keyboard";
 import {SampleView} from "./sampleview";
+import type {Session} from "./session";
 
 /** Bank browser: programs, tone layers, samples, ADSR, and a playable keyboard. */
 export class Instruments {
@@ -33,7 +35,7 @@ export class Instruments {
   onBank: (b: BankEntry | null) => void = () => {};
   onNote: (prog: number, note: number, on: boolean, vel: number) => void = () => {};
 
-  constructor() {
+  constructor(session: Session) {
     this.kb.onNote = (note, on, vel) => this.prog >= 0 && this.onNote(this.prog, note, on, vel);
     this.el.append(
       this.head,
@@ -51,6 +53,10 @@ export class Instruments {
       ),
     );
     this.setBank(null);
+    effect(() => {
+      const c = session.current.value;
+      this.setSong(c?.bank ?? null, c?.song?.timeline.notes, c?.song?.seq.instruments);
+    });
   }
 
   setBank(b: BankEntry | null): void {
@@ -129,7 +135,7 @@ export class Instruments {
   }
 
   /** Sets the playing song (null for none): its bank and the programs its notes play. */
-  setSong(
+  private setSong(
     bank: BankEntry | null,
     notes: {prog: number; note: number}[] = [],
     instruments?: Record<number, SongRegion[]>,

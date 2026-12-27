@@ -1,3 +1,4 @@
+import {effect} from "@preact/signals-core";
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
 import {REVERB_PRESETS} from "@psx/spu/presets";
 import {fmtTime, h} from "./dom";
@@ -5,6 +6,7 @@ import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";
 import {pickDir} from "../export/album";
 import {MediaKeys} from "./media-keys";
+import type {Session} from "./session";
 
 export interface TransportEvents {
   play(): void;
@@ -101,10 +103,8 @@ export class Transport {
   fade = h("input", {type: "number", min: 0, max: 60, value: 8, class: "num"});
   /** Sample rate, bit depth and stem channels for audio exports; kept in localStorage. */
   exportFormat: ExportFormat = loadFormat();
-  /** Shows a reverb that the player set (a song's game default) in the controls. */
-  showReverb: (type: number, depth: number) => void = () => {};
 
-  constructor(ev: TransportEvents) {
+  constructor(ev: TransportEvents, session: Session) {
     this.keys = new MediaKeys(ev);
     const reverb = h(
       "select",
@@ -122,10 +122,12 @@ export class Transport {
     const vol = h("input", {type: "range", min: 0, max: 2, step: 0.01, value: 1});
     reverb.onchange = () => ev.opts({reverbType: Number(reverb.value)});
     depth.oninput = () => ev.opts({reverbDepth: Math.round(Number(depth.value) * 0x7fff)});
-    this.showReverb = (t, dp) => {
-      reverb.value = String(t);
-      depth.value = String(dp / 0x7fff);
-    };
+    // a song's game default shows in the controls too
+    effect(() => {
+      const {reverbType = 3, reverbDepth = 0x3000} = session.opts.value;
+      reverb.value = String(reverbType);
+      depth.value = String(reverbDepth / 0x7fff);
+    });
     mode.onchange = () => ev.opts({reverbMode: mode.value as ReverbMode});
     vol.oninput = () => ev.opts({master: Number(vol.value)});
     const retime = () =>
@@ -172,6 +174,12 @@ export class Transport {
         this.exportMenu(ev, btn),
       ),
     );
+    effect(() => {
+      void session.retimed.value;
+      const c = session.current.value;
+      if (c?.song) this.setSong(c.song, c.bank);
+      else if (c?.track) this.setTrack(c.track);
+    });
   }
 
   private exportMenu(
@@ -280,29 +288,26 @@ export class Transport {
     return menu;
   }
 
-  setSong(s: SongEntry | null, bank: BankEntry | null): void {
-    this.title.textContent = s
-      ? s.label + (s.title && s.title !== s.short ? " — " + s.title : "")
-      : "Nothing loaded";
-    this.title.title = s ? s.name : "";
-    this.sub.textContent = s
-      ? [
-          s.origin,
-          s.format,
-          s.seq.events.length + " events",
-          Math.round(60e6 / s.seq.tempo) + " bpm",
-        ].join(" · ")
-      : "";
-    this.seekEl.max = String(Math.max(1, s?.timeline.duration ?? 1));
+  private setSong(s: SongEntry, bank: BankEntry | null): void {
+    const title = s.label + (s.title && s.title !== s.short ? " — " + s.title : "");
+    this.title.textContent = title;
+    this.title.title = s.name;
+    this.sub.textContent = [
+      s.origin,
+      s.format,
+      s.seq.events.length + " events",
+      Math.round(60e6 / s.seq.tempo) + " bpm",
+    ].join(" · ");
+    this.seekEl.max = String(Math.max(1, s.timeline.duration));
     this.bankBtn.disabled = false;
     this.bankBtn.textContent = bank
-      ? (bank.fit < 0.5 ? "⚠ " : "") + bank.label + (s?.autoId === bank.id ? " (auto)" : "")
+      ? (bank.fit < 0.5 ? "⚠ " : "") + bank.label + (s.autoId === bank.id ? " (auto)" : "")
       : "— none —";
     this.keys.own = false;
-    this.keys.show(this.title.textContent ?? "", s?.origin ?? "");
+    this.keys.show(title, s.origin);
   }
 
-  setTrack(t: TrackEntry): void {
+  private setTrack(t: TrackEntry): void {
     this.title.textContent = t.label;
     this.title.title = t.origin;
     this.sub.textContent = trackDetails(t).join(" · ");

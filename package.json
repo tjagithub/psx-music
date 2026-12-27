@@ -22,6 +22,7 @@
     "demo": "bun scripts/tools/make-demo.ts"
   },
   "dependencies": {
+    "@preact/signals-core": "^1.15.0",
     "@psx/disc": "workspace:*",
     "@psx/formats": "workspace:*",
     "@psx/scan": "workspace:*",

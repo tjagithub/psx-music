@@ -1,3 +1,4 @@
+import {effect} from "@preact/signals-core";
 import "./style.css";
 import "./rack.css";
 import {Player} from "./audio/player";
@@ -30,16 +31,16 @@ import {VoiceScopes} from "./ui/voices";
 
 const player = new Player();
 const lib = new Library();
-const libView = new LibraryView(lib);
-const roll = new PianoRoll();
-const channels = new Channels();
-const voices = new VoiceScopes();
-const inst = new Instruments();
-const board = new Banks();
-const rack = new Rack();
-const patterns = new Patterns();
-const spec = new Spectrogram();
 const session = new Session();
+const libView = new LibraryView(lib, session);
+const roll = new PianoRoll(session);
+const channels = new Channels(session);
+const voices = new VoiceScopes();
+const inst = new Instruments(session);
+const board = new Banks(session, lib);
+const rack = new Rack(session);
+const patterns = new Patterns(session, lib);
+const spec = new Spectrogram();
 
 const status = h("span", {class: "status"});
 const setStatus = (s: string) => {
@@ -53,46 +54,42 @@ const playback = new Playback({
   session,
   scans,
   libView,
-  roll,
-  channels,
-  voices,
   inst,
-  board,
-  rack,
-  patterns,
-  transport: () => transport,
-  instOpen: () => tabs.open === "inst",
+  autoNext: () => transport.autoNext.checked,
   setStatus,
 });
 const {deck} = playback;
 
-const transport = new Transport({
-  play: () => playback.toggle(),
-  stop: () => playback.stop(),
-  prev: () => playback.step(-1),
-  next: () => playback.step(1),
-  seek: (sec) => playback.seek(sec),
-  banks: () => tabs.show("banks"),
-  opts: (o) => playback.setOptions(o),
-  retime: (loops, fadeSec) => playback.retime(loops, fadeSec),
-  exportAlbum: () => void album.run(),
-  ...exportActions({
-    lib,
-    deck,
-    session,
-    format: () => transport.exportFormat,
-    mute: () => channels.mask,
-    bars: () => roll.bars,
-    setStatus,
-  }),
-});
+const transport = new Transport(
+  {
+    play: () => playback.toggle(),
+    stop: () => playback.stop(),
+    prev: () => playback.step(-1),
+    next: () => playback.step(1),
+    seek: (sec) => playback.seek(sec),
+    banks: () => tabs.show("banks"),
+    opts: (o) => playback.setOptions(o),
+    retime: (loops, fadeSec) => playback.retime(loops, fadeSec),
+    exportAlbum: () => void album.run(),
+    ...exportActions({
+      lib,
+      deck,
+      session,
+      format: () => transport.exportFormat,
+      mute: () => channels.mask,
+      bars: () => roll.bars,
+      setStatus,
+    }),
+  },
+  session,
+);
 transport.el.append(patterns.el);
 
 const album = new AlbumExport({
   lib,
   view: libView,
   format: () => transport.exportFormat,
-  opts: () => session.opts,
+  opts: () => session.opts.value,
   userReverb: () => session.userReverb,
   setStatus,
   formatLabel,
@@ -139,7 +136,13 @@ const welcome = h(
 );
 const subs = new Subtitles((sec) => playback.seek(sec));
 const sun = new Sunburst((t) => libView.onPick({kind: "track", id: t.id}));
-const tabs = new Tabs([
+// a stream shows its waveform where a song shows its notes
+effect(() => {
+  const stream = !!session.track;
+  deck.wave.el.hidden = !stream;
+  roll.el.hidden = channels.el.hidden = voices.el.hidden = stream;
+});
+const tabs = new Tabs(session, [
   {
     id: "viz",
     label: "Visualizer",
@@ -158,7 +161,8 @@ const tabs = new Tabs([
     el: inst.el,
     onClick(open) {
       // A bank or sample picked in the sidebar stays; a click on the open tab returns to the song.
-      const picked = libView.selected?.kind === "bank" || libView.selected?.kind === "vag";
+      const kind = session.selected.value?.kind;
+      const picked = kind === "bank" || kind === "vag";
       if (open || !picked) inst.showSong();
     },
     onShow: () => inst.sample.draw(),
@@ -190,13 +194,10 @@ const tabs = new Tabs([
 ]);
 
 function fileScanned(m: FileFound): void {
-  const {song} = session;
   lib.add(m.file, m.kind, m, m.error, m.tags);
   welcome.hidden = lib.songs.length + lib.banks.length + lib.vags.length + lib.tracks.length > 0;
-  libView.render();
-  board.setSong(song, lib.banks, lib.songs);
-  if (song) patterns.setSong(song, lib.songs);
-  if (!song && !deck.track && lib.songs.length > 0) void playback.load(lib.songs[0], false);
+  session.added.value++;
+  if (!session.current.value && lib.songs.length > 0) void playback.load(lib.songs[0], false);
 }
 const scanView = new ScanView({lib, scans, onFile: fileScanned, setStatus});
 
@@ -213,16 +214,15 @@ const header = h(
 const main = h("main", {}, transport.el, tabs.el, welcome, ...tabs.views.map((v) => v.el));
 document.querySelector("#app")?.append(header, libView.el, main, scanView.drop);
 void loadSerials().then((ok) => ok && libView.render());
-libView.render();
 
 libView.onPick = (p) => {
-  libView.selected = p;
+  session.selected.value = p;
   if (p.kind === "song" || p.kind === "track") {
     const s = lib.song(p.id);
     const t = lib.track(p.id);
     if (s) void playback.load(s, true);
     if (t) void player.ensure().then(() => deck.load(t, true));
-    if (t && (tabs.open === "inst" || tabs.open === "banks")) tabs.show("viz");
+    if (t && (session.tab.value === "inst" || session.tab.value === "banks")) tabs.show("viz");
     return;
   }
   if (p.kind === "bank") inst.setBank(lib.bank(p.id) ?? null);
@@ -233,21 +233,21 @@ libView.onPick = (p) => {
       inst.sample.play();
     }
   }
-  libView.render();
   tabs.show("inst");
 };
 
 listenForKeys({
   inst,
-  noteKeys: () => tabs.open === "inst",
+  noteKeys: () => session.tab.value === "inst",
   playPause: () => transport.el.querySelector<HTMLButtonElement>(".big")?.click(),
-  time: () => (deck.track ? deck.audio.time : (session.snap?.time ?? 0)),
+  time: () => (session.track ? deck.audio.time : (session.snap?.time ?? 0)),
   seek: (sec) => playback.seek(sec),
   step: (dir) => playback.step(dir),
 });
 
 function frame(): void {
-  const {track, audio} = deck;
+  const {track} = session;
+  const {audio} = deck;
   if (track) {
     tabs.drawTrack(track, audio.time);
     transport.update(audio.time, track.duration, audio.playing);

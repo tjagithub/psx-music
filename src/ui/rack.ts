@@ -1,8 +1,11 @@
+import {effect} from "@preact/signals-core";
 import {Envelope, OFF, SUSTAIN} from "@psx/spu/envelope";
 import {REVERB_PRESETS} from "@psx/spu/presets";
-import type {Effect} from "../library/drivers";
+import {driverGaps, type Effect} from "../library/drivers";
+import {rackPlan} from "../player/rack-plan";
 import type {LfoKind, RackLfo, RackPlan, RackSnapshot, UnitId} from "../player/types";
 import {chColor, fit, h} from "./dom";
+import type {Session} from "./session";
 
 type Runs = "SPU hardware" | "Driver software";
 const UNITS: Record<UnitId, [name: string, runs: Runs]> = {
@@ -203,12 +206,18 @@ export class Rack {
   readonly el = h("section", {class: "rack"});
   private paints: Paint[] = [];
 
-  constructor() {
-    this.setSong(null);
+  constructor(session: Session) {
+    effect(() => {
+      const c = session.current.value;
+      if (!c?.song) return this.setSong(null);
+      const {seq, family} = c.song;
+      const plan = rackPlan(seq, c.bank?.bank ?? null);
+      this.setSong({plan, gaps: driverGaps(family, seq), tickHz: seq.driverHz ?? 60});
+    });
   }
 
   /** Lays out every card and row once, so playback only lights and repaints them. */
-  setSong(song: {plan: RackPlan; gaps: Effect[]; tickHz: number} | null): void {
+  private setSong(song: {plan: RackPlan; gaps: Effect[]; tickHz: number} | null): void {
     this.paints = [];
     if (!song) {
       this.el.replaceChildren(h("p", {class: "dim"}, "Play a song to see its effects."));
