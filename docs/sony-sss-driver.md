@@ -6,14 +6,14 @@ The addresses are for the USA executable (the text loads at 0x80010000). The dri
 
 ## Bank (SShd)
 
-| Offset | Field                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------- |
-| 0x00   | u32 header size                                                                                   |
-| 0x04   | u32 sample body size                                                                              |
-| 0x08   | u32 0                                                                                             |
-| 0x0c   | "SShd"                                                                                            |
-| 0x10   | u32 program table offset                                                                          |
-| 0x14   | u32 velocity table offset: 2 zero bytes, then 0..127 (linear)                                     |
+| Offset | Field                                                                                                                |
+| ------ | -------------------------------------------------------------------------------------------------------------------- |
+| 0x00   | u32 header size                                                                                                      |
+| 0x04   | u32 sample body size                                                                                                 |
+| 0x08   | u32 0                                                                                                                |
+| 0x0c   | "SShd"                                                                                                               |
+| 0x10   | u32 program table offset                                                                                             |
+| 0x14   | u32 velocity table offset: 2 zero bytes, then 0..127 (linear)                                                        |
 | 0x18   | u32 LFO table offset: u16 highest wave (7, so 8 waves), u16 offsets from the table, 64-byte waves with a 0x80 centre |
 
 Where the sample body is depends on the game. Ape Escape lists it in the archive's block directory, or in a sibling file (minigames). Alundra 2 (TGS '99 Aki demo) puts it after the header, padded to 4 bytes: either bare, or behind a u32 copy of the body size.
@@ -82,6 +82,16 @@ Loops use NRPN: CC99 = 20 with CC6 = loop count, then CC99 = 30 for the loop end
   - Offset = floor((floor(w × depth / 255) − ((depth + 1) >> 1)) / 4) / 16 semitones.
   - CC2 sets the rate to floor(240 / (60 − floor(v × 58 / 127))).
   - CC1 also turns vibrato on for every voice of the channel, without the flag check. A voice without the flag then keeps whatever wave it had before. The player applies CC1 to flagged tones only.
+
+## How it was checked
+
+- Root notes and the fine tune were checked against the measured pitch of the samples.
+- Bend ranges (mostly 12 semitones, some 2) were checked against the harmony of the other channels.
+- Volumes are linear. Sony's usual square law would bury the low-velocity parts.
+
+## Songs and banks
+
+Songs and banks are entries of archives such as `KKIIDDZZ.DAT`. A song embedded in level data takes the bank of the identical stand-alone song. Minigame banks find their samples in a sibling `*SND.BIN` file.
 
 ## Open questions
 

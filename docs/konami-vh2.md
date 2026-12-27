@@ -73,6 +73,12 @@ The LFOs update on every 11th sequencer update (0x800e1728), so 52.5 times per s
 - Fade-in: the depth grows in equal steps over that many updates.
 - Random pitch (0x800e7fb4): the next signed byte of the table at 0x80088268, × CC14 / 4.
 
+## Silent Hill
+
+The `SILENT` archive holds bare KDT1 songs, without an SDSQ block. Each starts on a sector and is followed by its VAB. The sector padding after a song holds a stale copy of its start, which the scanner skips.
+
+Most songs set every channel volume to 0, because the game fades its layers in and out itself. Those songs play with all channels at 110, the level the other songs use.
+
 ## Relatives
 
 `scripts/re/shared-code.ts` compares the driver with other executables, addresses masked out.
