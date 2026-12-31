@@ -401,6 +401,37 @@ main {
 .num {
   width: 52px;
 }
+.dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--fg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.dial::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 225deg,
+    var(--acc) calc(var(--at) * 270deg),
+    var(--line) 0 270deg,
+    transparent 0
+  );
+  mask: radial-gradient(closest-side, transparent 84%, #000 86%);
+}
+.dial:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
 .bank-btn {
   max-width: 260px;
   padding: 3px 10px;

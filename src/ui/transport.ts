@@ -2,6 +2,7 @@ import {effect} from "@preact/signals-core";
 import type {BankEntry, SongEntry, TrackEntry} from "../library/library";
 import {REVERB_PRESETS} from "@psx/spu/presets";
 import {factsOf, nounOf} from "../library/tracks";
+import {Dial} from "./dial";
 import {fmtTime, h} from "./dom";
 import type {Options, ReverbMode} from "../player/types";
 import {type Bits, DEFAULT_FORMAT, type ExportFormat} from "../export/wav";
@@ -82,7 +83,9 @@ export class Transport {
       {},
       ...REVERB_PRESETS.map((p, i) => h("option", {value: i, selected: i === 3}, p.name)),
     );
-    const depth = h("input", {type: "range", min: 0, max: 1, step: 0.01, value: 0.375});
+    const depth = new Dial("Reverb depth", "Reverb depth: drag up or down", (v) =>
+      ev.opts({reverbDepth: Math.round(v * 0x7fff)}),
+    );
     const mode = h(
       "select",
       {title: "Which voices feed the reverb"},
@@ -90,17 +93,16 @@ export class Transport {
       h("option", {value: "all"}, "all voices"),
       h("option", {value: "off"}, "off"),
     );
-    const vol = h("input", {type: "range", min: 0, max: 2, step: 0.01, value: 1});
+    const vol = new Dial("Volume", "Volume: drag up or down", (v) => ev.opts({master: v}), 200);
     reverb.onchange = () => ev.opts({reverbType: Number(reverb.value)});
-    depth.oninput = () => ev.opts({reverbDepth: Math.round(Number(depth.value) * 0x7fff)});
     // a song's game default shows in the controls too
     effect(() => {
-      const {reverbType = 3, reverbDepth = 0x3000} = session.opts.value;
+      const {reverbType = 3, reverbDepth = 0x3000, master = 1} = session.opts.value;
       reverb.value = String(reverbType);
-      depth.value = String(reverbDepth / 0x7fff);
+      depth.set(reverbDepth / 0x7fff);
+      vol.set(master);
     });
     mode.onchange = () => ev.opts({reverbMode: mode.value as ReverbMode});
-    vol.oninput = () => ev.opts({master: Number(vol.value)});
     const retime = () =>
       ev.retime(
         Math.max(1, Number(this.loops.value) || 1),
@@ -138,9 +140,9 @@ export class Transport {
         field("Loops", this.loops),
         field("Fade s", this.fade),
         field("Reverb", reverb),
-        field("Depth", depth),
+        h("div", {class: "field"}, h("span", {}, "Depth"), depth.el),
         field("Send", mode),
-        field("Volume", vol),
+        h("div", {class: "field"}, h("span", {}, "Volume"), vol.el),
         field("Auto-next", this.autoNext),
         this.exportMenu(ev, btn),
       ),
