@@ -2,6 +2,13 @@
 
 You need [Bun](https://bun.sh).
 
+```sh
+git clone https://github.com/tjagithub/psx-music.git
+cd psx-music
+bun install
+bun run dev
+```
+
 | Command                   | What it does                                              |
 | ------------------------- | --------------------------------------------------------- |
 | `bun run dev`             | Starts the app on <http://localhost:5173>                 |
@@ -11,9 +18,18 @@ You need [Bun](https://bun.sh).
 | `bun run lint:deps`       | Checks that each layer imports only what it may           |
 | `bun run lint:complexity` | Finds functions that are too complex                      |
 | `bun run format`          | Formats the code                                          |
-| `bun run demo`            | Writes `demo.bin`, a tiny synthetic disc                  |
+| `bun run demo`            | Rewrites `public/demo.bin`, the app's demo disc           |
 
 `dist/` can be hosted anywhere, or opened through a local server.
+
+## Publish the site
+
+Pushing a tag that starts with `v` tests, builds and publishes the site to GitHub Pages (`.github/workflows/pages.yml`). The build also writes `sw.js`, a service worker that keeps the app for offline use. An open app changes to a new version after all its windows are closed.
+
+This needs two settings in the GitHub repository, once:
+
+- **Pages:** set the source to _GitHub Actions_.
+- **Environments > github-pages:** allow the tag pattern `v*`. By default only `main` may publish.
 
 ## Tools
 

@@ -1,10 +1,13 @@
-// Writes a synthetic demo disc image (demo.bin) with a VAB bank and a looping SEQ, for trying the app.
+// Writes the synthetic disc behind the app's "Try the demo" button: a VAB bank and a looping SEQ.
 import {encodeAdpcm, makeDisc, makeSeq, makeVab, sine} from "../../tests/fixtures";
 
-const out = process.argv[2] ?? "demo.bin";
+const out = process.argv[2] ?? "public/demo.bin";
+// seeded, so the committed disc only changes when this script does
+let seed = 1;
+const random = () => (seed = (seed * 48271) % 0x7fffffff) / 0x7fffffff;
 const square = new Int16Array(28 * 8).map((_, i) => (i % 56 < 28 ? 9000 : -9000));
 const noise = new Int16Array(28 * 300).map((_, i) =>
-  Math.round((Math.random() * 2 - 1) * 14000 * Math.exp(-i / 1800)),
+  Math.round((random() * 2 - 1) * 14000 * Math.exp(-i / 1800)),
 );
 const vab = makeVab(
   {
