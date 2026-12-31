@@ -31,11 +31,10 @@ export class ScanClient {
   /** Scans files, disc by disc; one that fails or is cancelled ends its own row only. */
   async scan(
     files: File[],
-    glyphs: Record<string, string> | undefined,
     onEvent: (e: ScanEvent) => void,
     addRow: (t: ScanTask) => ScanRow,
   ): Promise<void> {
-    const {jobs, loose} = await planScan(files, glyphs);
+    const {jobs, loose} = await planScan(files);
     await Promise.all(jobs.map((job) => this.scanJob(job, onEvent, addRow)));
     if (loose) onEvent(loose);
   }

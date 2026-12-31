@@ -12,7 +12,7 @@ import ChdWorker from "./chd-worker.ts?worker";
 import {scanFile} from "@psx/scan/files";
 import {workerCap} from "@psx/scan/job-queue";
 import {type JobContext, serveJobs} from "@psx/scan/job-worker";
-import {type GlyphNames, namesFromJson} from "@psx/formats/mgs-font";
+import {glyphNames} from "@psx/scan/mgs-glyphs";
 import {isPack, openPack} from "./pack";
 import {
   type FileFound,
@@ -56,7 +56,6 @@ const bodies = (r: Pick<FileFound, "banks" | "vags">): Transferable[] => [
 async function scanItem(
   {file, cd}: ScanItem,
   files: File[],
-  glyphs: GlyphNames | undefined,
   {signal, emit}: JobContext,
 ): Promise<void> {
   const f = files[file];
@@ -72,7 +71,7 @@ async function scanItem(
       f,
       files,
       (frac) => send({t: "progress", file: f.name, frac}),
-      glyphs,
+      glyphNames,
       manifests,
       signal,
     );
@@ -86,11 +85,10 @@ async function scanItem(
 }
 
 async function scan(job: ScanJob, ctx: JobContext): Promise<void> {
-  const glyphs = job.glyphs && namesFromJson(job.glyphs);
   for (const item of job.items) {
     ctx.signal.throwIfAborted();
     // optilint-disable-next-line await-in-loop -- one file at a time keeps memory bounded
-    await scanItem(item, job.files, glyphs, ctx);
+    await scanItem(item, job.files, ctx);
   }
 }
 
