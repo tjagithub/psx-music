@@ -20,6 +20,7 @@ import {findXa} from "./xa-scan";
 import {findMgsVoice} from "./mgs-voice";
 import {exstDisc, findExst} from "./exst-scan";
 import {findSvag, type StreamSet} from "./svag-scan";
+import {findAds} from "./ads-scan";
 import {findMgs2OnDisc, findMgs2Voice, mgs2Streams} from "./mgs2-voice";
 import {blobSource, cancellable, memorySource, openDisc, type Source} from "./sources";
 
@@ -121,6 +122,7 @@ async function ps2Streams(
   return [
     ...(exst && music.length > 0 ? [{tracks: music, hole: exst.stream}] : []),
     ...(svag ? [svag] : []),
+    ...(await findAds(image, files)),
   ];
 }
 

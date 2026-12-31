@@ -10,6 +10,7 @@ These rules follow the [psx-spx](https://psx-spx.consoledev.net/) hardware docum
 - 4-point Gaussian interpolation with the hardware table
 - the ADSR envelope generator, ticked at 44.1 kHz
 - the reverb unit at 22.05 kHz, with FIR resampling and the libspu presets
+- the PS2's 48 kHz clock for Silent Hill 2 and King's Field IV, resampled to 44.1 kHz
 
 XA-ADPCM is decoded bit-exactly (checked against ffmpeg) at its own 37.8 or 18.9 kHz.
 

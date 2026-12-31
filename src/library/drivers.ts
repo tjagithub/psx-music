@@ -2,6 +2,7 @@ import {CC, type Sequence} from "@psx/formats/seq";
 import {HANDLED_CC} from "../player/channel";
 import aad from "../../data/drivers/crystal-aad.json";
 import hmpk from "../../data/drivers/hmpk.json";
+import hsyn from "../../data/drivers/sony-hsyn.json";
 import kdt from "../../data/drivers/konami-kdt.json";
 import mgs from "../../data/drivers/konami-mgs.json";
 import mgs2 from "../../data/drivers/konami-mgs2.json";
@@ -29,7 +30,7 @@ export interface Driver {
   effects: Effect[];
 }
 
-export const DRIVERS = [aad, hmpk, kdt, mgs, mgs2, libsnd, sss, akao, fft, wess] as Driver[];
+export const DRIVERS = [aad, hmpk, hsyn, kdt, mgs, mgs2, libsnd, sss, akao, fft, wess] as Driver[];
 
 const effectsOf = (family: string): Effect[] =>
   DRIVERS.find((d) => d.family === family)?.effects ?? [];

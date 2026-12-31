@@ -41,6 +41,7 @@ Open <http://localhost:5173> and drop in a disc image. No disc at hand? `bun run
 | Square           | Final Fantasy VII, Final Fantasy Tactics, Parasite Eve, Parasite Eve 2                        |
 | Konami           | Metal Gear Solid, Metal Gear Solid 2 (PS2), Silent Hill, Silent Hill 2 (PS2), Vandal Hearts 2 |
 | Sony             | Ape Escape, Hungry Ghosts (PS2)                                                               |
+| FromSoftware     | King's Field IV (PS2)                                                                         |
 | Crystal Dynamics | Legacy of Kain: Soul Reaver                                                                   |
 | Whoopee Camp     | Tombi!                                                                                        |
 | Williams         | PSX Doom (demo)                                                                               |

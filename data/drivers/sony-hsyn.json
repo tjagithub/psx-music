@@ -1,0 +1,44 @@
+{
+  "family": "hsyn",
+  "name": "Sony modmidi/modhsyn",
+  "doc": "docs/kings-field-4.md",
+  "effects": [
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "runs": "spu",
+      "status": "played",
+      "evidence": "game-data"
+    },
+    {
+      "id": "env",
+      "name": "Envelopes (ADSR)",
+      "runs": "spu",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "volume",
+      "name": "Linear volume",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "bend",
+      "name": "Pitch bend",
+      "runs": "driver",
+      "status": "played",
+      "evidence": "driver-code"
+    },
+    {
+      "id": "vib",
+      "name": "Vibrato and tremolo",
+      "runs": "driver",
+      "status": "missing",
+      "evidence": "game-data",
+      "note": "No bank of King's Field IV turns them on, and its songs only set CC 1 to 0.",
+      "events": ["cc:1"]
+    }
+  ]
+}

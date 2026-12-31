@@ -1,8 +1,11 @@
 import {describe, expect, test} from "bun:test";
-import {decodeBlock, decodeSample, FLAG_END} from "@psx/spu/adpcm";
+import {decodeBlock, decodeSample, FLAG_END, oneShot} from "@psx/spu/adpcm";
 import {ATTACK, DECAY, Envelope, OFF, RELEASE, SUSTAIN} from "@psx/spu/envelope";
 import {GAUSS} from "@psx/spu/gauss";
+import {REVERB_PRESETS} from "@psx/spu/presets";
+import {Resampler} from "@psx/spu/resample";
 import {Reverb} from "@psx/spu/reverb";
+import {Spu} from "@psx/spu/spu";
 import {Voice} from "@psx/spu/voice";
 import {encodeAdpcm, sine} from "./fixtures";
 
@@ -109,5 +112,59 @@ describe("voice and tables", () => {
       tail = Math.max(tail, Math.abs(r.outL) + Math.abs(r.outR));
     }
     expect(tail).toBeGreaterThan(50);
+  });
+
+  test("reverb presets are in the order of Sony's mode numbers", () => {
+    const names = REVERB_PRESETS.slice(5).map((p) => p.name);
+    expect(names).toEqual(["Hall", "Space Echo", "Chaos Echo", "Delay", "Half Echo"]);
+  });
+});
+
+/** Plays a tone and lets it go after 441 samples: its zero crossings, and when it goes silent. */
+function release(hz: number): {crossings: number; end: number} {
+  const spu = new Spu();
+  spu.reverb.setPreset(0);
+  spu.setClock(hz);
+  const v = spu.voices[0];
+  v.keyOn(oneShot(encodeAdpcm(sine(28 * 2000, 100))), 0, 0x000f, 0x1fcd);
+  v.volL = v.volR = 1;
+  const l = new Float32Array(22050);
+  const r = new Float32Array(l.length);
+  spu.render(l, r, 0, 441, 1);
+  v.keyOff();
+  spu.render(l, r, 441, l.length - 441, 1);
+  let crossings = 0;
+  for (let i = 200; i < 4410; i++) if (l[i - 1] < 0 !== l[i] < 0) crossings++;
+  let end = l.length;
+  while (Math.abs(l[end - 1]) < 0.001) end--;
+  return {crossings, end: end - 441};
+}
+
+/** The highest level of a tone after the resampler. */
+function resampled(hz: number): number {
+  const rs = new Resampler(48000, 44100);
+  let top = 0;
+  for (let i = 0, t = 0; i < 4410; i++) {
+    for (let n = rs.need(); n > 0; n--) {
+      const x = Math.sin((2 * Math.PI * hz * t++) / 48000);
+      rs.push(x, -x);
+    }
+    rs.pull();
+    if (i > 100) top = Math.max(top, Math.abs(rs.outL), Math.abs(rs.outR));
+  }
+  return top;
+}
+
+describe("the PS2's clock", () => {
+  test("shortens a release and keeps the pitch", () => {
+    const [ps1, ps2] = [release(44100), release(48000)];
+    expect(Math.abs(ps1.crossings - ps2.crossings)).toBeLessThanOrEqual(1);
+    expect(ps1.end / ps2.end).toBeCloseTo(48000 / 44100, 2);
+  });
+
+  test("the resampler keeps the level and removes what it can't hold", () => {
+    expect(resampled(1000)).toBeCloseTo(1, 2);
+    expect(resampled(18000)).toBeCloseTo(1, 1);
+    expect(resampled(23950)).toBeLessThan(0.001);
   });
 });

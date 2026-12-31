@@ -71,4 +71,4 @@ Not verified, or different:
 - Velocity curves of sample sets, and the LFO fields of programs, are not read.
 - CC17, CC18 and CC31 do something in the driver (0x6620 for CC31) that the player leaves out.
 - The disc has no titles. Songs have their id and streams their place in the file. `SLES_511.56` lists area files (`data/sound/snd_data/*.sdb`, from 0x2FAA30), but nothing found links them to banks.
-- The SPU2 runs envelopes and reverb at 48000 Hz; here they run at 44100 Hz, 8.8% slower.
+- Envelopes and reverb run at the SPU2's 48000 Hz here too, but SoundFont exports and the envelope drawings use 44100 Hz (8.8% slow).

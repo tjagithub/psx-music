@@ -5,6 +5,7 @@ import {vbFit} from "@psx/formats/vab";
 import {type Finder, fnv, found} from "../finder";
 import type {Source} from "../sources";
 import type {FoundBank, ScanCtx, ScanResult} from "../types";
+import {isKf4} from "./kf4";
 import {gameVolume} from "./konami";
 
 const BANK = {format: "Sony HD/BD bank", family: "kdt"};
@@ -36,6 +37,7 @@ class Scan {
    * once.
    */
   async bank(off: number): Promise<void> {
+    if (isKf4(this.ctx.place(off).file)) return;
     const size = hdSizes(await this.src.read(off, 0x40));
     if (!size || size.header > MAX_HEADER || size.body > MAX_BODY) return;
     this.last = null;

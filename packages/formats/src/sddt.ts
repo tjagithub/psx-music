@@ -3,6 +3,7 @@
 import {u32} from "@psx/disc/bytes";
 import {type KdtBuild, parseKdt, PS2_BUILD, PS2_EFFECTS} from "./kdt";
 import type {Sequence} from "./seq";
+import {SPU2_HZ} from "./sony-hd";
 
 const SDDT = 0x74446453;
 const TMID = 0x64696d74;
@@ -34,7 +35,7 @@ function readSong(d: Uint8Array, p: number, size: number, build: KdtBuild): SdDt
   const to = Math.min(p + 8 + size, d.length);
   const seq = parseKdt(d, from, to, build);
   const gain = ((seq?.gain ?? 1) * d[p + 16]) / 127;
-  return seq && {id: u32(d, p + 8), from, to, seq: {...seq, gain}};
+  return seq && {id: u32(d, p + 8), from, to, seq: {...seq, gain, spuHz: SPU2_HZ}};
 }
 
 /** The songs and keys of a block; core is the one that its bank plays on. */

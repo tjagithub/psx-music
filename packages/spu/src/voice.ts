@@ -96,8 +96,8 @@ export class Voice {
     this.h0 = this.buf[this.pos];
   }
 
-  /** Produces one 44.1 kHz output sample (after envelope, before volume). */
-  tick(): number {
+  /** One hardware sample (after envelope, before volume); step is 1 at the 44.1 kHz pitch is for. */
+  tick(step = 1): number {
     const i = (this.counter >> 4) & 0xff;
     const G = GAUSS;
     let out =
@@ -108,7 +108,7 @@ export class Voice {
     out = (out * this.env.level) >> 15;
     this.env.tick();
     if (this.env.phase === OFF) this.on = false;
-    this.counter += this.pitch > 0x3fff ? 0x4000 : this.pitch;
+    this.counter += (this.pitch > 0x3fff ? 0x4000 : this.pitch) * step;
     while (this.counter >= 0x1000) {
       this.counter -= 0x1000;
       this.advance();

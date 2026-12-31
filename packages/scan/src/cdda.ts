@@ -105,6 +105,10 @@ export interface ExstStream {
   turn?: number;
   /** Its length when it ends inside a sector. */
   bytes?: number;
+  /** Bytes before its audio in its first sector. */
+  skip?: number;
+  /** 16-bit samples instead of SPU-ADPCM. */
+  pcm?: boolean;
 }
 
 /** Whether a track is Red Book audio, not a stream in a file. */

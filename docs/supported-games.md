@@ -25,6 +25,7 @@
 | Square `hMPK`                   | Parasite Eve 2                               | Music                                                   | [square-pe2.md](square-pe2.md)               |
 | Konami KCET                     | Vandal Hearts 2, Silent Hill                 | Music and sound effects                                 | [konami-vh2.md](konami-vh2.md)               |
 | Konami KCET (PS2)               | Silent Hill 2                                | Music, effect sequences and streams                     | [konami-sh2.md](konami-sh2.md)               |
+| Sony modmidi/modhsyn            | King's Field IV (PS2)                        | Music, sound effect samples and the title stream        | [kings-field-4.md](kings-field-4.md)         |
 | Konami MGS                      | Metal Gear Solid                             | Music, voice, cutscenes and codec calls, with subtitles | [konami-mgs.md](konami-mgs.md)               |
 | Konami MGS2                     | Metal Gear Solid 2 (PS2)                     | Music, voice and cutscenes, with subtitles              | [konami-mgs2.md](konami-mgs2.md)             |
 | Crystal Dynamics AAD            | Legacy of Kain: Soul Reaver                  | One song for each game state that sounds different      | [crystal-aad.md](crystal-aad.md)             |

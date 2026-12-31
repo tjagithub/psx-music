@@ -39,6 +39,8 @@ export interface ExstAudio {
   turn: number;
   /** Samples of the fade at the end; 0 when it plays once. */
   fade: number;
+  /** 16-bit samples instead of SPU-ADPCM. */
+  pcm?: boolean;
 }
 
 interface PackEntry {
@@ -198,11 +200,11 @@ export async function findExst(image: Image, {exe, pack, stream}: ExstDisc): Pro
 
 /** A stream's sectors in playing order: a loop runs on into its next pass, as in the game. */
 export async function readExst(t: FoundTrack): Promise<ExstAudio> {
-  const {from, sectors, channels, loop, mix, bytes} = t.exst!;
+  const {from, sectors, channels, loop, mix, bytes, skip = 0, pcm} = t.exst!;
   const turn = t.exst!.turn ?? SECTOR / channels;
   const src = t.chd ? chdSource(await openChd(t.blob)) : blobSource(t.blob);
-  const once = await src.read(from * SECTOR, bytes ?? sectors * SECTOR);
-  if (loop === undefined || loop >= sectors) return {data: once, channels, mix, turn, fade: 0};
+  const once = await src.read(from * SECTOR + skip, bytes ?? sectors * SECTOR);
+  if (loop === undefined || loop >= sectors) return {data: once, channels, mix, turn, fade: 0, pcm};
   const pass = once.subarray(loop * SECTOR);
   const perSector = ((SECTOR / channels) >> 4) * 28;
   const tail = Math.ceil((FADE_SEC * t.rate) / perSector) * SECTOR;

@@ -1,5 +1,6 @@
 import {akao} from "./finders/akao";
 import {fft} from "./finders/fft";
+import {kf4} from "./finders/kf4";
 import {konami} from "./finders/konami";
 import {mgs} from "./finders/mgs";
 import {mgs2} from "./finders/mgs2";
@@ -27,6 +28,7 @@ export const FINDERS: Finder[] = [
   mpk,
   konami,
   sh2,
+  kf4,
   mgs,
   mgs2,
   wess,

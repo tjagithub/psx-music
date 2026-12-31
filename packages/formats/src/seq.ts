@@ -93,6 +93,8 @@ export interface Sequence {
   kcet?: boolean;
   /** Rate of the driver's LFO tick, when it isn't the 60 Hz VBlank. */
   driverHz?: number;
+  /** Rate the sound chip runs envelopes and reverb at, when it isn't the PS1's 44100 Hz. */
+  spuHz?: number;
 }
 
 /** A key range of a song-defined instrument: a copy of a bank program's first tone. */

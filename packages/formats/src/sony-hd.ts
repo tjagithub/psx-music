@@ -7,7 +7,8 @@ const IECS = 0x53434549;
 const VERS = 0x56657273;
 const NONE = 0xffffffff;
 const SPLIT = 20;
-/** The SPU2 plays at 48000 Hz; the player's 0x1000 is 44100 Hz. */
+/** The SPU2 runs at 48000 Hz; the player's 0x1000 is 44100 Hz. */
+export const SPU2_HZ = 48000;
 const PLAYER_HZ = 44100;
 
 export interface HdBank {

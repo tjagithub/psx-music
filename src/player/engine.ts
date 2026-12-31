@@ -74,6 +74,7 @@ export class Engine {
     this.seq = seq;
     this.seqr.load(seq, bank && seq?.instruments ? songBank(bank, seq.instruments) : bank);
     this.lfoWait = lfoStep(seq);
+    this.spu.setClock(seq?.spuHz ?? RATE);
     this.playing = false;
     this.ended = false;
     this.rewind();
