@@ -1,5 +1,13 @@
 import {describe, expect, test} from "bun:test";
-import {toSerialInfo} from "../src/library/serials";
+import {loadSerials, serialInfo, toSerialInfo} from "../src/library/serials";
+
+test("the bundled titles name a disc without the user's own table", async () => {
+  expect(await loadSerials("http://localhost:1/none.json")).toBe(true);
+  expect(serialInfo("SLES-01370")).toEqual({name: "Metal Gear Solid", type: "Game"});
+  expect(serialInfo("SLUS-00515")?.name).toBe("The Lost World: Jurassic Park");
+  expect(serialInfo("SCED-01148")).toEqual({name: "Euro Demo 38", type: "Cover disc"});
+  expect(serialInfo("XXXX-00000")).toBeUndefined();
+});
 
 describe("serial table entries", () => {
   test("title, releases and game merge into one entry", () => {

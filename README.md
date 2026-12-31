@@ -51,7 +51,7 @@ Other games with their own sound engine, such as Final Fantasy VIII and IX, don'
 
 ## Credits
 
-The sound chip emulation follows the [psx-spx](https://psx-spx.consoledev.net/) hardware documentation, originally by Martin Korth (nocash). Final Fantasy Tactics, AKAO and Konami KDT1 support started from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib license, © The VGMTrans Team).
+The sound chip emulation follows the [psx-spx](https://psx-spx.consoledev.net/) hardware documentation, originally by Martin Korth (nocash). Final Fantasy Tactics, AKAO and Konami KDT1 support started from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib license, © The VGMTrans Team). Disc titles come from [redump.info](https://redump.info/about), which considers its metadata public domain.
 
 ## License
 

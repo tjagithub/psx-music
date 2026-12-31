@@ -1,8 +1,8 @@
-// Disc serial → title, type, region, developer: a table the user builds with scripts/tools/serials.ts
-// (from api.serialstation.com) into public/serials.local.json. It is not part of the repo.
+// Disc serial → title and type from redump.info (data/redump/titles.json, scripts/tools/titles.ts).
+// A user's public/serials.local.json (scripts/tools/serials.ts, not in the repo) adds developers.
 
 export interface SerialInfo {
-  /** Title of this serial (a disc or demo), when the service knows it. */
+  /** Title of this serial (a disc or demo), when it is known. */
   name?: string;
   /** "Game", "Demo"… */
   type?: string;
@@ -13,8 +13,8 @@ export interface SerialInfo {
   publishers?: string[];
   regions?: string[];
   edition?: string;
-  /** Day of the lookup (YYYY-MM-DD). */
-  fetched: string;
+  /** Day of the lookup (YYYY-MM-DD), for an entry of the user's table. */
+  fetched?: string;
 }
 
 type Named = {name?: string};
@@ -61,17 +61,27 @@ export function toSerialInfo(
 
 const table = new Map<string, SerialInfo>();
 
-/** Loads the table if the user built one; false when there is none. */
+/** Titles by type, then serial. Loaded on demand, as it is larger than the rest of the app. */
+async function bundled(): Promise<Record<string, Record<string, string>>> {
+  return (await import("../../data/redump/titles.json")).default.titles;
+}
+
+async function local(url: string): Promise<Record<string, SerialInfo>> {
+  const r = await fetch(url);
+  return r.ok ? r.json() : {};
+}
+
+/** Loads the bundled titles and the user's own table, whose entries win; false when neither loads. */
 export async function loadSerials(url = "./serials.local.json"): Promise<boolean> {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return false;
-    const data = (await r.json()) as Record<string, SerialInfo>;
-    for (const [k, v] of Object.entries(data)) table.set(k, v);
-    return table.size > 0;
-  } catch {
-    return false;
-  }
+  const [titles, own] = await Promise.all([
+    bundled().catch(() => ({})),
+    local(url).catch(() => ({})),
+  ]);
+  for (const [type, bySerial] of Object.entries(titles))
+    for (const [serial, name] of Object.entries(bySerial)) table.set(serial, {name, type});
+  for (const [serial, info] of Object.entries(own))
+    table.set(serial, {...table.get(serial), ...info});
+  return table.size > 0;
 }
 
 export const serialInfo = (serial?: string): SerialInfo | undefined =>

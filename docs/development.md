@@ -38,7 +38,8 @@ This needs two settings in the GitHub repository, once:
 - `bun scripts/tools/renders.ts check [IMAGE...]` checks that songs still sound the same, for a set that covers each driver's features. It plays the same recordings, and needs the MGS2 image for its songs. If a change is meant, store it with `accept`. `pick` chooses the songs again.
 - `bun scripts/tools/events-census.ts IMAGE...` totals the events that the parsers skip.
 - `bun scripts/tools/spum.ts OUT.spum IMAGE...` makes a [music pack](guide.md#music-packs) and checks that it sounds the same.
-- `bun scripts/tools/serials.ts DIR... [--refresh]` names your discs by serial in `public/serials.local.json`. It looks the serials up on `api.serialstation.com`.
+- `bun scripts/tools/titles.ts DAT...` rebuilds `data/redump/titles.json`, the disc titles by serial that ship with the app. Download the PlayStation and PlayStation 2 datfiles by hand from [redump.info](https://redump.info/downloads), which asks tools not to fetch them.
+- `bun scripts/tools/serials.ts DIR... [--refresh]` adds developers and publishers for your own discs in `public/serials.local.json`. It looks the serials up on `api.serialstation.com`.
 
 `scripts/re/` holds the probes behind the format notes, one folder per game.
 
