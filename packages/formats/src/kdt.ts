@@ -1,7 +1,19 @@
 // Konami (KCET) "SDSQ" sound blocks with KDT1 sequences, as in Vandal Hearts 2. Event rules follow
 // VGMTrans KonamiPS1Seq (zlib) and the game's driver (SLES_024.69, track reader at 0x800ebe60).
 import {u16, u32} from "@psx/disc/bytes";
-import {BAR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, type Sequence, TEMPO, TONE_EDIT} from "./seq";
+import {
+  BAR,
+  BEND,
+  CC,
+  NOTE_OFF,
+  NOTE_ON,
+  PROGRAM,
+  REVERB_DEPTH,
+  type Sequence,
+  TEMPO,
+  TONE_EDIT,
+} from "./seq";
+import {settleDepth} from "./reverb-depth";
 import {flatten, type Track, type TrackOut} from "./tracks";
 
 /** Vandal Hearts 2 sets libspu reverb mode 5 (hall) at sound init; a song can pick its own. */
@@ -234,8 +246,10 @@ export class KdtTrack implements Track {
 
   private dataEntry(out: TrackOut, v: number): void {
     if (this.msb === 20) this.marks.count = v;
-    else if (this.msb === 16 && this.lsb === 16) this.info.depth = v;
-    else if (this.msb < 0 || this.msb > 16 || this.lsb < 1) return;
+    else if (this.msb === 16 && this.lsb === 16) {
+      this.info.depth = v;
+      out.emit(REVERB_DEPTH, v << 8);
+    } else if (this.msb < 0 || this.msb > 16 || this.lsb < 1) return;
     else if (this.lsb < 14) out.emit(TONE_EDIT, this.msb * 32 + this.lsb, v);
     else if (this.lsb === 23) out.emit(TONE_EDIT, 23, v);
     // libspu has modes 0-9 and the driver ignores 0; Vandal Hearts 2 sends 80, which does nothing
@@ -297,7 +311,7 @@ export function parseKdt(
     ...seq,
     ...driver,
     gain: 0.3,
-    reverb: {type: info.mode ?? build.mode, depth: info.depth << 8},
+    reverb: {type: info.mode ?? build.mode, depth: settleDepth(seq.events) ?? info.depth << 8},
   };
 }
 

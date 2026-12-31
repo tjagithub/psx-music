@@ -3,6 +3,7 @@
 import {u16, u32} from "@psx/disc/bytes";
 import type {DriverBank} from "./fft";
 import {MidiTrack, type MpkSongInfo} from "./mpk-track";
+import {settleDepth} from "./reverb-depth";
 import {NOTE_ON, type Sequence} from "./seq";
 import {flatten} from "./tracks";
 import {makeTone, type Program, sampleSpans, type Tone} from "./vab";
@@ -135,9 +136,10 @@ export function parseMpkMidi(d: Uint8Array, o: number, end = d.length): Sequence
     p - o,
   );
   if (!seq.events.some((e) => e.kind === NOTE_ON)) return null;
+  const depth = settleDepth(seq.events) ?? info.depth << 8;
   return {
     ...seq,
     gain: 0.3,
-    reverb: info.mode < 0 ? undefined : {type: info.mode, depth: info.depth << 8},
+    reverb: info.mode < 0 ? undefined : {type: info.mode, depth},
   };
 }

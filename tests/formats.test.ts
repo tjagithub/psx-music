@@ -1,5 +1,15 @@
 import {describe, expect, test} from "bun:test";
-import {END, LOOP_END, LOOP_START, NOP, NOTE_OFF, NOTE_ON, parseSeq, TEMPO} from "@psx/formats/seq";
+import {
+  END,
+  LOOP_END,
+  LOOP_START,
+  NOP,
+  NOTE_OFF,
+  NOTE_ON,
+  parseSeq,
+  REVERB_DEPTH,
+  TEMPO,
+} from "@psx/formats/seq";
 import {parseVh} from "@psx/formats/vab";
 import {seqToMidi} from "../src/export/midi";
 import {encodeAdpcm, makeSeq, makeVab, sine} from "./fixtures";
@@ -112,6 +122,11 @@ describe("seq", () => {
     const reverb = (ev: number[]) => parseSeq(makeSeq([...ev, ...rest]))[0].reverb;
     expect(reverb([...mode, ...depth])).toEqual({type: 1, depth: 20640});
     expect(reverb(mode)).toBeUndefined();
+    const later = parseSeq(makeSeq([...mode, ...depth, ...cc(6, 127), ...rest]))[0];
+    expect(later.reverb?.depth).toBe(20640);
+    expect(later.events.filter((e) => e.kind === REVERB_DEPTH).map((e) => e.a)).toEqual([
+      20640, 0x7fff,
+    ]);
     expect(reverb([...cc(99, 3), ...depth])).toBeUndefined();
   });
 

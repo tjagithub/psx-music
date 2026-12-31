@@ -35,6 +35,8 @@ export const REFRESH = 14;
 export const TONE_EDIT = 15;
 /** A bar starts, and bars are a ticks long from here. */
 export const BAR = 16;
+/** The song sets the reverb depth register to a. Only songs that change it have these events. */
+export const REVERB_DEPTH = 17;
 export const LFO_VIB = 0;
 export const LFO_TREM = 1;
 export const LFO_PAN = 2;
@@ -253,22 +255,32 @@ export function normalizeLoops(ev: SeqEvent[]): void {
   }
 }
 
-// The reverb a song sets: NRPN 16/15 = libspu mode, 16/16 = depth (first of each).
+// The reverb a song sets: NRPN 16/15 = libspu mode, 16/16 = depth (later ones: events).
 // From MON_DAI.EXE (SLPM-80320): 0x800745e4, 0x80074614, depth maths at 0x80077704.
 function songReverb(ev: SeqEvent[]): Sequence["reverb"] {
   const nrpn = new Map<number, [msb: number, lsb: number]>();
   let type: number | undefined;
-  let depth: number | undefined;
-  for (const {kind, ch, a, b} of ev) {
-    if (kind !== CC) continue;
-    const [msb, lsb] = nrpn.get(ch) ?? [-1, -1];
-    if (a === 99) nrpn.set(ch, [b, lsb]);
-    else if (a === 98) nrpn.set(ch, [msb, b]);
-    else if (a !== 6 || msb !== 16) continue;
-    else if (lsb === 15 && b < 10) type ??= b;
-    else if (lsb === 16) depth ??= Math.floor((b * 0x7fff) / 127);
+  const depths: SeqEvent[] = [];
+  for (const e of ev) {
+    if (e.kind !== CC) continue;
+    const [msb, lsb] = nrpn.get(e.ch) ?? [-1, -1];
+    if (e.a === 99) nrpn.set(e.ch, [e.b, lsb]);
+    else if (e.a === 98) nrpn.set(e.ch, [msb, e.b]);
+    else if (e.a !== 6 || msb !== 16) continue;
+    else if (lsb === 15 && e.b < 10) type ??= e.b;
+    else if (lsb === 16) depths.push(e);
   }
-  return type === undefined || depth === undefined ? undefined : {type, depth};
+  if (type === undefined || depths.length === 0) return undefined;
+  return {type, depth: timedDepths(depths)};
+}
+
+/** Returns the first of the depth controllers, and makes them depth events if they differ. */
+function timedDepths(found: SeqEvent[]): number {
+  const depths = found.map((e) => Math.floor((e.b * 0x7fff) / 127));
+  if (new Set(depths).size > 1)
+    for (const [i, e] of found.entries())
+      Object.assign(e, {kind: REVERB_DEPTH, a: depths[i], b: 0});
+  return depths[0];
 }
 
 function pickStream(d: Uint8Array, o: number, end: number, strict: boolean): Stream | null {

@@ -1,5 +1,5 @@
 // Parasite Eve 2: one track of the MIDI file that follows an hMPK bank, with driver extensions.
-import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, TEMPO} from "./seq";
+import {BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, REVERB_DEPTH, TEMPO} from "./seq";
 import type {Track, TrackOut} from "./tracks";
 
 /** The driver keeps 9 return addresses per track. */
@@ -147,7 +147,10 @@ export class MidiTrack implements Track {
     if (n === 99) this.msb = v;
     else if (n === 98) this.lsb = v;
     else if (n === 6 && this.msb === 16 && this.lsb === 15) this.info.mode = v;
-    else if (n === 6 && this.msb === 16 && this.lsb === 16) this.info.depth = v;
+    else if (n === 6 && this.msb === 16 && this.lsb === 16) {
+      this.info.depth = v;
+      out.emit(REVERB_DEPTH, v << 8);
+    }
     out.emit(CC, n, v);
   }
 

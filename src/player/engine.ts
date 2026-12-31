@@ -1,4 +1,4 @@
-import {END, type Sequence, TEMPO} from "@psx/formats/seq";
+import {END, REVERB_DEPTH, type SeqEvent, type Sequence, TEMPO} from "@psx/formats/seq";
 import {oneShot} from "@psx/spu/adpcm";
 import {RATE, Spu, VOICES} from "@psx/spu/spu";
 import {SeqCursor} from "@psx/formats/cursor";
@@ -25,6 +25,9 @@ export class Engine {
   loops = 2;
   fadeSec = 8;
   master = 1;
+  /** The depth set in the options, and the one the song's last depth event set. */
+  private depth = 0x3000;
+  private songDepth: number | null = null;
   private wait = 0;
   private seqDone = false;
   private silent = false;
@@ -91,10 +94,19 @@ export class Engine {
     if (o.fadeSec !== undefined) this.fadeSec = o.fadeSec;
     if (o.master !== undefined) this.master = o.master;
     if (o.reverbType !== undefined) this.spu.reverb.setPreset(o.reverbType);
-    if (o.reverbDepth !== undefined) this.spu.reverb.depth = o.reverbDepth;
+    if (o.reverbDepth !== undefined) this.depth = o.reverbDepth;
+    this.setDepth(this.songDepth);
     if (o.reverbMode !== undefined) this.seqr.reverbMode = o.reverbMode;
     if (o.mute !== undefined) this.seqr.mute = o.mute;
     this.seqr.refresh();
+  }
+
+  /** A depth the song sets keeps its ratio to the song's first one, so a user's change holds. */
+  private setDepth(own: number | null): void {
+    this.songDepth = own;
+    const first = this.seq?.reverb?.depth;
+    const scaled = own === null ? this.depth : first ? (this.depth * own) / first : own;
+    this.spu.reverb.depth = Math.min(0x7fff, Math.round(scaled));
   }
 
   private auditionNote(on: boolean, prog: number, note: number, vel: number): void {
@@ -128,6 +140,7 @@ export class Engine {
   private rewind(): void {
     this.seqr.reset();
     this.cursor = this.seq ? new SeqCursor(this.seq) : null;
+    this.setDepth(null);
     this.tempo = this.seq?.tempo ?? 500000;
     this.time = 0;
     this.seqDone = !this.seq;
@@ -146,8 +159,7 @@ export class Engine {
         this.finishSequence();
         break;
       }
-      if (e.kind === TEMPO) this.tempo = e.a;
-      else this.seqr.event(e, this.silent);
+      this.playEvent(e);
       const before = c.passes;
       c.next();
       if (c.infinite && c.passes > before && c.passes >= this.loops && this.fadeAt < 0)
@@ -159,6 +171,12 @@ export class Engine {
         this.finishSequence();
       }
     }
+  }
+
+  private playEvent(e: SeqEvent): void {
+    if (e.kind === TEMPO) this.tempo = e.a;
+    else if (e.kind === REVERB_DEPTH) this.setDepth(e.a);
+    else this.seqr.event(e, this.silent);
   }
 
   private finishSequence(): void {

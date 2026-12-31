@@ -56,6 +56,21 @@ export class Session {
     this.opts.value = {...this.opts.value, ...o};
   }
 
+  /** The reverb a song starts with: its game's, or the user's. */
+  reverbFor({seq}: SongEntry): {reverbType: number; reverbDepth: number} {
+    return seq.reverb
+      ? {reverbType: seq.reverb.type, reverbDepth: seq.reverb.depth}
+      : this.userReverb;
+  }
+
+  /** Sets what the user changed; only a song without its own reverb makes it the user's reverb. */
+  pickOptions(o: Options): void {
+    this.setOptions(o);
+    if (this.song?.seq.reverb) return;
+    const {reverbType = this.userReverb.reverbType, reverbDepth = this.userReverb.reverbDepth} = o;
+    this.userReverb = {reverbType, reverbDepth};
+  }
+
   setSnapshot(s: Snapshot): void {
     this.snap = s;
     this.snapAt = performance.now();

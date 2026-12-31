@@ -3,6 +3,7 @@
 import {DRUM_BASE, type Shared, SPLIT_BASE} from "./akao-ops";
 import {AkaoTrack} from "./akao-track";
 import {ascii, u16, u32} from "@psx/disc/bytes";
+import {settleDepth} from "./reverb-depth";
 import type {Sequence, SongRegion} from "./seq";
 import {flatten} from "./tracks";
 
@@ -147,6 +148,9 @@ export function parseAkaoSeq(d: Uint8Array, o: number): AkaoSong | null {
   seq.instruments = instruments;
   seq.gain = 0.6;
   seq.driverHz = 4233600 / (v1 ? 0x43d1 : 0x44e8);
-  seq.reverb = {type: u16(d, o + 8), depth: sh.depth >= 0 ? Math.min(0x7fff, sh.depth) : 0x4000};
+  seq.reverb = {
+    type: u16(d, o + 8),
+    depth: settleDepth(seq.events) ?? (sh.depth >= 0 ? sh.depth : 0x4000),
+  };
   return {id: u16(d, o + 4), version: v1 ? 1 : 2, seq, arts: sh.arts, unknown: [...sh.unknown]};
 }

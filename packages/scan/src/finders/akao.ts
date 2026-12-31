@@ -6,7 +6,7 @@ import {finishAkao, musicSongs, scanAkao} from "./akao-scan";
 
 export const akao: Finder = {
   name: "akao",
-  version: 1,
+  version: 2,
   sigs: ["AKAO"],
   start: (src, ctx, out) => ({
     hit: (off) => scanAkao(src, off, ctx, out),

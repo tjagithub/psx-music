@@ -60,6 +60,10 @@ A4 `len key` (FF7 handler 0x8003252c, Parasite Eve 0x8008fc28) stores a length (
 - The glide is linear in pitch-register units. It ends at the target and holds there until the next note.
 - FF7 disc 1 has it in 14 songs (keys −24 to +65, lengths 2–256); Parasite Eve disc 1 in 2. ASERI2.SND Song 71 bends four held notes down 2 semitones at 1:15.
 
+## Reverb
+
+FC 02 `depth` (u16) sets the reverb depth register; the type is in the song header. FF7 Song 2 and Parasite Eve Song 41 change the depth while they play.
+
 ## Songs and sample sets (Parasite Eve)
 
 A song does not name its sample set, but its room does. Both discs hold the same `PE.IMG`: a shared set (articulations from 0) and 56 music sets (from 32).

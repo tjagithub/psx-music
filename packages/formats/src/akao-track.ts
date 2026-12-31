@@ -15,7 +15,7 @@ import {
 import {AkaoRepeats} from "./akao-repeat";
 import {detuneBend, FX, fx, Glide, Legato} from "./akao-fx";
 import {u16} from "@psx/disc/bytes";
-import {ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, SLUR, TEMPO} from "./seq";
+import {ADSR, BEND, CC, NOTE_OFF, NOTE_ON, PROGRAM, REVERB_DEPTH, SLUR, TEMPO} from "./seq";
 import type {Track, TrackOut} from "./tracks";
 
 const s8 = (v: number): number => (v << 24) >> 24;
@@ -286,12 +286,16 @@ export class AkaoTrack implements Track {
     if (taken) this.p = dest;
   }
 
-  /** Passes over a sub-op that isn't played, keeping the first reverb depth. */
+  /** Passes over a sub-op that isn't played, except the reverb depth. */
   private skip(op: number, out: TrackOut): void {
     // 0x02 (reverb depth) is taken; 0x15 and 0x16 (time signature, bar number) make no sound.
     if (op !== 0x02 && op !== 0x15 && op !== 0x16)
       out.skip("fc" + op.toString(16).padStart(2, "0"));
-    else if (this.sh.depth < 0) this.sh.depth = u16(this.d, this.p);
+    else if (op === 0x02) {
+      const depth = Math.min(0x7fff, u16(this.d, this.p));
+      if (this.sh.depth < 0) this.sh.depth = depth;
+      out.emit(REVERB_DEPTH, depth);
+    }
     this.p += SUB_SKIP[op];
   }
 

@@ -16,6 +16,7 @@ import {
   LFO_VIB,
   NOTE_OFF,
   NOTE_ON,
+  REVERB_DEPTH,
   type SeqEvent,
   type Sequence,
   SLUR,
@@ -71,6 +72,43 @@ const C = 0x03;
 const D = 2 * 11 + 3;
 const E = 4 * 11 + 3;
 const REST = 0x8f + 3;
+
+const depthOp = (v: number) => [0xfc, 0x02, v & 0xff, v >> 8];
+
+describe("AKAO reverb depth", () => {
+  test("a time signature or bar number is not a depth", () => {
+    const marks = [0xfc, 0x15, 0x30, 4, 0xfc, 0x16, 1, 0];
+    expect(song([0xa5, 4, ...marks, ...depthOp(0x2000), C, 0xa0]).reverb?.depth).toBe(0x2000);
+    expect(song([0xa5, 4, ...marks, C, 0xa0]).reverb?.depth).toBe(0x4000);
+  });
+
+  test("a depth the song never changes is no event", () => {
+    const seq = song([0xa5, 4, C, ...depthOp(0x2000), D, ...depthOp(0x2000), E, 0xa0]);
+    expect(seq.reverb?.depth).toBe(0x2000);
+    expect(ticks(seq, [REVERB_DEPTH])).toEqual([]);
+    expect(ticks(seq, [NOTE_ON]).map(([t]) => t)).toEqual([0, 24, 48]);
+  });
+
+  test("a changed depth plays, scales with the user's, and a stop goes back to the first", () => {
+    const seq = song([0xa5, 4, ...depthOp(0x2000), C, ...depthOp(0x1000), D, E, 0xa0]);
+    expect(ticks(seq, [REVERB_DEPTH])).toEqual([
+      [0, REVERB_DEPTH, 0x2000, 0],
+      [24, REVERB_DEPTH, 0x1000, 0],
+    ]);
+    const e = new Engine();
+    const depth = () => e.spu.reverb.depth;
+    e.handle({t: "opts", reverbType: 4, reverbDepth: 0x2000});
+    e.handle({t: "load", seq, bank: null});
+    expect(depth()).toBe(0x2000);
+    const sec = (30 * seq.tempo) / seq.resolution / 1e6;
+    e.handle({t: "seek", sec});
+    expect(depth()).toBe(0x1000);
+    e.handle({t: "opts", reverbDepth: 0x3000});
+    expect(depth()).toBe(0x1800);
+    e.handle({t: "stop"});
+    expect(depth()).toBe(0x3000);
+  });
+});
 
 describe("AKAO events", () => {
   test("legato: CC slurs the notes after the next one; CD ends it at the note before", () => {

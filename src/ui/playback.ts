@@ -39,13 +39,12 @@ export class Playback {
     player.onSnapshot = (s) => this.onSnapshot(s);
   }
 
-  async load(s: SongEntry, autoplay: boolean, at = 0): Promise<void> {
+  /** Puts a song on with its own reverb, or with the reverb as it is now (keepReverb). */
+  async load(s: SongEntry, autoplay: boolean, at = 0, keepReverb = false): Promise<void> {
     const {player, lib, session, inst} = this.p;
     if (session.track) this.deck.unload();
-    if (s !== session.song) {
-      const r = s.seq.reverb
-        ? {reverbType: s.seq.reverb.type, reverbDepth: s.seq.reverb.depth}
-        : session.userReverb;
+    if (!keepReverb) {
+      const r = session.reverbFor(s);
       session.setOptions(r);
       player.send({t: "opts", ...r});
     }
@@ -111,15 +110,13 @@ export class Playback {
     if (!song) return;
     song.bankId = id;
     song.manual = manual;
-    void this.load(song, !!snap?.playing, snap?.time ?? 0);
+    void this.load(song, !!snap?.playing, snap?.time ?? 0, true);
   }
 
   setOptions(o: Options): void {
     const {session, player} = this.p;
     if (o.master !== undefined) this.deck.audio.volume = o.master;
-    session.setOptions(o);
-    const {reverbType = 3, reverbDepth = 0x3000} = session.opts.value;
-    if (!session.song?.seq.reverb) session.userReverb = {reverbType, reverbDepth};
+    session.pickOptions(o);
     player.send({t: "opts", ...o});
   }
 
