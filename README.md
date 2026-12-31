@@ -19,16 +19,11 @@ It runs in any modern browser. Your files are read on your own machine and never
 
 ## Quick start
 
-You need [Bun](https://bun.sh).
+**[Open PSX Music](https://tjagithub.github.io/psx-music/)** and drop in a disc image. No disc at hand? Press _Try the demo_.
 
-```sh
-git clone https://github.com/tjagithub/psx-music.git
-cd psx-music
-bun install
-bun run dev
-```
+To keep it as an app that also works offline, press _Install app_. In Safari on a Mac, choose _File > Add to Dock_.
 
-Open <http://localhost:5173> and drop in a disc image. No disc at hand? `bun run demo` writes `demo.bin`, a tiny synthetic disc to try.
+To run it from the source, see [Development](docs/development.md).
 
 ## What it plays
 
@@ -57,7 +52,7 @@ Other games with their own sound engine, such as Final Fantasy VIII and IX, don'
 
 ## Credits
 
-The sound chip emulation follows the [psx-spx](https://psx-spx.consoledev.net/) hardware documentation, originally by Martin Korth (nocash). Final Fantasy Tactics, AKAO and Konami KDT1 support started from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib license, © The VGMTrans Team).
+The sound chip emulation follows the [psx-spx](https://psx-spx.consoledev.net/) hardware documentation, originally by Martin Korth (nocash). Final Fantasy Tactics, AKAO and Konami KDT1 support started from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib license, © The VGMTrans Team). Disc titles come from [redump.info](https://redump.info/about), which considers its metadata public domain.
 
 ## License
 

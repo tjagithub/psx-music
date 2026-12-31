@@ -13,19 +13,12 @@ interface Deps {
   setStatus: (s: string) => void;
 }
 
-// Fetched here because a worker would resolve the URL against itself.
-const loadGlyphs = (): Promise<Record<string, string> | undefined> =>
-  fetch("./mgs-glyphs.local.json")
-    .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : undefined))
-    .catch(() => {});
-
 /** Opening files: the buttons, dropping on the page, and the scan's progress. */
 export class ScanView {
   readonly jobs = new ScanJobs();
   readonly drop = h("div", {class: "drop"}, "Drop to scan");
   /** The open buttons and their hidden inputs. */
   readonly buttons: HTMLElement[];
-  private readonly glyphs = loadGlyphs();
   private open = 0;
 
   constructor(private readonly d: Deps) {
@@ -65,7 +58,6 @@ export class ScanView {
     try {
       await scans.scan(
         files,
-        await this.glyphs,
         (e) => this.event(e),
         (t) => this.jobs.add(t),
       );

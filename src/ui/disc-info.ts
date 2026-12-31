@@ -32,13 +32,19 @@ function tally(d: DiscNode) {
   ];
 }
 
+/** Letters and digits only, so "A - B" in a file name equals the title "A: B". */
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
 /** The line under a disc's name: what the serial says and what was found. */
 export function discSub(d: DiscNode, name: string): string {
   const tags = discTags(d);
   const serial = tags?.serial && !name.includes(tags.serial) ? tags.serial : "";
   const info = serialInfo(tags?.serial);
-  const title =
-    info?.name && !name.toLowerCase().includes(info.name.toLowerCase()) ? info.name : "";
+  const title = info?.name && !plain(name).includes(plain(info.name)) ? info.name : "";
   const kind = info?.type && info.type !== "Game" ? info.type : "";
   return [title, kind, serial, tags?.region, ...tally(d)].filter(Boolean).join(" · ");
 }

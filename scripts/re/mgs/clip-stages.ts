@@ -1,17 +1,12 @@
 // Usage: bun scripts/re/mgs/clip-stages.ts IMAGE  Lists which STAGE.DIR scripts call each VOX.DAT clip (GCL ints start,end).
 import {listIso} from "@psx/disc/iso9660";
-import {namesFromJson} from "@psx/formats/mgs-font";
 import {scanFile} from "@psx/scan/files";
+import {glyphNames as names} from "@psx/scan/mgs-glyphs";
 import {openDisc} from "@psx/scan/sources";
 import {buildLayout} from "../../../src/library/sunburst-data";
 
 const img = process.argv[2];
 const file = new File([Bun.file(img)], "disc.bin");
-const names = namesFromJson(
-  (await Bun.file(
-    new URL("../../../public/mgs-glyphs.local.json", import.meta.url),
-  ).json()) as Record<string, string>,
-);
 const disc = (await openDisc(file))!;
 const files = await listIso((o, n) => disc.src.read(o, n));
 const dir = files.find((f) => /STAGE\.DIR$/i.test(f.path))!;

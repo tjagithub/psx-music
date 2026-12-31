@@ -1,8 +1,8 @@
 // MGS subtitle kanji are 12x12 2-bit glyphs (36 bytes) in font pages; see docs/konami-mgs.md.
 export const GLYPH_BYTES = 36;
 
-/** Glyph bitmap (hex) to character. The table is not shipped: the app loads it if present. */
-export type GlyphNames = ReadonlyMap<string, string>;
+/** Glyph bitmap (hex) to character. */
+export type GlyphNames = Pick<ReadonlyMap<string, string>, "get">;
 
 /** The shared font.res page and the names; per-clip glyphs come with each subtitle chunk. */
 export interface MgsFont {
@@ -41,6 +41,3 @@ export function kanjiReader(font: MgsFont, local?: Uint8Array): KanjiReader {
     return;
   };
 }
-
-/** Reads a names table from a JSON object of bitmap to character. */
-export const namesFromJson = (o: Record<string, string>): GlyphNames => new Map(Object.entries(o));

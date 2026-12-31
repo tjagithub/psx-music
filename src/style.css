@@ -575,6 +575,40 @@ main {
   margin-top: 0;
   font-weight: 600;
 }
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.install-help {
+  width: 100%;
+}
+.mac-menu {
+  display: inline-block;
+  text-align: left;
+}
+.mac-menu b {
+  padding: 2px 10px;
+}
+.mac-menu div {
+  margin-top: 4px;
+  padding: 5px;
+  min-width: 170px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mac-menu span {
+  display: block;
+  padding: 2px 10px;
+  border-radius: 5px;
+  color: var(--dim);
+}
+.mac-menu .pick {
+  color: var(--bg);
+  background: var(--acc);
+}
 .dim {
   color: var(--dim);
 }

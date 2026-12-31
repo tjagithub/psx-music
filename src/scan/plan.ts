@@ -18,7 +18,6 @@ export interface ScanJob {
   /** Everything opened together: loose files look here for their other halves. */
   files: File[];
   items: ScanItem[];
-  glyphs?: Record<string, string>;
 }
 export type ScanRequest = ScanJob | {t: "pcm"; track: FoundTrack};
 
@@ -57,10 +56,7 @@ async function readCues(
 }
 
 /** A job per disc and one per run of small files between them, plus the audio-only discs' tracks. */
-export async function planScan(
-  files: File[],
-  glyphs?: Record<string, string>,
-): Promise<{jobs: ScanJob[]; loose: FileFound | null}> {
+export async function planScan(files: File[]): Promise<{jobs: ScanJob[]; loose: FileFound | null}> {
   const {byOrigin, audioOnly} = await readCues(files);
   const jobs: ScanJob[] = [];
   let small: ScanItem[] | null = null;
@@ -72,7 +68,7 @@ export async function planScan(
       continue;
     }
     const items = [item];
-    jobs.push({t: "scan", files, items, glyphs});
+    jobs.push({t: "scan", files, items});
     small = f.size < DISC ? items : null;
   }
   const tracks = byOrigin.get(null) ?? [];

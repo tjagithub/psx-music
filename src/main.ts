@@ -14,6 +14,7 @@ import {Banks} from "./ui/banks";
 import {Channels} from "./ui/channels";
 import {download, h} from "./ui/dom";
 import {exportActions, formatLabel} from "./ui/exports";
+import {Install, keepOffline} from "./ui/install";
 import {Instruments} from "./ui/instruments";
 import {LibraryView} from "./ui/library-view";
 import {Patterns} from "./ui/patterns";
@@ -123,11 +124,27 @@ inst.sample.onStop = () => player.send({t: "vag", data: null, rate: 0});
 inst.sample.onExport = (pcm, rate, title) =>
   download(encodeWav(pcmToFloat(pcm), null, rate), title + ".wav");
 
+async function playDemo(): Promise<void> {
+  void player.ensure(); // while the click still counts as permission to play
+  const r = await fetch("./demo.bin").catch(() => {});
+  if (!r?.ok) return setStatus("Could not load the demo");
+  await scanView.scan([new File([await r.blob()], "demo.bin")]);
+  if (session.song) void playback.load(session.song, true);
+}
+
 // Layout
+const install = new Install();
 const welcome = h(
   "div",
   {class: "welcome"},
+  h("p", {}, "Play the music inside your PlayStation discs, and watch how it works."),
   h("h2", {}, "Drop a PlayStation disc image or music files"),
+  h(
+    "div",
+    {class: "start"},
+    h("button", {class: "btn", onclick: () => void playDemo()}, "Try the demo"),
+    ...install.els,
+  ),
   h(
     "p",
     {},
@@ -222,6 +239,7 @@ const header = h(
 );
 const main = h("main", {}, transport.el, tabs.el, welcome, ...tabs.views.map((v) => v.el));
 document.querySelector("#app")?.append(header, libView.el, main, scanView.drop);
+keepOffline();
 void loadSerials().then((ok) => ok && libView.render());
 
 libView.onPick = (p) => {
