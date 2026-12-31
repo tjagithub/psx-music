@@ -24,9 +24,9 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   const cached = async () => {
     const cache = await caches.open(CACHE);
-    return (
-      (await cache.match(request.mode === "navigate" ? "index.html" : request)) ?? fetch(request)
-    );
+    const wanted = request.mode === "navigate" ? "index.html" : request;
+    // Some servers send "Vary: Origin", which would hide the script and style from the page.
+    return (await cache.match(wanted, {ignoreVary: true})) ?? fetch(request);
   };
   e.respondWith(cached());
 });
