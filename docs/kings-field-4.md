@@ -46,6 +46,8 @@ From `MODHSYN.IRX`:
 
 Two save states confirm this, with songs 0 and 2 playing. For all 48 voices of SPU2 core 0, a note of the song has the same sample, pitch and envelope. The volumes differ by less than 0.2 dB, except for some notes far from the centre: up to 0.4 dB in song 0 and 0.6 dB in song 2, as the pan is rounded differently.
 
+The master volume of core 0 is 0x3FFF, the highest, in both states. Song 7 goes over full scale here for 719 samples in its first two minutes, so it should in the game too; no recording of the game confirms this yet.
+
 ## Reverb
 
 `snd/rev_para.dat` has 192 entries of 16 bytes: u32 reverb mode, then three pairs of u16. The pair at +12 is the depth for the left and right sides; it equals the effect volume of core 0 in both save states. The entry of a song is the one with its number.
