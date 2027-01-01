@@ -126,6 +126,18 @@ function nameAll(items: Nameable[], noun: string, tags?: Record<string, string>)
   }
 }
 
+const byNumber = new Intl.Collator(undefined, {numeric: true}).compare;
+
+/** Puts songs that carry the game's own numbers (AKAO) in that order, within each file. */
+function sortNumbered(songs: SongEntry[]): SongEntry[] {
+  const files = new Map<string, SongEntry[]>();
+  const numbered = songs.filter((s) => s.family === "akao" && s.part);
+  for (const s of numbered) files.set(s.file, [...(files.get(s.file) ?? []), s]);
+  for (const list of files.values()) list.sort((a, b) => byNumber(a.short, b.short));
+  const moved = new Set(numbered);
+  return songs.map((s) => (moved.has(s) ? files.get(s.file)!.shift()! : s));
+}
+
 /** Everything found so far, with each song paired to its most plausible bank. */
 export class Library {
   songs: SongEntry[] = [];
@@ -187,9 +199,11 @@ export class Library {
       allSongs,
       (s) => seqHash(s.seq.events) + "|" + (hashOf.get(s.bankId) ?? "-"),
     );
-    this.songs = this.songs.filter((s) => !sm.removed.has(s));
+    const added = new Set(allSongs);
+    const before = this.songs.filter((s) => !added.has(s));
     for (const [gone, keep] of sm.removed) if (gone.uses) keep.uses?.push(...gone.uses);
     nameAll(sm.kept, "Song", tags);
+    this.songs = [...before, ...sortNumbered(sm.kept)];
     nameAll(bm.kept, "Bank");
     nameAll(vags, "Sample");
     this.vags.push(...vags);

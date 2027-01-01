@@ -182,6 +182,20 @@ describe("AKAO", () => {
     ]);
   });
 
+  test("the library lists songs by the game's numbers, not by their place on the disc", async () => {
+    const disc = new Uint8Array(3 * 0x800);
+    [12, 9, 30].forEach((id, i) => {
+      const d = seqBytes([0xfc, 0x00, 0x00, 0x60 + i, 0xa1, 32, 0x03, 0x92, 0xa0]);
+      d[4] = id;
+      disc.set(d, i * 0x800);
+    });
+    const f = new File([disc], "PE.IMG");
+    const r = await scanFile(f, [f], () => {});
+    const lib = new Library();
+    lib.add(f.name, r.kind, r, undefined, r.tags);
+    expect(lib.songs.map((s) => s.short)).toEqual(["Song 9", "Song 12", "Song 30"]);
+  });
+
   test("a disc file with a set and a song plays the song from that set", async () => {
     const song = seqBytes([0xfc, 0x00, 0x00, 0x60, 0xa1, 32, 0x03, 0x92, 0xa0]);
     const pad = new Uint8Array(0x800 - (setBytes().length % 0x800));
