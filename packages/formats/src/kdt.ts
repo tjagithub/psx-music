@@ -40,7 +40,8 @@ const PS1_BUILD: KdtBuild = {
   step: (x) => x * 2 + 2,
   rawSteps: false,
   mode: REVERB_MODE,
-  depth: 0,
+  // Set at sound init (0x800e7690); a sequence without its own keeps whatever was set last
+  depth: 0x28,
 };
 /** Silent Hill 2's SOUNDCD.IRX (docs/konami-sh2.md): .text 0x79e, 0x9c0c, 0x170 and 0x190. */
 export const PS2_BUILD: KdtBuild = {

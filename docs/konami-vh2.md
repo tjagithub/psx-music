@@ -48,7 +48,8 @@ The track reader is at 0x800ebe60. Controllers go through 0x800eb8bc to the tabl
 - Each update adds the tempo step (104 at load) to an 8-bit counter. Each carry is one tick.
 - The driver rescales deltas to 120 ticks per quarter (0x800ec118): a timebase of 480 divides them by 4.
 - So the tempo is 1.128 × step BPM. Song 7 (step 164) plays at 185 BPM, and its loop is 98.6 s.
-- NRPN 99=16 with 98=16 sets the reverb depth (register = value << 8). The game sets reverb mode 5 (hall) at sound init (0x800e7678).
+- NRPN 99=16 with 98=16 sets the reverb depth (register = value << 8). The game sets reverb mode 5 (hall) and depth 0x28 at sound init (0x800e7678, 0x800e7690).
+- Starting a sequence does not reset the depth, so one that sets none plays at the last one set. All the songs set theirs; 153 sound effects do not. The player gives those 0x28, but in the game they follow the current song (usually 50).
 - NRPN 98=15 picks a libspu reverb mode. Silent Hill's songs all pick 1 (room). Vandal Hearts 2 only sends 80, which libspu doesn't have.
 - NRPN 99=0..15 edits that tone of the channel's program, and 99=16 all of them (0x800e9f78). The field is 98: 1 mode, 2 lowest key, 3 highest key, 4 and 5 attack (linear, exponential), 6 decay, 7 sustain level, 8 and 9 sustain rate, 10 and 11 release, 12 sustain direction, 13 puts the envelope back. An edit lasts until CC119 puts every envelope of the bank back.
 - CC91 is the reverb send: 0 = the tone's reverb flag, 1 = off, 2 = on (0x800e9bb4).

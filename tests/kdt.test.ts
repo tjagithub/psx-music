@@ -113,6 +113,11 @@ describe("Konami SDSQ + KDT1 (Vandal Hearts 2)", () => {
     expect(s.seq.reverb).toEqual({type: 5, depth: 100 << 8});
   });
 
+  test("a sequence that sets no reverb depth gets the one from sound init", () => {
+    const [s] = parseSdsq(sdsq(1, [[0, 60, 100, 10, 60, 0, 0, 0xff, 0]]), 0);
+    expect(s.seq.reverb).toEqual({type: 5, depth: 0x2800});
+  });
+
   test("the loop is song-wide: a track without loop marks goes back too", () => {
     // Track 0 marks the loop at tick 0 and ends it at 40; track 1 plays a note at 0 (before the loop) and 20, then ends.
     const t0 = [0, 0xe3, 20, 0, 0x86, 127, 40, 0xe3, 30, 0, 0xff, 0];
